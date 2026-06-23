@@ -23,7 +23,7 @@
     shockFps: 26, // frame-send speed of the shockwave
     enemyFps: 24, // frame-send speed of the (subdued) enemy hit
     scale: 2, // default integer upscale (nearest-neighbour / crisp)
-    enemyScale: 1.4, // enemy hit is smaller than the player's punch
+    enemyScale: 1.65, // enemy hit is smaller than the player's punch (a bit more visible)
     depth: 30, // draw above the units
   };
 
@@ -131,18 +131,18 @@
   // ---- ENEMY HIT — tiny deformed puff: a small muted cross, finer ----
   const enemyHitFrames = [
     (g) => {
-      // f0: small dull core + stubby cross
-      blk(g, CX, CY, 2, M.pale, 0.8);
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 3, CY + Math.sin(a) * 3, 1, M.grey, 0.7);
+      // f0: dull core + stubby cross
+      blk(g, CX, CY, 3, M.pale, 0.95);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 3, CY + Math.sin(a) * 3, 2, M.grey, 0.85);
     },
     (g) => {
       // f1: cross pops out one notch
-      blk(g, CX, CY, 2, M.pale, 0.6);
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 2, M.grey, 0.7);
+      blk(g, CX, CY, 2, M.pale, 0.8);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 3, M.grey, 0.85);
     },
     (g) => {
       // f2: fade
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 1, M.dusk, 0.3);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 6, CY + Math.sin(a) * 6, 2, M.dusk, 0.45);
     },
   ];
 

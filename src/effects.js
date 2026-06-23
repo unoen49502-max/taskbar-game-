@@ -36,11 +36,12 @@
     gold: 0xffe064,
   };
 
-  // muted palette for the ENEMY hit — deliberately plainer/dimmer than C
+  // ENEMY hit palette — subdued but with a bit of chroma (cool violet), so it
+  // reads clearly without competing with the player's hot-pink punch
   const M = {
-    pale: 0xc8ccd6, // dull off-white
-    grey: 0x8a8ea0,
-    dusk: 0x5b5570, // dull purple
+    pale: 0xdcc4f0, // light lilac
+    grey: 0xa45fd0, // saturated muted violet
+    dusk: 0x6a2ea8, // deep violet
   };
 
   // --- pixel drawing primitives (one pixel = one fillRect) ---

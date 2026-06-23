@@ -97,52 +97,52 @@
     }
   }
 
-  // ---- PUNCH (impact) frames — a simple chunky 4-point star ----
+  // ---- PUNCH (impact) frames — a simple 4-point star, finer pixels ----
   const punchFrames = [
     (g) => {
       // f0: bright core forming
-      blk(g, CX, CY, 4, C.white, 1);
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 4, CY + Math.sin(a) * 4, 3, C.pink, 1);
+      blk(g, CX, CY, 3, C.white, 1);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 4, CY + Math.sin(a) * 4, 2, C.pink, 1);
     },
     (g) => {
-      // f1: clean 4-point burst
-      blk(g, CX, CY, 5, C.white, 1);
-      for (const a of CARDINALS) armBlk(g, CX, CY, a, 4, 10, 3, 3, C.mag, 1);
+      // f1: clean 4-point burst (finer, more steps)
+      blk(g, CX, CY, 3, C.white, 1);
+      for (const a of CARDINALS) armBlk(g, CX, CY, a, 3, 10, 2, 2, C.mag, 1);
     },
     (g) => {
       // f2: opened up — outer cardinal tips + a small diagonal diamond
-      blk(g, CX, CY, 3, C.hot, 0.9);
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 11, CY + Math.sin(a) * 11, 3, C.mag, 0.95);
-      for (const a of DIAGONALS) blk(g, CX + Math.cos(a) * 6, CY + Math.sin(a) * 6, 3, C.pink, 0.85);
+      blk(g, CX, CY, 2, C.hot, 0.9);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 11, CY + Math.sin(a) * 11, 2, C.mag, 0.95);
+      for (const a of DIAGONALS) blk(g, CX + Math.cos(a) * 6, CY + Math.sin(a) * 6, 2, C.pink, 0.85);
     },
     (g) => {
       // f3: fading tips
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 11, CY + Math.sin(a) * 11, 2, C.pink, 0.4);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 12, CY + Math.sin(a) * 12, 2, C.pink, 0.4);
     },
   ];
 
-  // ---- SHOCK (expanding wave) — one clean chunky ring, slightly flat ----
+  // ---- SHOCK (expanding wave) — one clean ring, slightly flat, finer dots ----
   const shockFrames = [
-    (g) => ringBlk(g, CX, CY, 5, 4, 8, 3, C.white, 0.9),
-    (g) => ringBlk(g, CX, CY, 9, 7, 8, 3, C.hot, 0.6),
-    (g) => ringBlk(g, CX, CY, 13, 10, 10, 2, C.pink, 0.35),
+    (g) => ringBlk(g, CX, CY, 5, 4, 12, 2, C.white, 0.9),
+    (g) => ringBlk(g, CX, CY, 9, 7, 14, 2, C.hot, 0.6),
+    (g) => ringBlk(g, CX, CY, 13, 10, 18, 2, C.pink, 0.35),
   ];
 
-  // ---- ENEMY HIT — tiny deformed puff: just a chunky little cross, muted ----
+  // ---- ENEMY HIT — tiny deformed puff: a small muted cross, finer ----
   const enemyHitFrames = [
     (g) => {
       // f0: small dull core + stubby cross
-      blk(g, CX, CY, 3, M.pale, 0.8);
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 3, CY + Math.sin(a) * 3, 2, M.grey, 0.7);
+      blk(g, CX, CY, 2, M.pale, 0.8);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 3, CY + Math.sin(a) * 3, 1, M.grey, 0.7);
     },
     (g) => {
       // f1: cross pops out one notch
       blk(g, CX, CY, 2, M.pale, 0.6);
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 3, M.grey, 0.7);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 2, M.grey, 0.7);
     },
     (g) => {
       // f2: fade
-      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 2, M.dusk, 0.3);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 1, M.dusk, 0.3);
     },
   ];
 

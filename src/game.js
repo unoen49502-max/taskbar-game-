@@ -28,17 +28,24 @@ const UNIT_SIZE = 40;
 // shifted / clipped / overlapping, change frameW/frameH/total; if the idle
 // loop shows the wrong poses, move idleStart/idleEnd; speed via idleFps; size
 // via scale; mirror via faceFlip.
+// bottomPad/headHeight are measured (in SOURCE px) from the actual sprite art so
+// every character's visible feet line up on the baseline and the HP/CD bars sit
+// just above each one's head, regardless of frame padding or scale:
+//   bottomPad  = empty rows below the feet inside the frame (fixes "floating")
+//   headHeight = visible height from feet to top of head (places the bars)
 const SPRITES = {
   pink: {
     key: 'pink',
     file: '../assets/pink_combined_spritesheet.png', // relative to src/index.html
     frameW: 64,
     frameH: 64,
-    total: 10, // total frames in the combined sheet (idle + attack)
-    idleStart: 0, // idle is assumed to be the FRONT half of the sheet...
-    idleEnd: 4, // ...frames 0-4 (5 frames). Nudge if a pose looks like an attack.
+    total: 10, // total frames in the combined sheet (idle 0-3 + movement 4-9)
+    idleStart: 0, // idle = the left 4 frames...
+    idleEnd: 3, // ...frames 0-3. Frames 5+ are the movement (run) cycle.
     idleFps: 6, // idle frame-send speed (frames/sec)
-    scale: 1, // integer upscale factor (crisp / nearest-neighbour)
+    scale: 2, // pink art is small in-frame, so upscale 2x (crisp / nearest)
+    bottomPad: 2, // ~2 empty px below the feet in the idle frames
+    headHeight: 32, // ~32px tall from feet to head
   },
   accmarl: {
     key: 'accmarl',
@@ -50,6 +57,8 @@ const SPRITES = {
     idleEnd: 5,
     idleFps: 8,
     scale: 1,
+    bottomPad: 12, // 12 empty px below the feet (was making it float)
+    headHeight: 42,
   },
 };
 const SPRITE_BASELINE_Y = 110; // screen Y where the sprites' feet rest (above ground)
@@ -238,13 +247,13 @@ class BattleScene extends Phaser.Scene {
       hopTime: 0, // remaining seconds of the visual hop arc
       sprite,
     };
-    unit.bars = this.makeBars(cfg.frameH * cfg.scale);
+    unit.bars = this.makeBars(cfg.headHeight * cfg.scale);
     return unit;
   }
 
-  makeBars(spriteHeightPx) {
+  makeBars(headHeightPx) {
     const w = UNIT_SIZE + 10;
-    const hpY = SPRITE_BASELINE_Y - spriteHeightPx - 6; // just above the head
+    const hpY = SPRITE_BASELINE_Y - headHeightPx - 6; // just above the head
     const cdY = hpY + 8;
     return {
       w,
@@ -475,9 +484,11 @@ class BattleScene extends Phaser.Scene {
   drawUnit(unit) {
     const sx = this.worldToScreenX(unit.worldX);
     unit.sprite.x = sx;
-    // cosmetic hop: a single up-and-down arc over hopDuration (feet baseline)
+    // rest the visible feet on the baseline: push the frame down by its empty
+    // bottom padding (scaled), then subtract the cosmetic knockback hop.
+    const restY = SPRITE_BASELINE_Y + unit.cfg.bottomPad * unit.cfg.scale;
     const hopP = unit.hopTime > 0 ? 1 - unit.hopTime / KNOCK.hopDuration : 0;
-    unit.sprite.y = SPRITE_BASELINE_Y - KNOCK.hopHeight * Math.sin(Math.PI * hopP);
+    unit.sprite.y = restY - KNOCK.hopHeight * Math.sin(Math.PI * hopP);
     const b = unit.bars;
     // HP
     const hpRatio = Phaser.Math.Clamp(unit.hp / unit.maxHp, 0, 1);

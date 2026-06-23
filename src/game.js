@@ -20,6 +20,41 @@ const UNIT_Y = 78; // screen Y for the units' bodies (battle is 1-D, Y is cosmet
 const UNIT_SIZE = 40;
 
 // ----------------------------------------------------------------------------
+// Sprite sheets (STEP 3-a: idle animation only)
+// ----------------------------------------------------------------------------
+// Both sheets are an even horizontal strip of same-size frames. The values are
+// best-guesses derived from the PNG sizes (pink 640x64 = 10x 64px frames;
+// accmarl 384x64 = 6x 64px frames) and are ALL tunable here: if frames look
+// shifted / clipped / overlapping, change frameW/frameH/total; if the idle
+// loop shows the wrong poses, move idleStart/idleEnd; speed via idleFps; size
+// via scale; mirror via faceFlip.
+const SPRITES = {
+  pink: {
+    key: 'pink',
+    file: '../assets/pink_combined_spritesheet.png', // relative to src/index.html
+    frameW: 64,
+    frameH: 64,
+    total: 10, // total frames in the combined sheet (idle + attack)
+    idleStart: 0, // idle is assumed to be the FRONT half of the sheet...
+    idleEnd: 4, // ...frames 0-4 (5 frames). Nudge if a pose looks like an attack.
+    idleFps: 6, // idle frame-send speed (frames/sec)
+    scale: 1, // integer upscale factor (crisp / nearest-neighbour)
+  },
+  accmarl: {
+    key: 'accmarl',
+    file: '../assets/accmarl_small_idle.png', // relative to src/index.html
+    frameW: 64,
+    frameH: 64,
+    total: 6, // whole sheet is the idle (プニプニ) loop
+    idleStart: 0,
+    idleEnd: 5,
+    idleFps: 8,
+    scale: 1,
+  },
+};
+const SPRITE_BASELINE_Y = 110; // screen Y where the sprites' feet rest (above ground)
+
+// ----------------------------------------------------------------------------
 // Tunables (all gathered here for easy adjustment later)
 // ----------------------------------------------------------------------------
 
@@ -75,7 +110,24 @@ class BattleScene extends Phaser.Scene {
     super('battle');
   }
 
+  preload() {
+    // Load each strip as a spritesheet sliced into frameW x frameH cells.
+    for (const cfg of Object.values(SPRITES)) {
+      this.load.spritesheet(cfg.key, cfg.file, {
+        frameWidth: cfg.frameW,
+        frameHeight: cfg.frameH,
+      });
+    }
+    // Don't crash silently if an asset is missing — log and continue.
+    this.load.on('loaderror', (file) => {
+      // eslint-disable-next-line no-console
+      console.error('[TBH] failed to load sprite:', file && file.src);
+    });
+  }
+
   create() {
+    this.buildAnims();
+
     // --- static background (screen space) ---
     this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0x0d2229);
     this.add.rectangle(VIEW_W / 2, VIEW_H - 8, VIEW_W, 2, 0x3a8f80); // ground line
@@ -93,16 +145,16 @@ class BattleScene extends Phaser.Scene {
       worldX: MOVE.PLAYER_START_X,
       speed: MOVE.PLAYER_SPEED,
       stats: PLAYER_STATS,
-      color: 0xff5fa2,
+      sprite: SPRITES.pink,
       facing: +1, // attacks toward +X
     });
 
-    // --- first enemy (black), facing -X, waiting ahead ---
+    // --- first enemy (accmarl), facing -X, waiting ahead ---
     this.enemy = this.makeUnit({
       worldX: MOVE.PLAYER_START_X + MOVE.NEXT_ENEMY_DISTANCE,
       speed: MOVE.ENEMY_SPEED,
       stats: ENEMY_STATS,
-      color: 0x111111,
+      sprite: SPRITES.accmarl,
       facing: -1, // attacks toward -X
     });
 
@@ -142,12 +194,40 @@ class BattleScene extends Phaser.Scene {
     this.draw();
   }
 
-  makeUnit({ worldX, speed, stats, color, facing }) {
+  // Register the idle loop for each sheet. Frame range is clamped to the sheet
+  // so an out-of-range guess can never reference a non-existent frame.
+  buildAnims() {
+    for (const cfg of Object.values(SPRITES)) {
+      const last = cfg.total - 1;
+      const start = Phaser.Math.Clamp(cfg.idleStart, 0, last);
+      const end = Phaser.Math.Clamp(cfg.idleEnd, start, last);
+      const animKey = cfg.key + '_idle';
+      if (this.anims.exists(animKey)) continue;
+      this.anims.create({
+        key: animKey,
+        frames: this.anims.generateFrameNumbers(cfg.key, { start, end }),
+        frameRate: cfg.idleFps,
+        repeat: -1,
+      });
+    }
+  }
+
+  makeUnit({ worldX, speed, stats, sprite: cfg, facing }) {
+    // Feet rest on the baseline; origin bottom-centre so the knockback hop and
+    // ground alignment are simple. Source art assumed to face RIGHT, so a unit
+    // that attacks toward -X is mirrored to face its target.
+    const sprite = this.add
+      .sprite(0, SPRITE_BASELINE_Y, cfg.key)
+      .setOrigin(0.5, 1)
+      .setScale(cfg.scale)
+      .setFlipX(facing < 0);
+    sprite.play(cfg.key + '_idle');
+
     const unit = {
       worldX,
       speed,
       facing,
-      baseColor: color,
+      cfg,
       atk: stats.atk,
       maxHp: stats.maxHp,
       hp: stats.maxHp,
@@ -156,17 +236,16 @@ class BattleScene extends Phaser.Scene {
       cooldownMax: stats.cooldown, // current full length (grows with hit-stun)
       vx: 0, // knockback velocity (world units/sec), decays via friction
       hopTime: 0, // remaining seconds of the visual hop arc
-      rect: this.add.rectangle(0, UNIT_Y, UNIT_SIZE, UNIT_SIZE, color),
+      sprite,
     };
-    unit.rect.setStrokeStyle(2, 0xffffff, 0.5);
-    unit.bars = this.makeBars();
+    unit.bars = this.makeBars(cfg.frameH * cfg.scale);
     return unit;
   }
 
-  makeBars() {
+  makeBars(spriteHeightPx) {
     const w = UNIT_SIZE + 10;
-    const hpY = UNIT_Y - UNIT_SIZE / 2 - 14;
-    const cdY = hpY + 9;
+    const hpY = SPRITE_BASELINE_Y - spriteHeightPx - 6; // just above the head
+    const cdY = hpY + 8;
     return {
       w,
       hpBg: this.add.rectangle(0, hpY, w, 6, 0x333333).setOrigin(0.5),
@@ -268,10 +347,9 @@ class BattleScene extends Phaser.Scene {
     attacker.cooldown = attacker.interval;
     attacker.cooldownMax = attacker.interval;
 
-    // damage
+    // damage (brief red tint on the victim; attack/hit animations come next STEP)
     victim.hp -= attacker.atk;
-    this.flash(attacker.rect, 0xffffff);
-    this.flash(victim.rect, 0xff6666);
+    this.flash(victim.sprite, 0xff6666);
 
     // knockback in world space: LAUNCH the victim along the attacker's facing
     // (it decelerates via friction in stepKnockback), with a little vertical
@@ -312,7 +390,7 @@ class BattleScene extends Phaser.Scene {
       worldX: this.player.worldX + MOVE.NEXT_ENEMY_DISTANCE,
       speed: MOVE.ENEMY_SPEED,
       stats: ENEMY_STATS,
-      color: 0x111111,
+      sprite: SPRITES.accmarl,
       facing: -1,
     });
     // clear any leftover recoil so the run starts clean
@@ -352,18 +430,18 @@ class BattleScene extends Phaser.Scene {
   }
 
   destroyUnit(unit) {
-    unit.rect.destroy();
+    unit.sprite.destroy();
     unit.bars.hpBg.destroy();
     unit.bars.hpFill.destroy();
     unit.bars.cdBg.destroy();
     unit.bars.cdFill.destroy();
   }
 
-  flash(rect, color) {
-    const original = rect.fillColor;
-    rect.fillColor = color;
+  // brief tint flash on a sprite (hit feedback)
+  flash(sprite, color) {
+    sprite.setTint(color);
     this.time.delayedCall(70, () => {
-      if (rect.active) rect.fillColor = original;
+      if (sprite.active) sprite.clearTint();
     });
   }
 
@@ -396,10 +474,10 @@ class BattleScene extends Phaser.Scene {
 
   drawUnit(unit) {
     const sx = this.worldToScreenX(unit.worldX);
-    unit.rect.x = sx;
-    // cosmetic hop: a single up-and-down arc over hopDuration
+    unit.sprite.x = sx;
+    // cosmetic hop: a single up-and-down arc over hopDuration (feet baseline)
     const hopP = unit.hopTime > 0 ? 1 - unit.hopTime / KNOCK.hopDuration : 0;
-    unit.rect.y = UNIT_Y - KNOCK.hopHeight * Math.sin(Math.PI * hopP);
+    unit.sprite.y = SPRITE_BASELINE_Y - KNOCK.hopHeight * Math.sin(Math.PI * hopP);
     const b = unit.bars;
     // HP
     const hpRatio = Phaser.Math.Clamp(unit.hp / unit.maxHp, 0, 1);

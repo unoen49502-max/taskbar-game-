@@ -21,7 +21,9 @@
   const FX = {
     punchFps: 28, // frame-send speed of the punch starburst
     shockFps: 26, // frame-send speed of the shockwave
+    enemyFps: 24, // frame-send speed of the (subdued) enemy hit
     scale: 2, // default integer upscale (nearest-neighbour / crisp)
+    enemyScale: 1.4, // enemy hit is smaller than the player's punch
     depth: 30, // draw above the units
   };
 
@@ -32,6 +34,13 @@
     pink: 0xff5fa2,
     mag: 0xff2e88,
     gold: 0xffe064,
+  };
+
+  // muted palette for the ENEMY hit — deliberately plainer/dimmer than C
+  const M = {
+    pale: 0xc8ccd6, // dull off-white
+    grey: 0x8a8ea0,
+    dusk: 0x5b5570, // dull purple
   };
 
   // --- pixel drawing primitives (one pixel = one fillRect) ---
@@ -125,6 +134,33 @@
     },
   ];
 
+  // ---- ENEMY HIT (subdued) frames; smaller, fewer spikes, muted colours ----
+  const enemyHitFrames = [
+    (g) => {
+      // f0: small dull spark
+      disc(g, CX, CY, 1, M.pale, 0.85);
+      for (const a of CARDINALS) spike(g, CX, CY, a, 1, 3, M.grey, 0.7);
+    },
+    (g) => {
+      // f1: brief small burst (no bright core, short spikes)
+      disc(g, CX, CY, 1, M.pale, 0.7);
+      for (const a of CARDINALS) spike(g, CX, CY, a, 2, 6, M.grey, 0.7);
+      for (const a of DIAGONALS) spike(g, CX, CY, a, 2, 4, M.dusk, 0.5);
+    },
+    (g) => {
+      // f2: thin dim ring fragments
+      ringPx(g, CX, CY, 5, 4, M.grey, 0.45, 24);
+      for (const a of CARDINALS) px(g, CX + Math.cos(a) * 7, CY + Math.sin(a) * 7, M.dusk, 0.5);
+    },
+    (g) => {
+      // f3: faint scatter
+      for (let i = 0; i < 5; i++) {
+        const a = i * (Math.PI * 2) / 5 + 0.4;
+        px(g, CX + Math.cos(a) * 8, CY + Math.sin(a) * 8, M.dusk, 0.28);
+      }
+    },
+  ];
+
   function buildAnim(scene, key, frameFns, fps) {
     const frames = [];
     for (let i = 0; i < frameFns.length; i++) {
@@ -145,6 +181,7 @@
   function generate(scene) {
     buildAnim(scene, 'fx_punch', punchFrames, FX.punchFps);
     buildAnim(scene, 'fx_shock', shockFrames, FX.shockFps);
+    buildAnim(scene, 'fx_enemy_hit', enemyHitFrames, FX.enemyFps);
   }
 
   function play(scene, key, x, y, opt) {
@@ -165,5 +202,7 @@
     generate,
     punch: (scene, x, y, opt) => play(scene, 'fx_punch', x, y, opt),
     shock: (scene, x, y, opt) => play(scene, 'fx_shock', x, y, opt),
+    enemyHit: (scene, x, y, opt) =>
+      play(scene, 'fx_enemy_hit', x, y, Object.assign({ scale: FX.enemyScale }, opt)),
   };
 })(window);

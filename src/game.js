@@ -6,16 +6,28 @@
 const TICK_MS = 100; // simulation step
 
 // --- hard-coded balance (tuned later) ---
-const PLAYER_STATS = { maxHp: 120, atk: 9, interval: 0.5 }; // interval in seconds
+// NOTE: player interval temporarily set to 1.0s so the knockback reaction is
+// easy to see; revert toward 0.5s once visuals are confirmed.
+const PLAYER_STATS = { maxHp: 120, atk: 9, interval: 1.0 }; // interval in seconds
 const ENEMY_STATS = { maxHp: 30, atk: 4, interval: 1.0 };
 
 const VIEW_W = 800;
 const VIEW_H = 120;
 
-const PLAYER_X = 690;
-const ENEMY_BATTLE_X = 150;
+const PLAYER_X = 690; // player home (engagement anchor, right side)
+const ENEMY_SPAWN_X = -44; // off-screen left, where the enemy appears
+const ENEMY_ENGAGE_X = 600; // the "間合い" just in front of the player
 const UNIT_Y = 74; // vertical center of the units' bodies
 const UNIT_SIZE = 44;
+
+// --- display-only motion tuning (no effect on combat logic) ---
+const WALK_SPEED = 0.55; // px per ms while approaching (higher = faster)
+const KNOCKBACK = {
+  distance: 16, // how far the struck unit is pushed back
+  outMs: 55, // time to reach the pushed-back point
+  backMs: 130, // time to settle back to the anchor
+  ease: 'Quad.Out',
+};
 
 class BattleScene extends Phaser.Scene {
   constructor() {
@@ -33,12 +45,16 @@ class BattleScene extends Phaser.Scene {
     this.respawnTimer = 0; // seconds until player revives
 
     // --- player ---
+    // anchorX/knock are DISPLAY-ONLY. Combat never reads them.
     this.player = {
       hp: PLAYER_STATS.maxHp,
       max: PLAYER_STATS.maxHp,
       atk: PLAYER_STATS.atk,
       cooldown: PLAYER_STATS.interval, // seconds until next attack
       interval: PLAYER_STATS.interval,
+      anchorX: PLAYER_X, // home position for display
+      knock: 0, // current knockback displacement (px)
+      knockTween: null,
       rect: this.add.rectangle(PLAYER_X, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0xff5fa2),
     };
     this.player.rect.setStrokeStyle(2, 0xffffff, 0.6);
@@ -46,9 +62,10 @@ class BattleScene extends Phaser.Scene {
 
     // --- enemy (created on demand) ---
     this.enemy = null;
-    this.enemyRect = this.add.rectangle(ENEMY_BATTLE_X, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0x111111);
+    this.enemyRect = this.add.rectangle(ENEMY_ENGAGE_X, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0x111111);
     this.enemyRect.setStrokeStyle(2, 0xffffff, 0.4);
-    this.enemyBar = this.makeHpBar(ENEMY_BATTLE_X);
+    this.enemyBar = this.makeHpBar(ENEMY_ENGAGE_X);
+    this.enemyApproach = null; // tween for the walk-in
 
     // --- UI text ---
     this.defeatedText = this.add.text(12, 8, 'Defeated: 0', {
@@ -84,32 +101,74 @@ class BattleScene extends Phaser.Scene {
   }
 
   spawnEnemy() {
+    // anchorX/knock/engaged are DISPLAY-ONLY (engaged also gates when combat
+    // may begin, but it is set by the walk-in animation, not by coordinates).
     this.enemy = {
       hp: ENEMY_STATS.maxHp,
       max: ENEMY_STATS.maxHp,
       atk: ENEMY_STATS.atk,
       cooldown: ENEMY_STATS.interval,
       interval: ENEMY_STATS.interval,
+      anchorX: ENEMY_SPAWN_X, // walks from here...
+      knock: 0,
+      knockTween: null,
+      engaged: false, // becomes true once the walk-in completes
     };
     this.enemyRect.setVisible(true);
     this.enemyBar.bg.setVisible(true);
     this.enemyBar.fill.setVisible(true);
     this.updateHpBar(this.enemyBar, 1);
 
-    // slide in from off-screen left
-    this.enemyRect.x = -UNIT_SIZE;
-    this.tweens.add({
-      targets: this.enemyRect,
-      x: ENEMY_BATTLE_X,
-      duration: 250,
-      ease: 'Quad.Out',
+    // walk in from off-screen left to the engagement distance. Duration is
+    // distance-based so the walk speed stays constant regardless of layout.
+    const enemy = this.enemy;
+    this.enemyRect.x = ENEMY_SPAWN_X;
+    const walkMs = Math.max(1, (ENEMY_ENGAGE_X - ENEMY_SPAWN_X) / WALK_SPEED);
+    if (this.enemyApproach) this.enemyApproach.remove();
+    this.enemyApproach = this.tweens.add({
+      targets: enemy,
+      anchorX: ENEMY_ENGAGE_X,
+      duration: walkMs,
+      ease: 'Linear',
+      onComplete: () => {
+        enemy.engaged = true; // only now does the brawl start
+      },
     });
-    this.syncEnemyBarX();
+    this.positionUnit(this.enemyRect, this.enemyBar, enemy);
   }
 
-  syncEnemyBarX() {
-    this.enemyBar.bg.x = this.enemyRect.x;
-    this.enemyBar.fill.x = this.enemyRect.x - this.enemyBar.w / 2;
+  // Apply a unit's display position = anchor + knockback offset, and keep its
+  // HP bar aligned. Keeps the visual layer fully separate from combat state.
+  positionUnit(rect, bar, unit) {
+    rect.x = unit.anchorX + unit.knock;
+    bar.bg.x = rect.x;
+    bar.fill.x = rect.x - bar.w / 2;
+  }
+
+  // Knock a struck unit backward (away from its opponent) then settle back.
+  // dir: -1 pushes left, +1 pushes right. Display-only. The push-out and the
+  // return use separate durations so each can be tuned independently.
+  applyKnockback(unit, dir) {
+    if (unit.knockTween) unit.knockTween.remove();
+    unit.knock = 0;
+    unit.knockTween = this.tweens.add({
+      targets: unit,
+      knock: dir * KNOCKBACK.distance,
+      duration: KNOCKBACK.outMs,
+      ease: KNOCKBACK.ease,
+      onComplete: () => {
+        unit.knockTween = this.tweens.add({
+          targets: unit,
+          knock: 0,
+          duration: KNOCKBACK.backMs,
+          ease: KNOCKBACK.ease,
+          onComplete: () => {
+            unit.knock = 0;
+            unit.knockTween = null;
+          },
+        });
+      },
+    });
   }
 
   hideEnemy() {
@@ -132,7 +191,11 @@ class BattleScene extends Phaser.Scene {
       this.tickAccumulator -= TICK_MS;
       this.tick(TICK_MS / 1000);
     }
-    this.syncEnemyBarX();
+    // apply display positions every frame (approach + knockback offsets)
+    this.positionUnit(this.player.rect, this.playerBar, this.player);
+    if (this.enemy) {
+      this.positionUnit(this.enemyRect, this.enemyBar, this.enemy);
+    }
   }
 
   tick(dt) {
@@ -145,9 +208,9 @@ class BattleScene extends Phaser.Scene {
     const enemy = this.enemy;
     if (!enemy) return;
 
-    // enemy is "in position" once it has nearly arrived
-    const inPosition = this.enemyRect.x > ENEMY_BATTLE_X - 4;
-    if (!inPosition) return;
+    // combat only begins once the enemy has finished walking to the 間合い.
+    // This is a display-driven flag, not a coordinate read.
+    if (!enemy.engaged) return;
 
     // player attacks
     this.player.cooldown -= dt;
@@ -155,6 +218,7 @@ class BattleScene extends Phaser.Scene {
       this.player.cooldown += this.player.interval;
       enemy.hp -= this.player.atk;
       this.flash(this.enemyRect, 0x884444);
+      this.applyKnockback(enemy, -1); // enemy pushed left, away from player
       this.updateHpBar(this.enemyBar, enemy.hp / enemy.max);
       if (enemy.hp <= 0) {
         this.onEnemyDefeated();
@@ -168,6 +232,7 @@ class BattleScene extends Phaser.Scene {
       enemy.cooldown += enemy.interval;
       this.player.hp -= enemy.atk;
       this.flash(this.player.rect, 0xaa3366);
+      this.applyKnockback(this.player, 1); // player pushed right, away from enemy
       this.updateHpBar(this.playerBar, this.player.hp / this.player.max);
       if (this.player.hp <= 0) {
         this.onPlayerDown();
@@ -202,6 +267,10 @@ class BattleScene extends Phaser.Scene {
     this.player.hp = this.player.max;
     this.player.cooldown = this.player.interval;
     this.player.rect.fillColor = 0xff5fa2;
+    // reset display offset so the player snaps back to its home position
+    if (this.player.knockTween) this.player.knockTween.remove();
+    this.player.knockTween = null;
+    this.player.knock = 0;
     this.updateHpBar(this.playerBar, 1);
     this.statusText.setVisible(false);
     this.spawnEnemy();

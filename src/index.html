@@ -2,7 +2,10 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:"
+    />
     <title>TBH proto</title>
     <style>
       html,
@@ -12,28 +15,27 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
+        background: #0d2229;
         -webkit-user-select: none;
         user-select: none;
       }
-      #band {
-        width: 100%;
-        height: 100%;
-        box-sizing: border-box;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: linear-gradient(180deg, #14323c 0%, #0d2229 100%);
+      #game {
+        width: 800px;
+        height: 120px;
         border: 1px solid #3a8f80;
         border-radius: 6px;
-        color: #d8f0ea;
-        font-family: "Segoe UI", system-ui, sans-serif;
-        font-size: 28px;
-        letter-spacing: 2px;
-        -webkit-app-region: drag; /* let the frameless band be dragged */
+        box-sizing: border-box;
+        overflow: hidden;
+        -webkit-app-region: drag; /* drag the frameless band */
+      }
+      #game canvas {
+        display: block;
       }
     </style>
   </head>
   <body>
-    <div id="band">TBH proto</div>
+    <div id="game"></div>
+    <script src="vendor/phaser.min.js"></script>
+    <script src="game.js"></script>
   </body>
 </html>

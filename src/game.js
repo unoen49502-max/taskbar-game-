@@ -24,11 +24,14 @@ const UNIT_SIZE = 40;
 // ----------------------------------------------------------------------------
 
 // --- movement / engagement (world units; *_SPEED is world units per second) ---
+// Two distinct speeds: ADVANCE_SPEED is the exploration run between fights;
+// PLAYER_SPEED/ENEMY_SPEED are the slower in-combat closing (the "詰め").
 const MOVE = {
   PLAYER_START_X: 0, // player's starting world X
-  ENEMY_SPAWN_AHEAD: 520, // enemy spawns this far ahead (+X) of the player
-  PLAYER_SPEED: 220, // player advances in +X at this speed (kept brisk for now)
-  ENEMY_SPEED: 70, // enemy advances in -X at this speed
+  NEXT_ENEMY_DISTANCE: 520, // how far ahead (+X) the next foe spawns
+  ADVANCE_SPEED: 340, // player run speed while advancing to the next foe
+  PLAYER_SPEED: 220, // in-combat closing speed (re-closing after knockback)
+  ENEMY_SPEED: 70, // enemy in-combat closing speed
   ATTACK_RANGE: 64, // attack/stop when the gap between centers reaches this
 };
 
@@ -65,7 +68,6 @@ const CAM = {
   START_BEHIND: 260, // start the camera this far behind, so launch shows catch-up
 };
 
-const RESPAWN_DELAY = 0.4; // seconds between a defeat and the next foe appearing
 const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before reviving
 
 class BattleScene extends Phaser.Scene {
@@ -95,9 +97,9 @@ class BattleScene extends Phaser.Scene {
       facing: +1, // attacks toward +X
     });
 
-    // --- enemy (black), facing -X ---
+    // --- first enemy (black), facing -X, waiting ahead ---
     this.enemy = this.makeUnit({
-      worldX: MOVE.PLAYER_START_X + MOVE.ENEMY_SPAWN_AHEAD,
+      worldX: MOVE.PLAYER_START_X + MOVE.NEXT_ENEMY_DISTANCE,
       speed: MOVE.ENEMY_SPEED,
       stats: ENEMY_STATS,
       color: 0x111111,
@@ -105,8 +107,10 @@ class BattleScene extends Phaser.Scene {
     });
 
     this.defeated = 0;
-    this.state = 'fighting'; // 'fighting' | 'respawning' | 'down'
-    this.timer = 0; // generic countdown for respawn / revive
+    // 'advancing' = running forward to the next foe; 'fighting' = 2.5-b combat;
+    // 'down' = player defeated, pausing before revive
+    this.state = 'advancing';
+    this.timer = 0; // generic countdown (player revive)
 
     // --- camera (world X shown at the centre of the screen) ---
     this.cameraX = this.player.worldX - CAM.START_BEHIND;
@@ -118,6 +122,12 @@ class BattleScene extends Phaser.Scene {
       fontFamily: 'Segoe UI, system-ui, sans-serif',
       fontSize: '15px',
       color: '#d8f0ea',
+    });
+    // player world X + current state (前進中 / 戦闘中)
+    this.infoText = this.add.text(10, 27, '', {
+      fontFamily: 'Consolas, monospace',
+      fontSize: '13px',
+      color: '#8fb8b0',
     });
     this.statusText = this.add
       .text(VIEW_W / 2, 26, '', {
@@ -176,17 +186,15 @@ class BattleScene extends Phaser.Scene {
   update(time, deltaMs) {
     const dt = Math.min(deltaMs / 1000, 0.05); // clamp big stalls
 
-    if (this.state === 'fighting') {
+    if (this.state === 'advancing') {
+      this.stepAdvance(dt); // run forward to the waiting foe
+    } else if (this.state === 'fighting') {
       this.stepKnockback(dt); // integrate launch velocity + hop first
       this.stepMovement(dt);
       this.stepCombat(dt);
-    } else {
-      // respawning a foe, or player is down — just tick the timer
+    } else if (this.state === 'down') {
       this.timer -= dt;
-      if (this.timer <= 0) {
-        if (this.state === 'respawning') this.beginNextEnemy();
-        else if (this.state === 'down') this.revivePlayer();
-      }
+      if (this.timer <= 0) this.revivePlayer();
     }
 
     this.stepCamera(dt);
@@ -282,14 +290,14 @@ class BattleScene extends Phaser.Scene {
 
   onDefeated(victim) {
     if (victim === this.enemy) {
+      // foe down: count it, then run forward toward the next one
       this.defeated += 1;
       this.defeatedText.setText('Defeated: ' + this.defeated);
       this.destroyUnit(this.enemy);
       this.enemy = null;
-      this.state = 'respawning';
-      this.timer = RESPAWN_DELAY;
+      this.beginAdvance();
     } else {
-      // player down — pause, then revive (forward progression is a later STEP)
+      // player down — pause, then revive
       this.state = 'down';
       this.timer = PLAYER_DOWN_DELAY;
       this.player.hp = 0;
@@ -297,26 +305,50 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  beginNextEnemy() {
-    // a fresh foe appears ahead at the usual spawn distance and walks in
+  // Spawn the next foe ahead and switch to the "running forward" state. The
+  // player keeps whatever world X it has, so the battlefield flows in +X.
+  beginAdvance() {
     this.enemy = this.makeUnit({
-      worldX: this.player.worldX + MOVE.ENEMY_SPAWN_AHEAD,
+      worldX: this.player.worldX + MOVE.NEXT_ENEMY_DISTANCE,
       speed: MOVE.ENEMY_SPEED,
       stats: ENEMY_STATS,
       color: 0x111111,
       facing: -1,
     });
-    this.state = 'fighting';
-    this.phase = 'approach';
+    // clear any leftover recoil so the run starts clean
+    this.player.vx = 0;
+    this.player.hopTime = 0;
+    this.state = 'advancing';
+    this.phase = 'advance';
+  }
+
+  // Run forward (+X) toward the waiting foe at the exploration speed. The foe
+  // stands still; once we reach attack range, hand off to 2.5-b combat.
+  stepAdvance(dt) {
+    if (!this.enemy) return;
+    const gap = this.enemy.worldX - this.player.worldX;
+    const need = gap - MOVE.ATTACK_RANGE;
+    if (need <= 0) {
+      this.state = 'fighting';
+      this.phase = 'inRange';
+      return;
+    }
+    this.player.worldX += Math.min(MOVE.ADVANCE_SPEED * dt, need);
+    if (this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001) {
+      this.state = 'fighting';
+      this.phase = 'inRange';
+    }
   }
 
   revivePlayer() {
     this.player.hp = this.player.maxHp;
     this.player.cooldown = this.player.interval;
     this.player.cooldownMax = this.player.interval;
+    this.player.vx = 0;
+    this.player.hopTime = 0;
     this.statusText.setVisible(false);
-    if (!this.enemy) this.beginNextEnemy();
-    else this.state = 'fighting';
+    // resume the fight against the surviving foe (revive happens mid-combat)
+    this.state = this.enemy ? 'fighting' : 'advancing';
   }
 
   destroyUnit(unit) {
@@ -383,6 +415,9 @@ class BattleScene extends Phaser.Scene {
   }
 
   drawDebug() {
+    const label =
+      this.state === 'advancing' ? '前進中' : this.state === 'fighting' ? '戦闘中' : 'やられ';
+    this.infoText.setText(`x: ${this.player.worldX.toFixed(0)}   [${label}]`);
     this.statusText.setVisible(this.state === 'down');
   }
 }

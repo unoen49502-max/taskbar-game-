@@ -39,9 +39,18 @@ const PLAYER_STATS = { maxHp: 100, atk: 12, cooldown: 0.9 }; // cooldown in seco
 const ENEMY_STATS = { maxHp: 44, atk: 8, cooldown: 1.1 };
 
 // --- knockback physics + tempo advantage (world units / seconds) ---
+// The victim is LAUNCHED with an initial speed (impulse) and decelerates via
+// friction, so it flies back softly and settles — a "pyon" pop rather than a
+// hard teleport. A small vertical hop sells the bounce (Y is cosmetic). While
+// it still has launch speed the victim doesn't self-approach; the attacker
+// chases to re-close.
 const KNOCK = {
-  distance: 30, // how far the victim's world X is pushed back per hit
-  follow: 12, // how far the attacker steps forward to chase (re-close)
+  impulse: 560, // initial knockback speed (world units/sec); higher = flies further
+  friction: 8.5, // velocity decay per second; lower = flies further / lingers
+  follow: 10, // attacker's small instant step forward to chase
+  hopHeight: 13, // visual vertical pop, px
+  hopDuration: 0.32, // seconds for the up-and-down hop arc
+  recoilCutoff: 60, // |velocity| below this = recoil over, victim resumes approaching
   stunExtend: 0.28, // seconds added to the victim's next cooldown per hit
 };
 
@@ -135,6 +144,8 @@ class BattleScene extends Phaser.Scene {
       interval: stats.cooldown, // base time between attacks
       cooldown: stats.cooldown, // time remaining until next attack
       cooldownMax: stats.cooldown, // current full length (grows with hit-stun)
+      vx: 0, // knockback velocity (world units/sec), decays via friction
+      hopTime: 0, // remaining seconds of the visual hop arc
       rect: this.add.rectangle(0, UNIT_Y, UNIT_SIZE, UNIT_SIZE, color),
     };
     unit.rect.setStrokeStyle(2, 0xffffff, 0.5);
@@ -166,6 +177,7 @@ class BattleScene extends Phaser.Scene {
     const dt = Math.min(deltaMs / 1000, 0.05); // clamp big stalls
 
     if (this.state === 'fighting') {
+      this.stepKnockback(dt); // integrate launch velocity + hop first
       this.stepMovement(dt);
       this.stepCombat(dt);
     } else {
@@ -182,18 +194,41 @@ class BattleScene extends Phaser.Scene {
     this.drawDebug();
   }
 
-  // 2.5-a approach: both close at their own speeds until the gap reaches range.
-  // This is also what re-closes the spacing opened up by knockback.
+  // Integrate knockback launch velocity (decelerating via friction) and the
+  // cosmetic hop timer. This is what makes the victim fly back softly.
+  stepKnockback(dt) {
+    for (const unit of [this.player, this.enemy]) {
+      if (!unit) continue;
+      if (unit.vx !== 0) {
+        unit.worldX += unit.vx * dt;
+        unit.vx *= Math.exp(-KNOCK.friction * dt); // smooth ease-out
+        if (Math.abs(unit.vx) < 1) unit.vx = 0;
+      }
+      if (unit.hopTime > 0) unit.hopTime = Math.max(0, unit.hopTime - dt);
+    }
+  }
+
+  // a unit still flying from a hit is "recoiling" and doesn't self-propel
+  isRecoiling(unit) {
+    return Math.abs(unit.vx) > KNOCK.recoilCutoff;
+  }
+
+  // 2.5-a approach: each closes at its own speed until the gap reaches range.
+  // A recoiling unit is skipped (it's flying back), so the attacker chases to
+  // re-close the spacing opened by knockback.
   stepMovement(dt) {
     if (!this.enemy) return;
     const gap = this.enemy.worldX - this.player.worldX;
     if (gap > MOVE.ATTACK_RANGE) {
-      const closingSpeed = this.player.speed + this.enemy.speed;
-      const need = gap - MOVE.ATTACK_RANGE;
-      const close = Math.min(closingSpeed * dt, need);
-      const playerShare = this.player.speed / closingSpeed;
-      this.player.worldX += close * playerShare;
-      this.enemy.worldX -= close * (1 - playerShare);
+      const pMove = this.isRecoiling(this.player) ? 0 : this.player.speed;
+      const eMove = this.isRecoiling(this.enemy) ? 0 : this.enemy.speed;
+      const closingSpeed = pMove + eMove;
+      if (closingSpeed > 0) {
+        const need = gap - MOVE.ATTACK_RANGE;
+        const close = Math.min(closingSpeed * dt, need);
+        this.player.worldX += close * (pMove / closingSpeed);
+        this.enemy.worldX -= close * (eMove / closingSpeed);
+      }
     }
     this.phase =
       this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001 ? 'inRange' : 'approach';
@@ -230,9 +265,11 @@ class BattleScene extends Phaser.Scene {
     this.flash(attacker.rect, 0xffffff);
     this.flash(victim.rect, 0xff6666);
 
-    // knockback in world space: victim pushed along the attacker's facing,
-    // attacker steps a little forward to chase (re-close the spacing).
-    victim.worldX += attacker.facing * KNOCK.distance;
+    // knockback in world space: LAUNCH the victim along the attacker's facing
+    // (it decelerates via friction in stepKnockback), with a little vertical
+    // hop. The attacker takes a small instant step forward to chase.
+    victim.vx += attacker.facing * KNOCK.impulse;
+    victim.hopTime = KNOCK.hopDuration;
     attacker.worldX += attacker.facing * KNOCK.follow;
 
     // hit-stun / tempo advantage: extend the victim's NEXT attack. cooldownMax
@@ -328,6 +365,9 @@ class BattleScene extends Phaser.Scene {
   drawUnit(unit) {
     const sx = this.worldToScreenX(unit.worldX);
     unit.rect.x = sx;
+    // cosmetic hop: a single up-and-down arc over hopDuration
+    const hopP = unit.hopTime > 0 ? 1 - unit.hopTime / KNOCK.hopDuration : 0;
+    unit.rect.y = UNIT_Y - KNOCK.hopHeight * Math.sin(Math.PI * hopP);
     const b = unit.bars;
     // HP
     const hpRatio = Phaser.Math.Clamp(unit.hp / unit.maxHp, 0, 1);

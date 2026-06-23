@@ -72,92 +72,77 @@
     }
   }
 
-  const D = Math.PI / 4; // 45deg
   const CARDINALS = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-  const DIAGONALS = [D, 3 * D, 5 * D, 7 * D];
+  const DIAGONALS = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
 
-  // ---- PUNCH (impact starburst) frames ----
+  // --- chunky block primitives (deliberately low-detail / deformed) ---
+  // one s×s block, centred on (x,y)
+  function blk(g, x, y, s, color, a) {
+    if (a <= 0) return;
+    const h = Math.floor(s / 2);
+    g.fillStyle(color, a);
+    g.fillRect(Math.round(x) - h, Math.round(y) - h, s, s);
+  }
+  // a thick arm: a few blocks stepping outward along ang (from..to)
+  function armBlk(g, cx, cy, ang, from, to, step, s, color, a) {
+    for (let d = from; d <= to; d += step) {
+      blk(g, cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, s, color, a);
+    }
+  }
+  // blocks spaced evenly around an ellipse (count blocks)
+  function ringBlk(g, cx, cy, rx, ry, count, s, color, a) {
+    for (let i = 0; i < count; i++) {
+      const t = (i / count) * Math.PI * 2;
+      blk(g, cx + Math.cos(t) * rx, cy + Math.sin(t) * ry, s, color, a);
+    }
+  }
+
+  // ---- PUNCH (impact) frames — a simple chunky 4-point star ----
   const punchFrames = [
     (g) => {
-      // f0: bright spark forming
-      disc(g, CX, CY, 2, C.white, 1);
-      for (const a of CARDINALS) spike(g, CX, CY, a, 2, 4, C.hot, 1);
+      // f0: bright core forming
+      blk(g, CX, CY, 4, C.white, 1);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 4, CY + Math.sin(a) * 4, 3, C.pink, 1);
     },
     (g) => {
-      // f1: 8-point burst, short
-      disc(g, CX, CY, 2, C.white, 1);
-      for (const a of CARDINALS) spike(g, CX, CY, a, 2, 7, C.mag, 1);
-      for (const a of DIAGONALS) spike(g, CX, CY, a, 2, 5, C.pink, 0.95);
+      // f1: clean 4-point burst
+      blk(g, CX, CY, 5, C.white, 1);
+      for (const a of CARDINALS) armBlk(g, CX, CY, a, 4, 10, 3, 3, C.mag, 1);
     },
     (g) => {
-      // f2: full flash — long cardinal spikes, white core, faint ring
-      disc(g, CX, CY, 3, C.white, 1);
-      disc(g, CX, CY, 1, C.gold, 1);
-      for (const a of CARDINALS) spike(g, CX, CY, a, 3, 12, C.mag, 1);
-      for (const a of DIAGONALS) spike(g, CX, CY, a, 3, 8, C.pink, 0.9);
-      ringPx(g, CX, CY, 6, 6, C.hot, 0.5, 30);
+      // f2: opened up — outer cardinal tips + a small diagonal diamond
+      blk(g, CX, CY, 3, C.hot, 0.9);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 11, CY + Math.sin(a) * 11, 3, C.mag, 0.95);
+      for (const a of DIAGONALS) blk(g, CX + Math.cos(a) * 6, CY + Math.sin(a) * 6, 3, C.pink, 0.85);
     },
     (g) => {
-      // f3: breaking apart — hollow core, spikes become outer dashes
-      ringPx(g, CX, CY, 4, 4, C.white, 0.5, 45);
-      for (const a of CARDINALS) spike(g, CX, CY, a, 8, 13, C.mag, 0.8);
-      for (const a of DIAGONALS) px(g, CX + Math.cos(a) * 9, CY + Math.sin(a) * 9, C.pink, 0.7);
-    },
-    (g) => {
-      // f4: scattered fading sparks
-      for (let i = 0; i < 8; i++) {
-        const a = i * D + 0.3;
-        const d = 11 + (i % 2) * 2;
-        px(g, CX + Math.cos(a) * d, CY + Math.sin(a) * d, i % 2 ? C.pink : C.gold, 0.35);
-      }
+      // f3: fading tips
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 11, CY + Math.sin(a) * 11, 2, C.pink, 0.4);
     },
   ];
 
-  // ---- SHOCK (expanding wave) frames; ring grows + thins, slightly flat ----
+  // ---- SHOCK (expanding wave) — one clean chunky ring, slightly flat ----
   const shockFrames = [
-    (g) => {
-      ringPx(g, CX, CY, 3, 2.4, C.white, 0.95, 5);
-      ringPx(g, CX, CY, 4, 3.2, C.white, 0.7, 8);
-    },
-    (g) => {
-      ringPx(g, CX, CY, 6, 4.8, C.white, 0.85, 6);
-      ringPx(g, CX, CY, 4, 3.2, C.hot, 0.45, 12);
-    },
-    (g) => {
-      ringPx(g, CX, CY, 9, 7, C.hot, 0.7, 7);
-    },
-    (g) => {
-      ringPx(g, CX, CY, 12, 9.4, C.pink, 0.5, 11);
-    },
-    (g) => {
-      ringPx(g, CX, CY, 15, 11.7, C.pink, 0.3, 16);
-    },
+    (g) => ringBlk(g, CX, CY, 5, 4, 8, 3, C.white, 0.9),
+    (g) => ringBlk(g, CX, CY, 9, 7, 8, 3, C.hot, 0.6),
+    (g) => ringBlk(g, CX, CY, 13, 10, 10, 2, C.pink, 0.35),
   ];
 
-  // ---- ENEMY HIT (subdued) frames; smaller, fewer spikes, muted colours ----
+  // ---- ENEMY HIT — tiny deformed puff: just a chunky little cross, muted ----
   const enemyHitFrames = [
     (g) => {
-      // f0: small dull spark
-      disc(g, CX, CY, 1, M.pale, 0.85);
-      for (const a of CARDINALS) spike(g, CX, CY, a, 1, 3, M.grey, 0.7);
+      // f0: small dull core + stubby cross
+      blk(g, CX, CY, 3, M.pale, 0.8);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 3, CY + Math.sin(a) * 3, 2, M.grey, 0.7);
     },
     (g) => {
-      // f1: brief small burst (no bright core, short spikes)
-      disc(g, CX, CY, 1, M.pale, 0.7);
-      for (const a of CARDINALS) spike(g, CX, CY, a, 2, 6, M.grey, 0.7);
-      for (const a of DIAGONALS) spike(g, CX, CY, a, 2, 4, M.dusk, 0.5);
+      // f1: cross pops out one notch
+      blk(g, CX, CY, 2, M.pale, 0.6);
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 3, M.grey, 0.7);
     },
     (g) => {
-      // f2: thin dim ring fragments
-      ringPx(g, CX, CY, 5, 4, M.grey, 0.45, 24);
-      for (const a of CARDINALS) px(g, CX + Math.cos(a) * 7, CY + Math.sin(a) * 7, M.dusk, 0.5);
-    },
-    (g) => {
-      // f3: faint scatter
-      for (let i = 0; i < 5; i++) {
-        const a = i * (Math.PI * 2) / 5 + 0.4;
-        px(g, CX + Math.cos(a) * 8, CY + Math.sin(a) * 8, M.dusk, 0.28);
-      }
+      // f2: fade
+      for (const a of CARDINALS) blk(g, CX + Math.cos(a) * 5, CY + Math.sin(a) * 5, 2, M.dusk, 0.3);
     },
   ];
 

@@ -1,0 +1,16 @@
+{
+  "name": "taskbar-game",
+  "version": "0.1.0",
+  "description": "TBH - taskbar idle game (proto)",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^31.0.0"
+  },
+  "dependencies": {
+    "phaser": "^3.80.1"
+  }
+}

@@ -39,27 +39,42 @@ const SPRITES = {
     file: '../assets/pink_combined_spritesheet.png', // relative to src/index.html
     frameW: 64,
     frameH: 64,
-    total: 10, // total frames in the combined sheet (idle 0-3 + movement 4-9)
-    idleStart: 0, // idle = the left 4 frames...
-    idleEnd: 3, // ...frames 0-3. Frames 5+ are the movement (run) cycle.
+    total: 10, // total frames in the combined sheet (idle 0-3 + run 4-9)
+    idleStart: 0, // idle = the LEFT 4 frames (0-3)
+    idleEnd: 3,
     idleFps: 6, // idle frame-send speed (frames/sec)
+    runStart: 4, // run = the remaining frames (4-9)
+    runEnd: 9,
+    runFps: 14, // run frame-send speed
     scale: 2, // pink art is small in-frame, so upscale 2x (crisp / nearest)
     bottomPad: 2, // ~2 empty px below the feet in the idle frames
     headHeight: 32, // ~32px tall from feet to head
+    faceRight: true, // source art faces +X; flip when it must face -X
   },
   accmarl: {
     key: 'accmarl',
     file: '../assets/accmarl_small_idle.png', // relative to src/index.html
     frameW: 64,
     frameH: 64,
-    total: 6, // whole sheet is the idle (プニプニ) loop
+    total: 6, // whole sheet is the idle (プニプニ) loop (no run)
     idleStart: 0,
     idleEnd: 5,
     idleFps: 8,
     scale: 1,
     bottomPad: 12, // 12 empty px below the feet (was making it float)
     headHeight: 42,
+    faceRight: true,
   },
+};
+
+// --- hit reaction (被弾) — render-only; never touches combat coords/logic ---
+// A short squash + recoil lean layered over the running idle/run loop, on top
+// of the existing knockback and tint flash.
+const HURT = {
+  duration: 0.18, // seconds the reaction lasts
+  squashX: 0.35, // horizontal stretch at the moment of impact (1 + this)
+  squashY: 0.3, // vertical squash at impact (1 - this); accmarl プニッと潰れる
+  lean: 6, // px of render-only recoil offset, in the knockback direction
 };
 const SPRITE_BASELINE_Y = 110; // screen Y where the sprites' feet rest (above ground)
 
@@ -208,28 +223,34 @@ class BattleScene extends Phaser.Scene {
   buildAnims() {
     for (const cfg of Object.values(SPRITES)) {
       const last = cfg.total - 1;
-      const start = Phaser.Math.Clamp(cfg.idleStart, 0, last);
-      const end = Phaser.Math.Clamp(cfg.idleEnd, start, last);
-      const animKey = cfg.key + '_idle';
-      if (this.anims.exists(animKey)) continue;
-      this.anims.create({
-        key: animKey,
-        frames: this.anims.generateFrameNumbers(cfg.key, { start, end }),
-        frameRate: cfg.idleFps,
-        repeat: -1,
-      });
+      // idle (all sprites)
+      this.makeLoop(cfg.key + '_idle', cfg.key, cfg.idleStart, cfg.idleEnd, cfg.idleFps, last);
+      // run (only sprites that define a run range, e.g. the player)
+      if (cfg.runStart !== undefined) {
+        this.makeLoop(cfg.key + '_run', cfg.key, cfg.runStart, cfg.runEnd, cfg.runFps, last);
+      }
     }
+  }
+
+  // Create a looping animation with the frame range clamped into the sheet, so
+  // a wrong guess can never reference a non-existent frame.
+  makeLoop(animKey, textureKey, startGuess, endGuess, fps, last) {
+    if (this.anims.exists(animKey)) return;
+    const start = Phaser.Math.Clamp(startGuess, 0, last);
+    const end = Phaser.Math.Clamp(endGuess, start, last);
+    this.anims.create({
+      key: animKey,
+      frames: this.anims.generateFrameNumbers(textureKey, { start, end }),
+      frameRate: fps,
+      repeat: -1,
+    });
   }
 
   makeUnit({ worldX, speed, stats, sprite: cfg, facing }) {
     // Feet rest on the baseline; origin bottom-centre so the knockback hop and
     // ground alignment are simple. Source art assumed to face RIGHT, so a unit
     // that attacks toward -X is mirrored to face its target.
-    const sprite = this.add
-      .sprite(0, SPRITE_BASELINE_Y, cfg.key)
-      .setOrigin(0.5, 1)
-      .setScale(cfg.scale)
-      .setFlipX(facing < 0);
+    const sprite = this.add.sprite(0, SPRITE_BASELINE_Y, cfg.key).setOrigin(0.5, 1).setScale(cfg.scale);
     sprite.play(cfg.key + '_idle');
 
     const unit = {
@@ -245,6 +266,9 @@ class BattleScene extends Phaser.Scene {
       cooldownMax: stats.cooldown, // current full length (grows with hit-stun)
       vx: 0, // knockback velocity (world units/sec), decays via friction
       hopTime: 0, // remaining seconds of the visual hop arc
+      loop: 'idle', // which frame loop is currently playing ('idle' | 'run')
+      hurtTime: 0, // remaining seconds of the hit reaction (0 = none)
+      hurtDir: 0, // recoil direction of the current reaction
       sprite,
     };
     unit.bars = this.makeBars(cfg.headHeight * cfg.scale);
@@ -285,9 +309,17 @@ class BattleScene extends Phaser.Scene {
       if (this.timer <= 0) this.revivePlayer();
     }
 
+    this.tickReactions(dt); // let hit reactions resolve in every state
     this.stepCamera(dt);
     this.draw();
     this.drawDebug();
+  }
+
+  // Count down the hit-reaction timer for both units (render-only).
+  tickReactions(dt) {
+    for (const unit of [this.player, this.enemy]) {
+      if (unit && unit.hurtTime > 0) unit.hurtTime = Math.max(0, unit.hurtTime - dt);
+    }
   }
 
   // Integrate knockback launch velocity (decelerating via friction) and the
@@ -356,9 +388,11 @@ class BattleScene extends Phaser.Scene {
     attacker.cooldown = attacker.interval;
     attacker.cooldownMax = attacker.interval;
 
-    // damage (brief red tint on the victim; attack/hit animations come next STEP)
+    // damage (brief red tint + squash/recoil reaction on the victim)
     victim.hp -= attacker.atk;
     this.flash(victim.sprite, 0xff6666);
+    victim.hurtTime = HURT.duration;
+    victim.hurtDir = attacker.facing; // reel in the knockback direction
 
     // knockback in world space: LAUNCH the victim along the attacker's facing
     // (it decelerates via friction in stepKnockback), with a little vertical
@@ -481,9 +515,43 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
+  // Pick the base frame loop (idle/run) from game state and face the right way.
+  // Priority: the squash reaction (被弾) is layered on in drawUnit and does not
+  // change which loop plays, so the loop only ever switches idle<->run cleanly
+  // (guarded so it never restarts every frame and flickers).
+  updateUnitAnim(unit) {
+    const isPlayer = unit === this.player;
+    // player runs only while advancing; enemy (no run loop) is always idle
+    const wantRun = isPlayer && this.state === 'advancing' && unit.cfg.runStart !== undefined;
+    const want = wantRun ? 'run' : 'idle';
+    if (unit.loop !== want) {
+      unit.loop = want;
+      unit.sprite.play(unit.cfg.key + '_' + want, true);
+    }
+    // facing: flip only if the source's default direction disagrees
+    const dir = this.visualFacing(unit);
+    unit.sprite.setFlipX(unit.cfg.faceRight ? dir < 0 : dir > 0);
+  }
+
+  // +1 = should face +X, -1 = should face -X
+  visualFacing(unit) {
+    if (unit === this.player) {
+      if (this.state === 'advancing') return 1; // face forward (we travel +X)
+      return this.enemy ? Math.sign(this.enemy.worldX - this.player.worldX) || 1 : 1;
+    }
+    return Math.sign(this.player.worldX - unit.worldX) || -1; // foe faces the player
+  }
+
   drawUnit(unit) {
+    this.updateUnitAnim(unit);
+
     const sx = this.worldToScreenX(unit.worldX);
-    unit.sprite.x = sx;
+    // hit reaction (render-only): instant squash that eases back, plus a small
+    // recoil lean in the knockback direction. Never affects worldX/combat.
+    const e = unit.hurtTime > 0 ? unit.hurtTime / HURT.duration : 0; // 1 -> 0
+    unit.sprite.x = sx + unit.hurtDir * HURT.lean * e;
+    unit.sprite.scaleX = unit.cfg.scale * (1 + HURT.squashX * e);
+    unit.sprite.scaleY = unit.cfg.scale * (1 - HURT.squashY * e);
     // rest the visible feet on the baseline: push the frame down by its empty
     // bottom padding (scaled), then subtract the cosmetic knockback hop.
     const restY = SPRITE_BASELINE_Y + unit.cfg.bottomPad * unit.cfg.scale;

@@ -300,6 +300,7 @@ class BattleScene extends Phaser.Scene {
 
     if (this.state === 'advancing') {
       this.stepAdvance(dt); // run forward to the waiting foe
+      this.chargeWhileAdvancing(dt); // keep charging attacks on the move
     } else if (this.state === 'fighting') {
       this.stepKnockback(dt); // integrate launch velocity + hop first
       this.stepMovement(dt);
@@ -441,6 +442,13 @@ class BattleScene extends Phaser.Scene {
     this.player.hopTime = 0;
     this.state = 'advancing';
     this.phase = 'advance';
+  }
+
+  // Attack cooldowns keep ticking while advancing, so a unit arrives already
+  // charged and can strike on contact. Clamped at 0 (ready, not over-charged).
+  chargeWhileAdvancing(dt) {
+    this.player.cooldown = Math.max(0, this.player.cooldown - dt);
+    if (this.enemy) this.enemy.cooldown = Math.max(0, this.enemy.cooldown - dt);
   }
 
   // Run forward (+X) toward the waiting foe at the exploration speed. The foe

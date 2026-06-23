@@ -45,7 +45,7 @@ const SPRITES = {
     idleFps: 6, // idle frame-send speed (frames/sec)
     runStart: 4, // run = the remaining frames (4-9)
     runEnd: 9,
-    runFps: 14, // run frame-send speed
+    runFps: 10, // run frame-send speed (a touch slower)
     scale: 2, // pink art is small in-frame, so upscale 2x (crisp / nearest)
     bottomPad: 2, // ~2 empty px below the feet in the idle frames
     headHeight: 32, // ~32px tall from feet to head
@@ -520,10 +520,7 @@ class BattleScene extends Phaser.Scene {
   // change which loop plays, so the loop only ever switches idle<->run cleanly
   // (guarded so it never restarts every frame and flickers).
   updateUnitAnim(unit) {
-    const isPlayer = unit === this.player;
-    // player runs only while advancing; enemy (no run loop) is always idle
-    const wantRun = isPlayer && this.state === 'advancing' && unit.cfg.runStart !== undefined;
-    const want = wantRun ? 'run' : 'idle';
+    const want = unit === this.player && this.playerIsRunning() ? 'run' : 'idle';
     if (unit.loop !== want) {
       unit.loop = want;
       unit.sprite.play(unit.cfg.key + '_' + want, true);
@@ -531,6 +528,19 @@ class BattleScene extends Phaser.Scene {
     // facing: flip only if the source's default direction disagrees
     const dir = this.visualFacing(unit);
     unit.sprite.setFlipX(unit.cfg.faceRight ? dir < 0 : dir > 0);
+  }
+
+  // The player plays its run loop whenever it's actually moving forward: while
+  // advancing to the next foe, and while re-closing the gap mid-fight (e.g.
+  // after a knockback). It's idle only when standing in range trading blows.
+  playerIsRunning() {
+    if (this.player.cfg.runStart === undefined) return false;
+    if (this.state === 'advancing') return true;
+    if (this.state === 'fighting' && this.enemy) {
+      const gap = this.enemy.worldX - this.player.worldX;
+      return gap > MOVE.ATTACK_RANGE + 1 && !this.isRecoiling(this.player);
+    }
+    return false;
   }
 
   // +1 = should face +X, -1 = should face -X

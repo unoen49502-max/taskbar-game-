@@ -1,32 +1,40 @@
-/* TBH - STEP 2: auto-battle core
- * Player (pink) fixed on the right, enemies (black) spawn from the left.
- * Fixed-tick simulation (TICK_MS). Numbers are hard-coded for now.
+/* TBH - STEP 2.5-a: world-coordinate + camera foundation
+ *
+ * Units live in WORLD space (an absolute 1-D X axis on the map). A separate
+ * camera decides which slice of the world is shown, and everything is
+ * converted world -> screen at draw time. Combat (attack/damage/defeat) is
+ * intentionally NOT implemented here; the next STEP lays it on top of this.
+ *
+ * The battle is a horizontal line: only X matters, no Y/depth.
  */
-
-const TICK_MS = 100; // simulation step
-
-// --- hard-coded balance (tuned later) ---
-// NOTE: player interval temporarily set to 1.0s so the knockback reaction is
-// easy to see; revert toward 0.5s once visuals are confirmed.
-const PLAYER_STATS = { maxHp: 120, atk: 9, interval: 1.0 }; // interval in seconds
-const ENEMY_STATS = { maxHp: 30, atk: 4, interval: 1.0 };
 
 const VIEW_W = 800;
 const VIEW_H = 120;
-
-const PLAYER_X = 690; // player home (engagement anchor, right side)
-const ENEMY_SPAWN_X = -44; // off-screen left, where the enemy appears
-const ENEMY_ENGAGE_X = 600; // the "間合い" just in front of the player
-const UNIT_Y = 74; // vertical center of the units' bodies
+const UNIT_Y = 74; // screen Y for the units' bodies (battle is 1-D, Y is cosmetic)
 const UNIT_SIZE = 44;
 
-// --- display-only motion tuning (no effect on combat logic) ---
-const WALK_SPEED = 0.55; // px per ms while approaching (higher = faster)
-const KNOCKBACK = {
-  distance: 16, // how far the struck unit is pushed back
-  outMs: 55, // time to reach the pushed-back point
-  backMs: 130, // time to settle back to the anchor
-  ease: 'Quad.Out',
+// ----------------------------------------------------------------------------
+// Tunables (all gathered here for easy adjustment later)
+// ----------------------------------------------------------------------------
+
+// --- movement / engagement (world units; *_SPEED is world units per second) ---
+const MOVE = {
+  PLAYER_START_X: 0, // player's starting world X
+  ENEMY_SPAWN_AHEAD: 520, // enemy spawns this far ahead (+X) of the player
+  PLAYER_SPEED: 70, // player advances in +X at this speed
+  ENEMY_SPEED: 45, // enemy advances in -X at this speed
+  ATTACK_RANGE: 64, // stop when the gap between centers reaches this
+};
+
+// --- camera follow ---
+// FOLLOW_SPEED/CATCHUP_SPEED are exponential approach rates (per second):
+// higher = snappier, lower = laggier. EDGE_MARGIN is how close (px) the player
+// may get to a screen edge before the camera switches to the fast catch-up.
+const CAM = {
+  FOLLOW_SPEED: 2.2, // normal, gentle trailing follow
+  CATCHUP_SPEED: 11.0, // emergency follow when the player nears a screen edge
+  EDGE_MARGIN: 170, // px from either screen edge that triggers catch-up
+  START_BEHIND: 260, // start the camera this far behind, so launch shows catch-up
 };
 
 class BattleScene extends Phaser.Scene {
@@ -35,245 +43,131 @@ class BattleScene extends Phaser.Scene {
   }
 
   create() {
-    // background band
+    // --- static background (screen space) ---
     this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0x0d2229);
     this.add.rectangle(VIEW_W / 2, VIEW_H - 8, VIEW_W, 2, 0x3a8f80); // ground line
 
-    this.defeated = 0;
-    this.tickAccumulator = 0;
-    this.state = 'fighting'; // 'fighting' | 'down'
-    this.respawnTimer = 0; // seconds until player revives
+    // --- world reference posts, so camera scrolling is visible ---
+    // Spread across a wide world span; repositioned each frame world->screen.
+    this.posts = [];
+    for (let wx = -400; wx <= 3000; wx += 150) {
+      const post = this.add.rectangle(0, VIEW_H - 8, 2, 14, 0x2c6b62).setOrigin(0.5, 1);
+      post.worldX = wx;
+      this.posts.push(post);
+    }
 
-    // --- player ---
-    // anchorX/knock are DISPLAY-ONLY. Combat never reads them.
+    // --- player (pink) ---
     this.player = {
-      hp: PLAYER_STATS.maxHp,
-      max: PLAYER_STATS.maxHp,
-      atk: PLAYER_STATS.atk,
-      cooldown: PLAYER_STATS.interval, // seconds until next attack
-      interval: PLAYER_STATS.interval,
-      anchorX: PLAYER_X, // home position for display
-      knock: 0, // current knockback displacement (px)
-      knockTween: null,
-      rect: this.add.rectangle(PLAYER_X, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0xff5fa2),
+      worldX: MOVE.PLAYER_START_X,
+      speed: MOVE.PLAYER_SPEED,
+      baseColor: 0xff5fa2,
+      readyColor: 0xffd24b, // tint shown once stopped in range
+      rect: this.add.rectangle(0, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0xff5fa2),
     };
     this.player.rect.setStrokeStyle(2, 0xffffff, 0.6);
-    this.playerBar = this.makeHpBar(PLAYER_X);
 
-    // --- enemy (created on demand) ---
-    this.enemy = null;
-    this.enemyRect = this.add.rectangle(ENEMY_ENGAGE_X, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0x111111);
-    this.enemyRect.setStrokeStyle(2, 0xffffff, 0.4);
-    this.enemyBar = this.makeHpBar(ENEMY_ENGAGE_X);
-    this.enemyApproach = null; // tween for the walk-in
+    // --- enemy (black) ---
+    this.enemy = {
+      worldX: MOVE.PLAYER_START_X + MOVE.ENEMY_SPAWN_AHEAD,
+      speed: MOVE.ENEMY_SPEED,
+      baseColor: 0x111111,
+      readyColor: 0x553333,
+      rect: this.add.rectangle(0, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0x111111),
+    };
+    this.enemy.rect.setStrokeStyle(2, 0xffffff, 0.4);
 
-    // --- UI text ---
-    this.defeatedText = this.add.text(12, 8, 'Defeated: 0', {
-      fontFamily: 'Segoe UI, system-ui, sans-serif',
-      fontSize: '16px',
+    // --- camera (world X shown at the centre of the screen) ---
+    // Start deliberately behind the player so the emergency catch-up is visible
+    // on launch; it then settles into the gentle trailing follow.
+    this.cameraX = this.player.worldX - CAM.START_BEHIND;
+
+    this.phase = 'approach'; // 'approach' | 'inRange'
+
+    // --- debug / confirmation UI (screen space) ---
+    this.debugText = this.add.text(10, 8, '', {
+      fontFamily: 'Consolas, monospace',
+      fontSize: '14px',
       color: '#d8f0ea',
     });
-    this.statusText = this.add
-      .text(VIEW_W / 2, VIEW_H / 2, '', {
+    this.phaseText = this.add
+      .text(VIEW_W - 10, 8, '', {
         fontFamily: 'Segoe UI, system-ui, sans-serif',
-        fontSize: '28px',
-        color: '#ff8080',
+        fontSize: '15px',
+        color: '#ffd24b',
         fontStyle: 'bold',
       })
-      .setOrigin(0.5)
-      .setVisible(false);
+      .setOrigin(1, 0);
 
-    this.spawnEnemy();
+    this.draw(); // initial placement
   }
 
-  makeHpBar(centerX) {
-    const w = UNIT_SIZE + 8;
-    const y = UNIT_Y - UNIT_SIZE / 2 - 12;
-    const bg = this.add.rectangle(centerX, y, w, 6, 0x333333).setOrigin(0.5);
-    const fill = this.add.rectangle(centerX - w / 2, y, w, 6, 0x4be08c).setOrigin(0, 0.5);
-    return { bg, fill, w, max: w };
-  }
-
-  updateHpBar(bar, ratio) {
-    const r = Phaser.Math.Clamp(ratio, 0, 1);
-    bar.fill.width = bar.max * r;
-    bar.fill.fillColor = r > 0.5 ? 0x4be08c : r > 0.25 ? 0xe0c84b : 0xe05050;
-  }
-
-  spawnEnemy() {
-    // anchorX/knock/engaged are DISPLAY-ONLY (engaged also gates when combat
-    // may begin, but it is set by the walk-in animation, not by coordinates).
-    this.enemy = {
-      hp: ENEMY_STATS.maxHp,
-      max: ENEMY_STATS.maxHp,
-      atk: ENEMY_STATS.atk,
-      cooldown: ENEMY_STATS.interval,
-      interval: ENEMY_STATS.interval,
-      anchorX: ENEMY_SPAWN_X, // walks from here...
-      knock: 0,
-      knockTween: null,
-      engaged: false, // becomes true once the walk-in completes
-    };
-    this.enemyRect.setVisible(true);
-    this.enemyBar.bg.setVisible(true);
-    this.enemyBar.fill.setVisible(true);
-    this.updateHpBar(this.enemyBar, 1);
-
-    // walk in from off-screen left to the engagement distance. Duration is
-    // distance-based so the walk speed stays constant regardless of layout.
-    const enemy = this.enemy;
-    this.enemyRect.x = ENEMY_SPAWN_X;
-    const walkMs = Math.max(1, (ENEMY_ENGAGE_X - ENEMY_SPAWN_X) / WALK_SPEED);
-    if (this.enemyApproach) this.enemyApproach.remove();
-    this.enemyApproach = this.tweens.add({
-      targets: enemy,
-      anchorX: ENEMY_ENGAGE_X,
-      duration: walkMs,
-      ease: 'Linear',
-      onComplete: () => {
-        enemy.engaged = true; // only now does the brawl start
-      },
-    });
-    this.positionUnit(this.enemyRect, this.enemyBar, enemy);
-  }
-
-  // Apply a unit's display position = anchor + knockback offset, and keep its
-  // HP bar aligned. Keeps the visual layer fully separate from combat state.
-  positionUnit(rect, bar, unit) {
-    rect.x = unit.anchorX + unit.knock;
-    bar.bg.x = rect.x;
-    bar.fill.x = rect.x - bar.w / 2;
-  }
-
-  // Knock a struck unit backward (away from its opponent) then settle back.
-  // dir: -1 pushes left, +1 pushes right. Display-only. The push-out and the
-  // return use separate durations so each can be tuned independently.
-  applyKnockback(unit, dir) {
-    if (unit.knockTween) unit.knockTween.remove();
-    unit.knock = 0;
-    unit.knockTween = this.tweens.add({
-      targets: unit,
-      knock: dir * KNOCKBACK.distance,
-      duration: KNOCKBACK.outMs,
-      ease: KNOCKBACK.ease,
-      onComplete: () => {
-        unit.knockTween = this.tweens.add({
-          targets: unit,
-          knock: 0,
-          duration: KNOCKBACK.backMs,
-          ease: KNOCKBACK.ease,
-          onComplete: () => {
-            unit.knock = 0;
-            unit.knockTween = null;
-          },
-        });
-      },
-    });
-  }
-
-  hideEnemy() {
-    this.enemyRect.setVisible(false);
-    this.enemyBar.bg.setVisible(false);
-    this.enemyBar.fill.setVisible(false);
-  }
-
-  flash(rect, color) {
-    const original = rect.fillColor;
-    rect.fillColor = color;
-    this.time.delayedCall(60, () => {
-      if (rect.active) rect.fillColor = original;
-    });
+  // world X -> screen X using the current camera position
+  worldToScreenX(worldX) {
+    return worldX - this.cameraX + VIEW_W / 2;
   }
 
   update(time, deltaMs) {
-    this.tickAccumulator += deltaMs;
-    while (this.tickAccumulator >= TICK_MS) {
-      this.tickAccumulator -= TICK_MS;
-      this.tick(TICK_MS / 1000);
-    }
-    // apply display positions every frame (approach + knockback offsets)
-    this.positionUnit(this.player.rect, this.playerBar, this.player);
-    if (this.enemy) {
-      this.positionUnit(this.enemyRect, this.enemyBar, this.enemy);
+    const dt = Math.min(deltaMs / 1000, 0.05); // clamp big stalls
+    this.stepMovement(dt);
+    this.stepCamera(dt);
+    this.draw();
+    this.drawDebug();
+  }
+
+  // Move player and enemy toward each other at their own speeds until the gap
+  // closes to ATTACK_RANGE, then stop. No combat happens here.
+  stepMovement(dt) {
+    const gap = this.enemy.worldX - this.player.worldX;
+    if (gap > MOVE.ATTACK_RANGE) {
+      const closingSpeed = this.player.speed + this.enemy.speed;
+      const need = gap - MOVE.ATTACK_RANGE;
+      const close = Math.min(closingSpeed * dt, need); // never overshoot the range
+      const playerShare = this.player.speed / closingSpeed;
+      this.player.worldX += close * playerShare;
+      this.enemy.worldX -= close * (1 - playerShare);
+      this.phase = this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001 ? 'inRange' : 'approach';
+    } else {
+      this.phase = 'inRange';
     }
   }
 
-  tick(dt) {
-    if (this.state === 'down') {
-      this.respawnTimer -= dt;
-      if (this.respawnTimer <= 0) this.revivePlayer();
-      return;
-    }
+  // Gentle trailing follow that speeds up if the player nears a screen edge,
+  // keeping the player comfortably on-screen at all times.
+  stepCamera(dt) {
+    const target = this.player.worldX; // aim to centre the player
+    const playerScreenX = this.worldToScreenX(this.player.worldX);
+    const nearEdge =
+      playerScreenX < CAM.EDGE_MARGIN || playerScreenX > VIEW_W - CAM.EDGE_MARGIN;
+    const speed = nearEdge ? CAM.CATCHUP_SPEED : CAM.FOLLOW_SPEED;
+    // frame-rate-independent exponential smoothing
+    const t = 1 - Math.exp(-speed * dt);
+    this.cameraX += (target - this.cameraX) * t;
+    this.cameraEmergency = nearEdge;
+  }
 
-    const enemy = this.enemy;
-    if (!enemy) return;
+  draw() {
+    const inRange = this.phase === 'inRange';
 
-    // combat only begins once the enemy has finished walking to the 間合い.
-    // This is a display-driven flag, not a coordinate read.
-    if (!enemy.engaged) return;
+    this.player.rect.x = this.worldToScreenX(this.player.worldX);
+    this.player.rect.fillColor = inRange ? this.player.readyColor : this.player.baseColor;
 
-    // player attacks
-    this.player.cooldown -= dt;
-    if (this.player.cooldown <= 0) {
-      this.player.cooldown += this.player.interval;
-      enemy.hp -= this.player.atk;
-      this.flash(this.enemyRect, 0x884444);
-      this.applyKnockback(enemy, -1); // enemy pushed left, away from player
-      this.updateHpBar(this.enemyBar, enemy.hp / enemy.max);
-      if (enemy.hp <= 0) {
-        this.onEnemyDefeated();
-        return;
-      }
-    }
+    this.enemy.rect.x = this.worldToScreenX(this.enemy.worldX);
+    this.enemy.rect.fillColor = inRange ? this.enemy.readyColor : this.enemy.baseColor;
 
-    // enemy attacks
-    enemy.cooldown -= dt;
-    if (enemy.cooldown <= 0) {
-      enemy.cooldown += enemy.interval;
-      this.player.hp -= enemy.atk;
-      this.flash(this.player.rect, 0xaa3366);
-      this.applyKnockback(this.player, 1); // player pushed right, away from enemy
-      this.updateHpBar(this.playerBar, this.player.hp / this.player.max);
-      if (this.player.hp <= 0) {
-        this.onPlayerDown();
-      }
+    for (const post of this.posts) {
+      const sx = this.worldToScreenX(post.worldX);
+      post.x = sx;
+      post.setVisible(sx >= -4 && sx <= VIEW_W + 4);
     }
   }
 
-  onEnemyDefeated() {
-    this.defeated += 1;
-    this.defeatedText.setText('Defeated: ' + this.defeated);
-    this.enemy = null;
-    this.hideEnemy();
-    // brief beat before the next foe walks in
-    this.time.delayedCall(200, () => {
-      if (this.state === 'fighting') this.spawnEnemy();
-    });
-  }
-
-  onPlayerDown() {
-    this.state = 'down';
-    this.respawnTimer = 2.0;
-    this.player.hp = 0;
-    this.updateHpBar(this.playerBar, 0);
-    this.player.rect.fillColor = 0x663344;
-    this.statusText.setText('やられ…').setVisible(true);
-    this.enemy = null;
-    this.hideEnemy();
-  }
-
-  revivePlayer() {
-    this.state = 'fighting';
-    this.player.hp = this.player.max;
-    this.player.cooldown = this.player.interval;
-    this.player.rect.fillColor = 0xff5fa2;
-    // reset display offset so the player snaps back to its home position
-    if (this.player.knockTween) this.player.knockTween.remove();
-    this.player.knockTween = null;
-    this.player.knock = 0;
-    this.updateHpBar(this.playerBar, 1);
-    this.statusText.setVisible(false);
-    this.spawnEnemy();
+  drawDebug() {
+    const gap = (this.enemy.worldX - this.player.worldX).toFixed(0);
+    this.debugText.setText(
+      `player.x ${this.player.worldX.toFixed(0)}   enemy.x ${this.enemy.worldX.toFixed(0)}   gap ${gap}` +
+        `\ncamera.x ${this.cameraX.toFixed(0)}   follow ${this.cameraEmergency ? 'CATCH-UP' : 'gentle'}`
+    );
+    this.phaseText.setText(this.phase === 'inRange' ? '● レンジ内で停止' : '→ 接近中');
   }
 }
 

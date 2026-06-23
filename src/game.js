@@ -1,17 +1,23 @@
-/* TBH - STEP 2.5-a: world-coordinate + camera foundation
+/* TBH - STEP 2.5-b: independent attacks, knockback physics, tempo advantage
  *
- * Units live in WORLD space (an absolute 1-D X axis on the map). A separate
- * camera decides which slice of the world is shown, and everything is
- * converted world -> screen at draw time. Combat (attack/damage/defeat) is
- * intentionally NOT implemented here; the next STEP lays it on top of this.
+ * Built on the 2.5-a world-coordinate + camera foundation. Combat is now live:
+ *  - each unit attacks on its OWN cooldown (no shared tick) while in range
+ *  - a hit pushes the victim's actual WORLD X backward; the attacker steps a
+ *    little forward to chase, and the 2.5-a approach logic re-closes the rest
+ *  - a hit also EXTENDS the victim's next cooldown (hit-stun), so whoever lands
+ *    more hits keeps delaying the other -> a tempo (手数) advantage snowballs
+ *  - damage/HP/defeat with a defeated counter
+ *
+ * Defeat handling is deliberately simple for now: a fresh enemy respawns ahead
+ * at the same spawn distance (advancing to chase the next foe is the next STEP).
  *
  * The battle is a horizontal line: only X matters, no Y/depth.
  */
 
 const VIEW_W = 800;
 const VIEW_H = 120;
-const UNIT_Y = 74; // screen Y for the units' bodies (battle is 1-D, Y is cosmetic)
-const UNIT_SIZE = 44;
+const UNIT_Y = 78; // screen Y for the units' bodies (battle is 1-D, Y is cosmetic)
+const UNIT_SIZE = 40;
 
 // ----------------------------------------------------------------------------
 // Tunables (all gathered here for easy adjustment later)
@@ -21,9 +27,22 @@ const UNIT_SIZE = 44;
 const MOVE = {
   PLAYER_START_X: 0, // player's starting world X
   ENEMY_SPAWN_AHEAD: 520, // enemy spawns this far ahead (+X) of the player
-  PLAYER_SPEED: 70, // player advances in +X at this speed
-  ENEMY_SPEED: 45, // enemy advances in -X at this speed
-  ATTACK_RANGE: 64, // stop when the gap between centers reaches this
+  PLAYER_SPEED: 220, // player advances in +X at this speed (kept brisk for now)
+  ENEMY_SPEED: 70, // enemy advances in -X at this speed
+  ATTACK_RANGE: 64, // attack/stop when the gap between centers reaches this
+};
+
+// --- combat stats (hard-coded for now; tuning expected) ---
+// NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
+// hit-stun extension are easy to watch; shorten later for real tempo.
+const PLAYER_STATS = { maxHp: 100, atk: 12, cooldown: 0.9 }; // cooldown in seconds
+const ENEMY_STATS = { maxHp: 44, atk: 8, cooldown: 1.1 };
+
+// --- knockback physics + tempo advantage (world units / seconds) ---
+const KNOCK = {
+  distance: 30, // how far the victim's world X is pushed back per hit
+  follow: 12, // how far the attacker steps forward to chase (re-close)
+  stunExtend: 0.28, // seconds added to the victim's next cooldown per hit
 };
 
 // --- camera follow ---
@@ -31,11 +50,14 @@ const MOVE = {
 // higher = snappier, lower = laggier. EDGE_MARGIN is how close (px) the player
 // may get to a screen edge before the camera switches to the fast catch-up.
 const CAM = {
-  FOLLOW_SPEED: 2.2, // normal, gentle trailing follow
-  CATCHUP_SPEED: 11.0, // emergency follow when the player nears a screen edge
+  FOLLOW_SPEED: 3.8, // normal, gentle trailing follow
+  CATCHUP_SPEED: 16.0, // emergency follow when the player nears a screen edge
   EDGE_MARGIN: 170, // px from either screen edge that triggers catch-up
   START_BEHIND: 260, // start the camera this far behind, so launch shows catch-up
 };
+
+const RESPAWN_DELAY = 0.4; // seconds between a defeat and the next foe appearing
+const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before reviving
 
 class BattleScene extends Phaser.Scene {
   constructor() {
@@ -48,7 +70,6 @@ class BattleScene extends Phaser.Scene {
     this.add.rectangle(VIEW_W / 2, VIEW_H - 8, VIEW_W, 2, 0x3a8f80); // ground line
 
     // --- world reference posts, so camera scrolling is visible ---
-    // Spread across a wide world span; repositioned each frame world->screen.
     this.posts = [];
     for (let wx = -400; wx <= 3000; wx += 150) {
       const post = this.add.rectangle(0, VIEW_H - 8, 2, 14, 0x2c6b62).setOrigin(0.5, 1);
@@ -56,49 +77,84 @@ class BattleScene extends Phaser.Scene {
       this.posts.push(post);
     }
 
-    // --- player (pink) ---
-    this.player = {
+    // --- player (pink), facing +X (enemy is to its right) ---
+    this.player = this.makeUnit({
       worldX: MOVE.PLAYER_START_X,
       speed: MOVE.PLAYER_SPEED,
-      baseColor: 0xff5fa2,
-      readyColor: 0xffd24b, // tint shown once stopped in range
-      rect: this.add.rectangle(0, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0xff5fa2),
-    };
-    this.player.rect.setStrokeStyle(2, 0xffffff, 0.6);
+      stats: PLAYER_STATS,
+      color: 0xff5fa2,
+      facing: +1, // attacks toward +X
+    });
 
-    // --- enemy (black) ---
-    this.enemy = {
+    // --- enemy (black), facing -X ---
+    this.enemy = this.makeUnit({
       worldX: MOVE.PLAYER_START_X + MOVE.ENEMY_SPAWN_AHEAD,
       speed: MOVE.ENEMY_SPEED,
-      baseColor: 0x111111,
-      readyColor: 0x553333,
-      rect: this.add.rectangle(0, UNIT_Y, UNIT_SIZE, UNIT_SIZE, 0x111111),
-    };
-    this.enemy.rect.setStrokeStyle(2, 0xffffff, 0.4);
+      stats: ENEMY_STATS,
+      color: 0x111111,
+      facing: -1, // attacks toward -X
+    });
+
+    this.defeated = 0;
+    this.state = 'fighting'; // 'fighting' | 'respawning' | 'down'
+    this.timer = 0; // generic countdown for respawn / revive
 
     // --- camera (world X shown at the centre of the screen) ---
-    // Start deliberately behind the player so the emergency catch-up is visible
-    // on launch; it then settles into the gentle trailing follow.
     this.cameraX = this.player.worldX - CAM.START_BEHIND;
 
-    this.phase = 'approach'; // 'approach' | 'inRange'
+    this.phase = 'approach'; // 'approach' | 'inRange' (for the UI)
 
-    // --- debug / confirmation UI (screen space) ---
-    this.debugText = this.add.text(10, 8, '', {
-      fontFamily: 'Consolas, monospace',
-      fontSize: '14px',
+    // --- UI ---
+    this.defeatedText = this.add.text(10, 8, 'Defeated: 0', {
+      fontFamily: 'Segoe UI, system-ui, sans-serif',
+      fontSize: '15px',
       color: '#d8f0ea',
     });
-    this.phaseText = this.add
-      .text(VIEW_W - 10, 8, '', {
+    this.statusText = this.add
+      .text(VIEW_W / 2, 26, '', {
         fontFamily: 'Segoe UI, system-ui, sans-serif',
-        fontSize: '15px',
-        color: '#ffd24b',
+        fontSize: '22px',
+        color: '#ff8080',
         fontStyle: 'bold',
       })
-      .setOrigin(1, 0);
+      .setOrigin(0.5)
+      .setVisible(false);
 
-    this.draw(); // initial placement
+    this.draw();
+  }
+
+  makeUnit({ worldX, speed, stats, color, facing }) {
+    const unit = {
+      worldX,
+      speed,
+      facing,
+      baseColor: color,
+      atk: stats.atk,
+      maxHp: stats.maxHp,
+      hp: stats.maxHp,
+      interval: stats.cooldown, // base time between attacks
+      cooldown: stats.cooldown, // time remaining until next attack
+      cooldownMax: stats.cooldown, // current full length (grows with hit-stun)
+      rect: this.add.rectangle(0, UNIT_Y, UNIT_SIZE, UNIT_SIZE, color),
+    };
+    unit.rect.setStrokeStyle(2, 0xffffff, 0.5);
+    unit.bars = this.makeBars();
+    return unit;
+  }
+
+  makeBars() {
+    const w = UNIT_SIZE + 10;
+    const hpY = UNIT_Y - UNIT_SIZE / 2 - 14;
+    const cdY = hpY + 9;
+    return {
+      w,
+      hpBg: this.add.rectangle(0, hpY, w, 6, 0x333333).setOrigin(0.5),
+      hpFill: this.add.rectangle(0, hpY, w, 6, 0x4be08c).setOrigin(0, 0.5),
+      cdBg: this.add.rectangle(0, cdY, w, 3, 0x222a2a).setOrigin(0.5),
+      cdFill: this.add.rectangle(0, cdY, w, 3, 0x6fc7ff).setOrigin(0, 0.5),
+      hpY,
+      cdY,
+    };
   }
 
   // world X -> screen X using the current camera position
@@ -108,66 +164,186 @@ class BattleScene extends Phaser.Scene {
 
   update(time, deltaMs) {
     const dt = Math.min(deltaMs / 1000, 0.05); // clamp big stalls
-    this.stepMovement(dt);
+
+    if (this.state === 'fighting') {
+      this.stepMovement(dt);
+      this.stepCombat(dt);
+    } else {
+      // respawning a foe, or player is down — just tick the timer
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        if (this.state === 'respawning') this.beginNextEnemy();
+        else if (this.state === 'down') this.revivePlayer();
+      }
+    }
+
     this.stepCamera(dt);
     this.draw();
     this.drawDebug();
   }
 
-  // Move player and enemy toward each other at their own speeds until the gap
-  // closes to ATTACK_RANGE, then stop. No combat happens here.
+  // 2.5-a approach: both close at their own speeds until the gap reaches range.
+  // This is also what re-closes the spacing opened up by knockback.
   stepMovement(dt) {
+    if (!this.enemy) return;
     const gap = this.enemy.worldX - this.player.worldX;
     if (gap > MOVE.ATTACK_RANGE) {
       const closingSpeed = this.player.speed + this.enemy.speed;
       const need = gap - MOVE.ATTACK_RANGE;
-      const close = Math.min(closingSpeed * dt, need); // never overshoot the range
+      const close = Math.min(closingSpeed * dt, need);
       const playerShare = this.player.speed / closingSpeed;
       this.player.worldX += close * playerShare;
       this.enemy.worldX -= close * (1 - playerShare);
-      this.phase = this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001 ? 'inRange' : 'approach';
-    } else {
-      this.phase = 'inRange';
+    }
+    this.phase =
+      this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001 ? 'inRange' : 'approach';
+  }
+
+  // Independent attacks: each unit's cooldown runs down on its own clock. When
+  // in range and ready, it strikes. Out of range (e.g. just knocked apart),
+  // cooldowns still tick but no attack fires until the gap closes again.
+  stepCombat(dt) {
+    if (!this.enemy) return;
+    const inRange = this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001;
+
+    this.player.cooldown -= dt;
+    this.enemy.cooldown -= dt;
+
+    if (inRange && this.player.cooldown <= 0) {
+      this.resolveAttack(this.player, this.enemy);
+      if (!this.enemy) return; // enemy defeated
+    }
+    if (inRange && this.enemy.cooldown <= 0) {
+      this.resolveAttack(this.enemy, this.player);
     }
   }
 
-  // Gentle trailing follow that speeds up if the player nears a screen edge,
-  // keeping the player comfortably on-screen at all times.
+  // attacker hits victim: reset attacker cooldown, deal damage, knock the
+  // victim's world X back, step the attacker forward, extend victim cooldown.
+  resolveAttack(attacker, victim) {
+    // attacker's own cooldown resets to its base interval
+    attacker.cooldown = attacker.interval;
+    attacker.cooldownMax = attacker.interval;
+
+    // damage
+    victim.hp -= attacker.atk;
+    this.flash(attacker.rect, 0xffffff);
+    this.flash(victim.rect, 0xff6666);
+
+    // knockback in world space: victim pushed along the attacker's facing,
+    // attacker steps a little forward to chase (re-close the spacing).
+    victim.worldX += attacker.facing * KNOCK.distance;
+    attacker.worldX += attacker.facing * KNOCK.follow;
+
+    // hit-stun / tempo advantage: extend the victim's NEXT attack. cooldownMax
+    // grows too so the readiness gauge visibly drops back.
+    victim.cooldown += KNOCK.stunExtend;
+    victim.cooldownMax += KNOCK.stunExtend;
+
+    if (victim.hp <= 0) this.onDefeated(victim);
+  }
+
+  onDefeated(victim) {
+    if (victim === this.enemy) {
+      this.defeated += 1;
+      this.defeatedText.setText('Defeated: ' + this.defeated);
+      this.destroyUnit(this.enemy);
+      this.enemy = null;
+      this.state = 'respawning';
+      this.timer = RESPAWN_DELAY;
+    } else {
+      // player down — pause, then revive (forward progression is a later STEP)
+      this.state = 'down';
+      this.timer = PLAYER_DOWN_DELAY;
+      this.player.hp = 0;
+      this.statusText.setText('やられ…').setVisible(true);
+    }
+  }
+
+  beginNextEnemy() {
+    // a fresh foe appears ahead at the usual spawn distance and walks in
+    this.enemy = this.makeUnit({
+      worldX: this.player.worldX + MOVE.ENEMY_SPAWN_AHEAD,
+      speed: MOVE.ENEMY_SPEED,
+      stats: ENEMY_STATS,
+      color: 0x111111,
+      facing: -1,
+    });
+    this.state = 'fighting';
+    this.phase = 'approach';
+  }
+
+  revivePlayer() {
+    this.player.hp = this.player.maxHp;
+    this.player.cooldown = this.player.interval;
+    this.player.cooldownMax = this.player.interval;
+    this.statusText.setVisible(false);
+    if (!this.enemy) this.beginNextEnemy();
+    else this.state = 'fighting';
+  }
+
+  destroyUnit(unit) {
+    unit.rect.destroy();
+    unit.bars.hpBg.destroy();
+    unit.bars.hpFill.destroy();
+    unit.bars.cdBg.destroy();
+    unit.bars.cdFill.destroy();
+  }
+
+  flash(rect, color) {
+    const original = rect.fillColor;
+    rect.fillColor = color;
+    this.time.delayedCall(70, () => {
+      if (rect.active) rect.fillColor = original;
+    });
+  }
+
+  // Gentle trailing follow that speeds up if the player nears a screen edge.
   stepCamera(dt) {
-    const target = this.player.worldX; // aim to centre the player
+    const target = this.player.worldX;
     const playerScreenX = this.worldToScreenX(this.player.worldX);
     const nearEdge =
       playerScreenX < CAM.EDGE_MARGIN || playerScreenX > VIEW_W - CAM.EDGE_MARGIN;
     const speed = nearEdge ? CAM.CATCHUP_SPEED : CAM.FOLLOW_SPEED;
-    // frame-rate-independent exponential smoothing
     const t = 1 - Math.exp(-speed * dt);
     this.cameraX += (target - this.cameraX) * t;
     this.cameraEmergency = nearEdge;
   }
 
   draw() {
-    const inRange = this.phase === 'inRange';
-
-    this.player.rect.x = this.worldToScreenX(this.player.worldX);
-    this.player.rect.fillColor = inRange ? this.player.readyColor : this.player.baseColor;
-
-    this.enemy.rect.x = this.worldToScreenX(this.enemy.worldX);
-    this.enemy.rect.fillColor = inRange ? this.enemy.readyColor : this.enemy.baseColor;
-
-    for (const post of this.posts) {
-      const sx = this.worldToScreenX(post.worldX);
-      post.x = sx;
-      post.setVisible(sx >= -4 && sx <= VIEW_W + 4);
+    this.drawUnit(this.player);
+    if (this.enemy) this.drawUnit(this.enemy);
+    // tile the reference posts around the camera so they never run out as the
+    // player advances through the world
+    const spacing = 150;
+    const start = Math.floor((this.cameraX - VIEW_W) / spacing) * spacing;
+    for (let i = 0; i < this.posts.length; i++) {
+      const wx = start + i * spacing;
+      const sx = this.worldToScreenX(wx);
+      this.posts[i].x = sx;
+      this.posts[i].setVisible(sx >= -4 && sx <= VIEW_W + 4);
     }
   }
 
+  drawUnit(unit) {
+    const sx = this.worldToScreenX(unit.worldX);
+    unit.rect.x = sx;
+    const b = unit.bars;
+    // HP
+    const hpRatio = Phaser.Math.Clamp(unit.hp / unit.maxHp, 0, 1);
+    b.hpFill.width = b.w * hpRatio;
+    b.hpFill.fillColor = hpRatio > 0.5 ? 0x4be08c : hpRatio > 0.25 ? 0xe0c84b : 0xe05050;
+    b.hpBg.x = sx;
+    b.hpFill.x = sx - b.w / 2;
+    // cooldown readiness (1 = ready to strike). Drops back when hit-stunned.
+    const ready = Phaser.Math.Clamp(1 - unit.cooldown / unit.cooldownMax, 0, 1);
+    b.cdFill.width = b.w * ready;
+    b.cdBg.x = sx;
+    b.cdFill.x = sx - b.w / 2;
+  }
+
   drawDebug() {
-    const gap = (this.enemy.worldX - this.player.worldX).toFixed(0);
-    this.debugText.setText(
-      `player.x ${this.player.worldX.toFixed(0)}   enemy.x ${this.enemy.worldX.toFixed(0)}   gap ${gap}` +
-        `\ncamera.x ${this.cameraX.toFixed(0)}   follow ${this.cameraEmergency ? 'CATCH-UP' : 'gentle'}`
-    );
-    this.phaseText.setText(this.phase === 'inRange' ? '● レンジ内で停止' : '→ 接近中');
+    this.statusText.setVisible(this.state === 'down');
   }
 }
 

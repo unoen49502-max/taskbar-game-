@@ -151,6 +151,7 @@ class BattleScene extends Phaser.Scene {
 
   create() {
     this.buildAnims();
+    AttackFx.generate(this); // build the attack-effect textures/anims once
 
     // --- static background (screen space) ---
     this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0x0d2229);
@@ -395,6 +396,9 @@ class BattleScene extends Phaser.Scene {
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
 
+    // attack effects, synced to the player's punch landing on the foe
+    if (attacker === this.player) this.spawnPunchFx(victim);
+
     // knockback in world space: LAUNCH the victim along the attacker's facing
     // (it decelerates via friction in stepKnockback), with a little vertical
     // hop. The attacker takes a small instant step forward to chase.
@@ -408,6 +412,16 @@ class BattleScene extends Phaser.Scene {
     victim.cooldownMax += KNOCK.stunExtend;
 
     if (victim.hp <= 0) this.onDefeated(victim);
+  }
+
+  // Spawn the punch starburst + shockwave at the contact point on the foe's
+  // near side (the side facing the player). Screen-space, short-lived.
+  spawnPunchFx(victim) {
+    const contactWorldX = victim.worldX - this.player.facing * 14; // near side
+    const x = this.worldToScreenX(contactWorldX);
+    const y = SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.cfg.scale * 0.5; // chest height
+    AttackFx.shock(this, x, y, { scale: 2.3 });
+    AttackFx.punch(this, x, y);
   }
 
   onDefeated(victim) {

@@ -184,6 +184,8 @@ class BattleScene extends Phaser.Scene {
     });
 
     this.defeated = 0;
+    // species of the current foe (single type for now; drives shard drops)
+    this.enemySpeciesId = 'accmarl';
     // 'advancing' = running forward to the next foe; 'fighting' = 2.5-b combat;
     // 'down' = player defeated, pausing before revive
     this.state = 'advancing';
@@ -429,11 +431,40 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
+  // Small "+N カケラ" pop that floats up and fades where the foe fell.
+  spawnShardPopup(x, y, amount) {
+    const t = this.add
+      .text(x, y, '+' + amount + ' カケラ', {
+        fontFamily: 'Segoe UI, system-ui, sans-serif',
+        fontSize: '14px',
+        color: '#ffd24b',
+        fontStyle: 'bold',
+        stroke: '#0d2229',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(40);
+    this.tweens.add({
+      targets: t,
+      y: y - 26,
+      alpha: 0,
+      duration: 800,
+      ease: 'Quad.Out',
+      onComplete: () => t.destroy(),
+    });
+  }
+
   onDefeated(victim) {
     if (victim === this.enemy) {
-      // foe down: count it, then run forward toward the next one
+      // foe down: count it, drop a shard, then run forward toward the next one
       this.defeated += 1;
       this.defeatedText.setText('Defeated: ' + this.defeated);
+      const dropX = this.worldToScreenX(this.enemy.worldX);
+      const dropY = SPRITE_BASELINE_Y - this.enemy.cfg.headHeight * this.enemy.cfg.scale;
+      if (window.Collection) {
+        const got = window.Collection.recordDefeat(this.enemySpeciesId);
+        if (got > 0) this.spawnShardPopup(dropX, dropY, got);
+      }
       this.destroyUnit(this.enemy);
       this.enemy = null;
       this.beginAdvance();

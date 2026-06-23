@@ -1,8 +1,9 @@
-const { app, BrowserWindow, Tray, Menu, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, screen, nativeImage, ipcMain } = require('electron');
 const path = require('path');
 
 const WIN_WIDTH = 800;
-const WIN_HEIGHT = 120;
+const WIN_HEIGHT = 120; // collapsed band height
+const EXPANDED_HEIGHT = 340; // band + inventory panel (panel = 220)
 const TASKBAR_MARGIN = 48; // gap above the OS taskbar
 
 let mainWindow = null;
@@ -31,6 +32,7 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      preload: path.join(__dirname, 'preload.js'),
     },
   });
 
@@ -71,6 +73,16 @@ function createTray() {
     if (mainWindow) mainWindow.show();
   });
 }
+
+// Renderer asks to expand/collapse the band. Resize from the bottom edge so
+// the band stays pinned to the bottom of the screen and the panel grows upward.
+ipcMain.on('tbh:set-expanded', (_event, expanded) => {
+  if (!mainWindow) return;
+  const b = mainWindow.getBounds();
+  const bottom = b.y + b.height;
+  const h = expanded ? EXPANDED_HEIGHT : WIN_HEIGHT;
+  mainWindow.setBounds({ x: b.x, y: bottom - h, width: b.width, height: h });
+});
 
 app.whenReady().then(() => {
   createWindow();

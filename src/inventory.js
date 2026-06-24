@@ -49,33 +49,48 @@
     if (v) render();
   }
 
-  // Drag-vs-click on the band: mousedown remembers the screen pos and tells
-  // main the drag origin; while the button is held we move the window by the
-  // pointer delta; on release, if the pointer barely moved it counts as a click
+  // Drag-vs-click on the band, using Pointer Events with pointer capture so the
+  // moves keep arriving even after the window slides out from under the cursor
+  // (plain mouse events drop once the pointer leaves the moving window).
+  // pointerdown records the screen origin; while held past a small threshold we
+  // move the window by the pointer delta; a release with ~no movement is a click
   // and toggles the inventory.
   function bindBandDragClick(el) {
     if (!el) return;
-    const DRAG_THRESHOLD = 4; // px before it's treated as a drag, not a click
+    const DRAG_THRESHOLD = 4; // px of movement before it counts as a drag
+    const tbh = global.tbh || {};
     let drag = null;
 
-    el.addEventListener('mousedown', (e) => {
+    el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      drag = { sx: e.screenX, sy: e.screenY, moved: false };
-      if (global.tbh && global.tbh.dragStart) global.tbh.dragStart();
+      // clientX/Y is used only to tell a click from a drag; the actual window
+      // move is driven by the real cursor position in the main process.
+      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch (_) {}
+      if (tbh.dragStart) tbh.dragStart();
     });
-    window.addEventListener('mousemove', (e) => {
-      if (!drag) return;
-      const dx = e.screenX - drag.sx;
-      const dy = e.screenY - drag.sy;
-      if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD) drag.moved = true;
-      if (drag.moved && global.tbh && global.tbh.dragMove) global.tbh.dragMove(dx, dy);
+    el.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved) {
+        const moved = Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy);
+        if (moved > DRAG_THRESHOLD) drag.moved = true;
+      }
+      if (drag.moved && tbh.dragMove) tbh.dragMove(); // main follows the cursor
     });
-    window.addEventListener('mouseup', () => {
+    const end = () => {
       if (!drag) return;
       const wasClick = !drag.moved;
+      try {
+        el.releasePointerCapture(drag.id);
+      } catch (_) {}
       drag = null;
+      if (tbh.dragEnd) tbh.dragEnd();
       if (wasClick) setExpanded(!expanded);
-    });
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
   }
 
   function render() {

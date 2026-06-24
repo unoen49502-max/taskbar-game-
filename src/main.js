@@ -29,6 +29,7 @@ function createWindow() {
     skipTaskbar: true,
     transparent: false,
     movable: true,
+    backgroundColor: '#0d2229', // avoid a white flash when the window resizes
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -84,17 +85,23 @@ ipcMain.on('tbh:set-expanded', (_event, expanded) => {
   mainWindow.setBounds({ x: b.x, y: bottom - h, width: b.width, height: h });
 });
 
-// Manual window drag from the band (lets the band be both draggable AND
-// clickable: the renderer decides click-vs-drag and we just move the window).
-let dragOrigin = null;
+// Manual window drag from the band. The renderer only signals start/move/end;
+// we read the REAL cursor position here (robust against renderer coordinate
+// quirks and the window sliding under the pointer) and keep the grab offset.
+let dragOffset = null;
 ipcMain.on('tbh:drag-start', () => {
   if (!mainWindow) return;
+  const c = screen.getCursorScreenPoint();
   const [x, y] = mainWindow.getPosition();
-  dragOrigin = { x, y };
+  dragOffset = { dx: c.x - x, dy: c.y - y };
 });
-ipcMain.on('tbh:drag-move', (_event, dx, dy) => {
-  if (!mainWindow || !dragOrigin) return;
-  mainWindow.setPosition(Math.round(dragOrigin.x + dx), Math.round(dragOrigin.y + dy));
+ipcMain.on('tbh:drag-move', () => {
+  if (!mainWindow || !dragOffset) return;
+  const c = screen.getCursorScreenPoint();
+  mainWindow.setPosition(c.x - dragOffset.dx, c.y - dragOffset.dy);
+});
+ipcMain.on('tbh:drag-end', () => {
+  dragOffset = null;
 });
 
 app.whenReady().then(() => {

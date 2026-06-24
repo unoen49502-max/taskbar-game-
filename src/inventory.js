@@ -31,6 +31,11 @@
     listEl = panel.querySelector('#invList');
     panel.querySelector('#invClose').addEventListener('click', () => setExpanded(false));
 
+    // clicking the band itself toggles the inventory (the requested gesture);
+    // dragging the window is handled by the separate #dragHandle grip.
+    const gameEl = document.getElementById('game');
+    if (gameEl) gameEl.addEventListener('click', () => setExpanded(!expanded));
+
     Collection.onChange(render);
     render();
     setExpanded(false); // start collapsed

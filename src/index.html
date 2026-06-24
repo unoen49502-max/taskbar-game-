@@ -22,6 +22,7 @@
         user-select: none;
       }
       /* the game band is pinned to the bottom; the panel grows upward above it */
+      /* the band: clicking it toggles the inventory (not draggable itself) */
       #game {
         position: fixed;
         left: 0;
@@ -32,13 +33,31 @@
         border-radius: 6px;
         box-sizing: border-box;
         overflow: hidden;
-        -webkit-app-region: drag; /* drag the frameless band */
+        cursor: pointer;
+        -webkit-app-region: no-drag;
       }
       #game canvas {
         display: block;
       }
 
-      /* toggle handle (clickable; not draggable) */
+      /* small grip to drag/move the window (the band click is for the panel) */
+      #dragHandle {
+        position: fixed;
+        left: 6px;
+        bottom: 6px;
+        z-index: 20;
+        -webkit-app-region: drag;
+        padding: 1px 6px 3px;
+        font-size: 13px;
+        line-height: 1;
+        color: #6fb3a6;
+        background: rgba(13, 34, 41, 0.6);
+        border: 1px solid #2c6b62;
+        border-radius: 4px;
+        cursor: move;
+      }
+
+      /* toggle handle (explicit open/close button; not draggable) */
       #invToggle {
         position: fixed;
         right: 10px;
@@ -149,6 +168,7 @@
   </head>
   <body>
     <div id="game"></div>
+    <div id="dragHandle" title="ドラッグで移動">⠿</div>
     <script src="vendor/phaser.min.js"></script>
     <script src="effects.js"></script>
     <script src="collection.js"></script>

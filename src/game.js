@@ -153,8 +153,8 @@ class BattleScene extends Phaser.Scene {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
 
-    // --- static background (screen space) ---
-    this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0x0d2229);
+    // --- background is transparent now; only a subtle ground line remains as a
+    // placeholder until real background/ground art is layered in ---
     this.add.rectangle(VIEW_W / 2, VIEW_H - 8, VIEW_W, 2, 0x3a8f80); // ground line
 
     // --- world reference posts, so camera scrolling is visible ---
@@ -662,7 +662,7 @@ const config = {
   parent: 'game',
   width: VIEW_W,
   height: VIEW_H,
-  backgroundColor: '#0d2229',
+  transparent: true, // see-through canvas: only drawn sprites/ground show
   pixelArt: true,
   scene: [BattleScene],
 };

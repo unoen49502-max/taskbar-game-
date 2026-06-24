@@ -24,15 +24,14 @@
         user-select: none;
       }
 
-      /* the game band — opaque (the Phaser canvas paints it) — pinned bottom */
+      /* the game band — transparent now (canvas only paints sprites/ground),
+         still the interactive strip you grab to drag the window */
       #game {
         position: fixed;
         left: 0;
         bottom: 0;
         width: 800px;
         height: 120px;
-        border: 1px solid #3a8f80;
-        border-radius: 6px;
         box-sizing: border-box;
         overflow: hidden;
       }

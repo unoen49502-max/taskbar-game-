@@ -83,7 +83,7 @@
     });
     el.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
-      if (tbh.dragMove) tbh.dragMove();
+      if (tbh.dragMove) tbh.dragMove(e.movementX, e.movementY);
     });
     const end = () => {
       if (!drag) return;

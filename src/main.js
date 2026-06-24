@@ -92,20 +92,20 @@ ipcMain.on('tbh:set-ignore', (_event, ignore) => {
 // Drag the whole overlay by grabbing the band. The renderer just ticks; we read
 // the real cursor here (robust against renderer coordinate quirks) and keep the
 // grab offset so the band stays under the pointer.
-let dragOffset = null;
+// Relative-delta drag: the renderer sends per-move pointer deltas (CSS px = DIP)
+// and we nudge the window by them. Avoids absolute cursor coordinates entirely,
+// so it's robust to DPI scaling and the window lagging under the pointer.
+let dragging = false;
 ipcMain.on('tbh:drag-start', () => {
-  if (!mainWindow) return;
-  const c = screen.getCursorScreenPoint();
-  const [x, y] = mainWindow.getPosition();
-  dragOffset = { dx: c.x - x, dy: c.y - y };
+  dragging = true;
 });
-ipcMain.on('tbh:drag-move', () => {
-  if (!mainWindow || !dragOffset) return;
-  const c = screen.getCursorScreenPoint();
-  mainWindow.setPosition(c.x - dragOffset.dx, c.y - dragOffset.dy);
+ipcMain.on('tbh:drag-move', (_event, dx, dy) => {
+  if (!mainWindow || !dragging) return;
+  const [x, y] = mainWindow.getPosition();
+  mainWindow.setPosition(Math.round(x + dx), Math.round(y + dy));
 });
 ipcMain.on('tbh:drag-end', () => {
-  dragOffset = null;
+  dragging = false;
 });
 
 app.whenReady().then(() => {

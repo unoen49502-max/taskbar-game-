@@ -1,18 +1,20 @@
-/* TBH - STEP 4: inventory / 図鑑 UI (DOM)
+/* TBH - STEP 4: inventory / 図鑑 UI (DOM) on a transparent overlay
  *
- * A DOM panel that appears above the band when expanded. Built by iterating
- * Collection.SPECIES, so new species show up automatically. The actual window
- * resize is done by the main process (via the preload `tbh` bridge); here we
- * just toggle the panel and re-render its rows.
+ * The window is a big transparent, click-through overlay (Taskbar-Hero style).
+ * The inventory is just DOM drawn into the empty area above the band — opening
+ * it shows the panel; it never resizes the window. A small hit-test watches the
+ * cursor and tells main to enable mouse input only over drawn regions (band,
+ * panel, button), so the transparent areas stay click-through to the desktop.
  */
 (function (global) {
+  const tbh = global.tbh || {};
   let expanded = false;
   let panel = null;
   let listEl = null;
   let toggleBtn = null;
 
   function build() {
-    // toggle handle (sits on the band; not part of the draggable region)
+    // open/close button, floating in the transparent area above the band
     toggleBtn = document.createElement('button');
     toggleBtn.id = 'invToggle';
     toggleBtn.textContent = '🎒 インベントリ';
@@ -20,7 +22,7 @@
     toggleBtn.addEventListener('click', () => setExpanded(!expanded));
     document.body.appendChild(toggleBtn);
 
-    // panel
+    // panel, drawn above the band
     panel = document.createElement('div');
     panel.id = 'inventory';
     panel.innerHTML =
@@ -31,66 +33,37 @@
     listEl = panel.querySelector('#invList');
     panel.querySelector('#invClose').addEventListener('click', () => setExpanded(false));
 
-    // The band does double duty: DRAG it to move the window, CLICK it (no drag)
-    // to toggle the inventory. We detect which by how far the pointer moved.
-    bindBandDragClick(document.getElementById('game'));
-
+    bindClickThrough();
     Collection.onChange(render);
     render();
-    setExpanded(false); // start collapsed
+    setExpanded(false); // start closed
   }
 
   function setExpanded(v) {
     expanded = v;
     panel.style.display = v ? 'flex' : 'none';
-    toggleBtn.classList.toggle('open', v);
     toggleBtn.textContent = v ? '🎒 とじる' : '🎒 インベントリ';
-    if (global.tbh && global.tbh.setExpanded) global.tbh.setExpanded(v);
-    if (v) render();
   }
 
-  // Drag-vs-click on the band, using Pointer Events with pointer capture so the
-  // moves keep arriving even after the window slides out from under the cursor
-  // (plain mouse events drop once the pointer leaves the moving window).
-  // pointerdown records the screen origin; while held past a small threshold we
-  // move the window by the pointer delta; a release with ~no movement is a click
-  // and toggles the inventory.
-  function bindBandDragClick(el) {
-    if (!el) return;
-    const DRAG_THRESHOLD = 4; // px of movement before it counts as a drag
-    const tbh = global.tbh || {};
-    let drag = null;
-
-    el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      // clientX/Y is used only to tell a click from a drag; the actual window
-      // move is driven by the real cursor position in the main process.
-      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
-      try {
-        el.setPointerCapture(e.pointerId);
-      } catch (_) {}
-      if (tbh.dragStart) tbh.dragStart();
-    });
-    el.addEventListener('pointermove', (e) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      if (!drag.moved) {
-        const moved = Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy);
-        if (moved > DRAG_THRESHOLD) drag.moved = true;
+  // Click-through hit-test: main forwards mouse-move events even while ignoring
+  // them, so on every move we check whether the cursor is over a drawn region
+  // and flip click-through accordingly. Only the band, panel and button take
+  // input; everywhere else stays transparent + click-through to the desktop.
+  function bindClickThrough() {
+    const SELECTOR = '#game, #inventory, #invToggle';
+    let ignoring = null; // unknown until first move
+    const apply = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      const overUI = !!(el && el.closest(SELECTOR));
+      const wantIgnore = !overUI;
+      if (wantIgnore !== ignoring) {
+        ignoring = wantIgnore;
+        if (tbh.setIgnore) tbh.setIgnore(wantIgnore);
       }
-      if (drag.moved && tbh.dragMove) tbh.dragMove(); // main follows the cursor
-    });
-    const end = () => {
-      if (!drag) return;
-      const wasClick = !drag.moved;
-      try {
-        el.releasePointerCapture(drag.id);
-      } catch (_) {}
-      drag = null;
-      if (tbh.dragEnd) tbh.dragEnd();
-      if (wasClick) setExpanded(!expanded);
     };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    window.addEventListener('mousemove', (e) => apply(e.clientX, e.clientY));
+    // also re-check after a click (the panel may have just opened/closed)
+    window.addEventListener('mouseup', (e) => apply(e.clientX, e.clientY));
   }
 
   function render() {

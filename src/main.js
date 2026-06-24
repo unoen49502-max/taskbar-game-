@@ -1,22 +1,25 @@
 const { app, BrowserWindow, Tray, Menu, screen, nativeImage, ipcMain } = require('electron');
 const path = require('path');
 
+// Taskbar-Hero style overlay: the window is large and MOSTLY TRANSPARENT and
+// click-through. Only the drawn parts (the band at the bottom, the inventory
+// panel, buttons) take mouse input — the renderer toggles click-through on the
+// fly via setIgnoreMouseEvents(). The inventory simply draws into the empty
+// transparent area above the band; the window itself never resizes.
 const WIN_WIDTH = 800;
-const WIN_HEIGHT = 120; // collapsed band height
-const EXPANDED_HEIGHT = 340; // band + inventory panel (panel = 220)
-const TASKBAR_MARGIN = 48; // gap above the OS taskbar
+const WIN_HEIGHT = 420; // band (bottom 120) + transparent area above for the panel
+const BAND_BOTTOM_GAP = 40; // gap between the band's bottom and the taskbar
 
 let mainWindow = null;
 let tray = null;
 
 function createWindow() {
-  const primary = screen.getPrimaryDisplay();
-  const { width: screenW, height: screenH } = primary.workAreaSize;
-  const workArea = primary.workArea;
+  const workArea = screen.getPrimaryDisplay().workArea;
 
-  // Centered horizontally, sitting just above the taskbar at the bottom.
-  const x = Math.round(workArea.x + (screenW - WIN_WIDTH) / 2);
-  const y = Math.round(workArea.y + screenH - WIN_HEIGHT - TASKBAR_MARGIN);
+  // Centered; the window's bottom (where the band sits) rests just above the
+  // taskbar, and the rest of the (transparent) window extends upward.
+  const x = Math.round(workArea.x + (workArea.width - WIN_WIDTH) / 2);
+  const y = Math.round(workArea.y + workArea.height - WIN_HEIGHT - BAND_BOTTOM_GAP);
 
   mainWindow = new BrowserWindow({
     width: WIN_WIDTH,
@@ -27,9 +30,9 @@ function createWindow() {
     alwaysOnTop: true,
     resizable: false,
     skipTaskbar: true,
-    transparent: false,
-    movable: true,
-    backgroundColor: '#0d2229', // avoid a white flash when the window resizes
+    transparent: true, // per-pixel alpha: only drawn parts are visible
+    hasShadow: false,
+    movable: false, // fixed overlay; position is managed here
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -38,6 +41,9 @@ function createWindow() {
   });
 
   mainWindow.setAlwaysOnTop(true, 'screen-saver');
+  // Start click-through everywhere; forward move events so the renderer can
+  // detect when the cursor is over a drawn (interactive) region.
+  mainWindow.setIgnoreMouseEvents(true, { forward: true });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 
   mainWindow.on('closed', () => {
@@ -75,33 +81,12 @@ function createTray() {
   });
 }
 
-// Renderer asks to expand/collapse the band. Resize from the bottom edge so
-// the band stays pinned to the bottom of the screen and the panel grows upward.
-ipcMain.on('tbh:set-expanded', (_event, expanded) => {
+// The renderer reports whether the cursor is currently over a drawn/interactive
+// region. When it isn't, we ignore mouse events so clicks pass through to the
+// desktop and other apps behind the transparent window.
+ipcMain.on('tbh:set-ignore', (_event, ignore) => {
   if (!mainWindow) return;
-  const b = mainWindow.getBounds();
-  const bottom = b.y + b.height;
-  const h = expanded ? EXPANDED_HEIGHT : WIN_HEIGHT;
-  mainWindow.setBounds({ x: b.x, y: bottom - h, width: b.width, height: h });
-});
-
-// Manual window drag from the band. The renderer only signals start/move/end;
-// we read the REAL cursor position here (robust against renderer coordinate
-// quirks and the window sliding under the pointer) and keep the grab offset.
-let dragOffset = null;
-ipcMain.on('tbh:drag-start', () => {
-  if (!mainWindow) return;
-  const c = screen.getCursorScreenPoint();
-  const [x, y] = mainWindow.getPosition();
-  dragOffset = { dx: c.x - x, dy: c.y - y };
-});
-ipcMain.on('tbh:drag-move', () => {
-  if (!mainWindow || !dragOffset) return;
-  const c = screen.getCursorScreenPoint();
-  mainWindow.setPosition(c.x - dragOffset.dx, c.y - dragOffset.dy);
-});
-ipcMain.on('tbh:drag-end', () => {
-  dragOffset = null;
+  mainWindow.setIgnoreMouseEvents(!!ignore, { forward: true });
 });
 
 app.whenReady().then(() => {

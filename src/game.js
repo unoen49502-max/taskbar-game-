@@ -310,7 +310,7 @@ class BattleScene extends Phaser.Scene {
       this.stepCombat(dt);
     } else if (this.state === 'down') {
       this.timer -= dt;
-      if (this.timer <= 0) this.revivePlayer();
+      if (this.timer <= 0) this.resetStage();
     }
 
     this.tickReactions(dt); // let hit reactions resolve in every state
@@ -519,15 +519,25 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  revivePlayer() {
+  // On death, restart the stage from the beginning: player back to the start,
+  // defeated count reset, a fresh first foe. Collected shards (Collection) are
+  // meta-progression and are intentionally kept.
+  resetStage() {
     this.player.hp = this.player.maxHp;
     this.player.cooldown = this.player.interval;
     this.player.cooldownMax = this.player.interval;
     this.player.vx = 0;
     this.player.hopTime = 0;
+    this.player.worldX = MOVE.PLAYER_START_X;
+
+    this.defeated = 0;
+    this.defeatedText.setText('Defeated: 0');
     this.statusText.setVisible(false);
-    // resume the fight against the surviving foe (revive happens mid-combat)
-    this.state = this.enemy ? 'fighting' : 'advancing';
+
+    if (this.enemy) this.destroyUnit(this.enemy);
+    this.enemy = null;
+    this.cameraX = this.player.worldX - CAM.START_BEHIND;
+    this.beginAdvance(); // spawn the first foe and start advancing
   }
 
   destroyUnit(unit) {

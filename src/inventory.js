@@ -73,6 +73,14 @@
   function bindBandDrag(el) {
     if (!el) return;
     let drag = null;
+    const end = () => {
+      if (!drag) return;
+      try {
+        el.releasePointerCapture(drag.id);
+      } catch (_) {}
+      drag = null;
+      if (tbh.dragEnd) tbh.dragEnd();
+    };
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       drag = { id: e.pointerId };
@@ -83,18 +91,21 @@
     });
     el.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
+      // Safety: if the primary button is no longer held (e.g. the pointerup was
+      // lost crossing monitors), stop — otherwise the window would keep
+      // following the cursor as if still grabbed.
+      if ((e.buttons & 1) === 0) {
+        end();
+        return;
+      }
       if (tbh.dragMove) tbh.dragMove(e.movementX, e.movementY);
     });
-    const end = () => {
-      if (!drag) return;
-      try {
-        el.releasePointerCapture(drag.id);
-      } catch (_) {}
-      drag = null;
-      if (tbh.dragEnd) tbh.dragEnd();
-    };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+    // a final backstop: any button-release anywhere ends a stuck drag
+    window.addEventListener('pointerup', end);
+    window.addEventListener('blur', end);
   }
 
   function render() {

@@ -79,6 +79,21 @@ const HURT = {
 const SPRITE_BASELINE_Y = 110; // screen Y where the sprites' feet rest (above ground)
 
 // ----------------------------------------------------------------------------
+// Parallax background layers (back -> front). `factor` is how fast the layer
+// scrolls relative to the camera: smaller = appears further away. Ground moves
+// with the world (1.0); mid and far trail behind for depth.
+// ----------------------------------------------------------------------------
+const BG = {
+  tileH: 128, // source tiles are 128x128
+  yOffset: 0, // nudge all layers vertically if the ground line needs aligning
+  layers: [
+    { key: 'bg_3', file: '../assets/bg_3.png', factor: 0.2, depth: -30 }, // far (clouds)
+    { key: 'bg_2', file: '../assets/bg_2.png', factor: 0.5, depth: -20 }, // mid (hills/castle)
+    { key: 'bg_1', file: '../assets/bg_1.png', factor: 1.0, depth: -10 }, // ground (grass)
+  ],
+};
+
+// ----------------------------------------------------------------------------
 // Tunables (all gathered here for easy adjustment later)
 // ----------------------------------------------------------------------------
 
@@ -142,6 +157,9 @@ class BattleScene extends Phaser.Scene {
         frameHeight: cfg.frameH,
       });
     }
+    for (const layer of BG.layers) {
+      this.load.image(layer.key, layer.file);
+    }
     // Don't crash silently if an asset is missing — log and continue.
     this.load.on('loaderror', (file) => {
       // eslint-disable-next-line no-console
@@ -153,17 +171,15 @@ class BattleScene extends Phaser.Scene {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
 
-    // --- background is transparent now; only a subtle ground line remains as a
-    // placeholder until real background/ground art is layered in ---
-    this.add.rectangle(VIEW_W / 2, VIEW_H - 8, VIEW_W, 2, 0x3a8f80); // ground line
-
-    // --- world reference posts, so camera scrolling is visible ---
-    this.posts = [];
-    for (let wx = -400; wx <= 3000; wx += 150) {
-      const post = this.add.rectangle(0, VIEW_H - 8, 2, 14, 0x2c6b62).setOrigin(0.5, 1);
-      post.worldX = wx;
-      this.posts.push(post);
-    }
+    // --- parallax background layers (back -> front), bottom-aligned ---
+    this.bgLayers = BG.layers.map((layer) => {
+      const ts = this.add
+        .tileSprite(0, VIEW_H + BG.yOffset, VIEW_W, BG.tileH, layer.key)
+        .setOrigin(0, 1)
+        .setDepth(layer.depth);
+      ts.factor = layer.factor;
+      return ts;
+    });
 
     // --- player (pink), facing +X (enemy is to its right) ---
     this.player = this.makeUnit({
@@ -569,18 +585,12 @@ class BattleScene extends Phaser.Scene {
   }
 
   draw() {
+    // parallax: each layer scrolls by the camera times its depth factor
+    for (const ts of this.bgLayers) {
+      ts.tilePositionX = this.cameraX * ts.factor;
+    }
     this.drawUnit(this.player);
     if (this.enemy) this.drawUnit(this.enemy);
-    // tile the reference posts around the camera so they never run out as the
-    // player advances through the world
-    const spacing = 150;
-    const start = Math.floor((this.cameraX - VIEW_W) / spacing) * spacing;
-    for (let i = 0; i < this.posts.length; i++) {
-      const wx = start + i * spacing;
-      const sx = this.worldToScreenX(wx);
-      this.posts[i].x = sx;
-      this.posts[i].setVisible(sx >= -4 && sx <= VIEW_W + 4);
-    }
   }
 
   // Pick the base frame loop (idle/run) from game state and face the right way.

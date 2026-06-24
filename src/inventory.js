@@ -34,6 +34,7 @@
     panel.querySelector('#invClose').addEventListener('click', () => setExpanded(false));
 
     bindClickThrough();
+    bindBandDrag(document.getElementById('game'));
     Collection.onChange(render);
     render();
     setExpanded(false); // start closed
@@ -64,6 +65,36 @@
     window.addEventListener('mousemove', (e) => apply(e.clientX, e.clientY));
     // also re-check after a click (the panel may have just opened/closed)
     window.addEventListener('mouseup', (e) => apply(e.clientX, e.clientY));
+  }
+
+  // Left-press the band to grab and move the whole overlay. Pointer capture
+  // keeps the move ticks coming even as the window slides under the cursor;
+  // main does the actual move from the real cursor position.
+  function bindBandDrag(el) {
+    if (!el) return;
+    let drag = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      drag = { id: e.pointerId };
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch (_) {}
+      if (tbh.dragStart) tbh.dragStart();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (tbh.dragMove) tbh.dragMove();
+    });
+    const end = () => {
+      if (!drag) return;
+      try {
+        el.releasePointerCapture(drag.id);
+      } catch (_) {}
+      drag = null;
+      if (tbh.dragEnd) tbh.dragEnd();
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
   }
 
   function render() {

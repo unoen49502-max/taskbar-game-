@@ -32,7 +32,7 @@ function createWindow() {
     skipTaskbar: true,
     transparent: true, // per-pixel alpha: only drawn parts are visible
     hasShadow: false,
-    movable: false, // fixed overlay; position is managed here
+    movable: true, // moved via our own band drag (setPosition)
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -87,6 +87,25 @@ function createTray() {
 ipcMain.on('tbh:set-ignore', (_event, ignore) => {
   if (!mainWindow) return;
   mainWindow.setIgnoreMouseEvents(!!ignore, { forward: true });
+});
+
+// Drag the whole overlay by grabbing the band. The renderer just ticks; we read
+// the real cursor here (robust against renderer coordinate quirks) and keep the
+// grab offset so the band stays under the pointer.
+let dragOffset = null;
+ipcMain.on('tbh:drag-start', () => {
+  if (!mainWindow) return;
+  const c = screen.getCursorScreenPoint();
+  const [x, y] = mainWindow.getPosition();
+  dragOffset = { dx: c.x - x, dy: c.y - y };
+});
+ipcMain.on('tbh:drag-move', () => {
+  if (!mainWindow || !dragOffset) return;
+  const c = screen.getCursorScreenPoint();
+  mainWindow.setPosition(c.x - dragOffset.dx, c.y - dragOffset.dy);
+});
+ipcMain.on('tbh:drag-end', () => {
+  dragOffset = null;
 });
 
 app.whenReady().then(() => {

@@ -5,4 +5,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 // overlay. No window resizing/moving — the window is a fixed overlay.
 contextBridge.exposeInMainWorld('tbh', {
   setIgnore: (ignore) => ipcRenderer.send('tbh:set-ignore', !!ignore),
+  // drag the overlay by the band: main reads the real cursor, renderer ticks
+  dragStart: () => ipcRenderer.send('tbh:drag-start'),
+  dragMove: () => ipcRenderer.send('tbh:drag-move'),
+  dragEnd: () => ipcRenderer.send('tbh:drag-end'),
 });

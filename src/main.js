@@ -84,6 +84,19 @@ ipcMain.on('tbh:set-expanded', (_event, expanded) => {
   mainWindow.setBounds({ x: b.x, y: bottom - h, width: b.width, height: h });
 });
 
+// Manual window drag from the band (lets the band be both draggable AND
+// clickable: the renderer decides click-vs-drag and we just move the window).
+let dragOrigin = null;
+ipcMain.on('tbh:drag-start', () => {
+  if (!mainWindow) return;
+  const [x, y] = mainWindow.getPosition();
+  dragOrigin = { x, y };
+});
+ipcMain.on('tbh:drag-move', (_event, dx, dy) => {
+  if (!mainWindow || !dragOrigin) return;
+  mainWindow.setPosition(Math.round(dragOrigin.x + dx), Math.round(dragOrigin.y + dy));
+});
+
 app.whenReady().then(() => {
   createWindow();
   createTray();

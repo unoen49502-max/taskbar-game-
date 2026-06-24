@@ -31,10 +31,9 @@
     listEl = panel.querySelector('#invList');
     panel.querySelector('#invClose').addEventListener('click', () => setExpanded(false));
 
-    // clicking the band itself toggles the inventory (the requested gesture);
-    // dragging the window is handled by the separate #dragHandle grip.
-    const gameEl = document.getElementById('game');
-    if (gameEl) gameEl.addEventListener('click', () => setExpanded(!expanded));
+    // The band does double duty: DRAG it to move the window, CLICK it (no drag)
+    // to toggle the inventory. We detect which by how far the pointer moved.
+    bindBandDragClick(document.getElementById('game'));
 
     Collection.onChange(render);
     render();
@@ -48,6 +47,35 @@
     toggleBtn.textContent = v ? '🎒 とじる' : '🎒 インベントリ';
     if (global.tbh && global.tbh.setExpanded) global.tbh.setExpanded(v);
     if (v) render();
+  }
+
+  // Drag-vs-click on the band: mousedown remembers the screen pos and tells
+  // main the drag origin; while the button is held we move the window by the
+  // pointer delta; on release, if the pointer barely moved it counts as a click
+  // and toggles the inventory.
+  function bindBandDragClick(el) {
+    if (!el) return;
+    const DRAG_THRESHOLD = 4; // px before it's treated as a drag, not a click
+    let drag = null;
+
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      drag = { sx: e.screenX, sy: e.screenY, moved: false };
+      if (global.tbh && global.tbh.dragStart) global.tbh.dragStart();
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      const dx = e.screenX - drag.sx;
+      const dy = e.screenY - drag.sy;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD) drag.moved = true;
+      if (drag.moved && global.tbh && global.tbh.dragMove) global.tbh.dragMove(dx, dy);
+    });
+    window.addEventListener('mouseup', () => {
+      if (!drag) return;
+      const wasClick = !drag.moved;
+      drag = null;
+      if (wasClick) setExpanded(!expanded);
+    });
   }
 
   function render() {

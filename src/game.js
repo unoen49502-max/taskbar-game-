@@ -14,8 +14,8 @@
  * The battle is a horizontal line: only X matters, no Y/depth.
  */
 
-const VIEW_W = 800;
-const VIEW_H = 120;
+const VIEW_W = 560;
+const VIEW_H = 96;
 const UNIT_Y = 78; // screen Y for the units' bodies (battle is 1-D, Y is cosmetic)
 const UNIT_SIZE = 40;
 
@@ -60,7 +60,7 @@ const SPRITES = {
     idleStart: 0,
     idleEnd: 5,
     idleFps: 8,
-    scale: 1,
+    scale: 0.8, // a bit smaller monster
     bottomPad: 12, // 12 empty px below the feet (was making it float)
     headHeight: 42,
     faceRight: true,
@@ -76,7 +76,7 @@ const HURT = {
   squashY: 0.3, // vertical squash at impact (1 - this); accmarl プニッと潰れる
   lean: 6, // px of render-only recoil offset, in the knockback direction
 };
-const SPRITE_BASELINE_Y = 110; // screen Y where the sprites' feet rest (above ground)
+const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above ground)
 
 // ----------------------------------------------------------------------------
 // Parallax background — meadow biome, 5 layers (256x128, seamless), back->front.
@@ -90,7 +90,7 @@ const SPRITE_BASELINE_Y = 110; // screen Y where the sprites' feet rest (above g
 // of the far/distant content (source row ~58) down to the grass, so the far
 // layer just barely fits at the top and the grass sits at the bottom.
 const BG = {
-  scale: 1.7, // zoom factor for the background art (bigger = closer/larger)
+  scale: 1.4, // zoom factor for the background art (a bit smaller for the shorter band)
   cropTop: 58, // source row shown at the band's top (top of the 遠景/far content)
   layers: [
     { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },

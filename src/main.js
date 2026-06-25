@@ -1,13 +1,14 @@
 const { app, BrowserWindow, Tray, Menu, screen, nativeImage, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 // Taskbar-Hero style overlay: the window is large and MOSTLY TRANSPARENT and
 // click-through. Only the drawn parts (the band at the bottom, the inventory
 // panel, buttons) take mouse input — the renderer toggles click-through on the
 // fly via setIgnoreMouseEvents(). The inventory simply draws into the empty
 // transparent area above the band; the window itself never resizes.
-const WIN_WIDTH = 800;
-const WIN_HEIGHT = 420; // band (bottom 120) + transparent area above for the panel
+const WIN_WIDTH = 560;
+const WIN_HEIGHT = 360; // band (bottom) + transparent area above for the panel
 const BAND_BOTTOM_GAP = 40; // gap between the band's bottom and the taskbar
 
 let mainWindow = null;
@@ -45,6 +46,23 @@ function createWindow() {
   // detect when the cursor is over a drawn (interactive) region.
   mainWindow.setIgnoreMouseEvents(true, { forward: true });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+
+  // Dev verification: set TBH_SHOT=<path> to capture one screenshot of the
+  // rendered window after a short delay, then quit. Lets the build be checked
+  // visually (the transparent areas come out transparent in the PNG).
+  if (process.env.TBH_SHOT) {
+    mainWindow.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        try {
+          const img = await mainWindow.webContents.capturePage();
+          fs.writeFileSync(process.env.TBH_SHOT, img.toPNG());
+        } catch (e) {
+          console.error('[TBH_SHOT] capture failed:', e);
+        }
+        app.quit();
+      }, Number(process.env.TBH_SHOT_DELAY || 3000));
+    });
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;

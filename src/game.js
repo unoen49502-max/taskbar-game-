@@ -79,17 +79,20 @@ const HURT = {
 const SPRITE_BASELINE_Y = 110; // screen Y where the sprites' feet rest (above ground)
 
 // ----------------------------------------------------------------------------
-// Parallax background layers (back -> front). `factor` is how fast the layer
-// scrolls relative to the camera: smaller = appears further away. Ground moves
-// with the world (1.0); mid and far trail behind for depth.
+// Parallax background — meadow biome, 5 layers (256x128, seamless), back->front.
+// `spd` is scroll speed relative to the camera (smaller = further away); values
+// from the asset handoff doc. cropTop = which source row sits at the band's top
+// (the art is 128 tall, the band 120, so we crop a little and keep the grass at
+// the bottom). depth keeps every layer behind the units.
 // ----------------------------------------------------------------------------
 const BG = {
-  tileH: 128, // source tiles are 128x128
-  yOffset: 0, // nudge all layers vertically if the ground line needs aligning
+  cropTop: 8, // source Y shown at the top of the band (grass bottom stays visible)
   layers: [
-    { key: 'bg_3', file: '../assets/bg_3.png', factor: 0.2, depth: -30 }, // far (clouds)
-    { key: 'bg_2', file: '../assets/bg_2.png', factor: 0.5, depth: -20 }, // mid (hills/castle)
-    { key: 'bg_1', file: '../assets/bg_1.png', factor: 1.0, depth: -10 }, // ground (grass)
+    { key: 'meadow_sky', file: '../assets/meadow/meadow-layer-sky.png', spd: 0.06, depth: -50 },
+    { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },
+    { key: 'meadow_mid', file: '../assets/meadow/meadow-layer-mid.png', spd: 0.4, depth: -30 },
+    { key: 'meadow_near', file: '../assets/meadow/meadow-layer-near.png', spd: 0.62, depth: -20 },
+    { key: 'meadow_gnd', file: '../assets/meadow/meadow-layer-gnd.png', spd: 1.0, depth: -10 },
   ],
 };
 
@@ -171,13 +174,14 @@ class BattleScene extends Phaser.Scene {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
 
-    // --- parallax background layers (back -> front), bottom-aligned ---
+    // --- parallax background layers (back -> front), filling the band ---
     this.bgLayers = BG.layers.map((layer) => {
       const ts = this.add
-        .tileSprite(0, VIEW_H + BG.yOffset, VIEW_W, BG.tileH, layer.key)
-        .setOrigin(0, 1)
+        .tileSprite(0, 0, VIEW_W, VIEW_H, layer.key)
+        .setOrigin(0, 0)
         .setDepth(layer.depth);
-      ts.factor = layer.factor;
+      ts.tilePositionY = BG.cropTop; // show the lower part of the 128-tall art
+      ts.spd = layer.spd;
       return ts;
     });
 
@@ -585,9 +589,9 @@ class BattleScene extends Phaser.Scene {
   }
 
   draw() {
-    // parallax: each layer scrolls by the camera times its depth factor
+    // parallax: each layer scrolls by the camera times its speed factor
     for (const ts of this.bgLayers) {
-      ts.tilePositionX = this.cameraX * ts.factor;
+      ts.tilePositionX = this.cameraX * ts.spd;
     }
     this.drawUnit(this.player);
     if (this.enemy) this.drawUnit(this.enemy);

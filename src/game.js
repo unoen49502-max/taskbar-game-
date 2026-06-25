@@ -46,7 +46,7 @@ const SPRITES = {
     runStart: 4, // run = the remaining frames (4-9)
     runEnd: 9,
     runFps: 10, // run frame-send speed (a touch slower)
-    scale: 2, // pink art is small in-frame, so upscale 2x (crisp / nearest)
+    scale: 1.5, // pink upscale (a bit smaller now that the background is larger)
     bottomPad: 2, // ~2 empty px below the feet in the idle frames
     headHeight: 32, // ~32px tall from feet to head
     faceRight: true, // source art faces +X; flip when it must face -X
@@ -85,10 +85,14 @@ const SPRITE_BASELINE_Y = 110; // screen Y where the sprites' feet rest (above g
 // (the art is 128 tall, the band 120, so we crop a little and keep the grass at
 // the bottom). depth keeps every layer behind the units.
 // ----------------------------------------------------------------------------
+// The sky layer is intentionally omitted so the band's upper area is see-through
+// (transparent over the desktop). We zoom the art (scale) and crop from the top
+// of the far/distant content (source row ~58) down to the grass, so the far
+// layer just barely fits at the top and the grass sits at the bottom.
 const BG = {
-  cropTop: 8, // source Y shown at the top of the band (grass bottom stays visible)
+  scale: 1.7, // zoom factor for the background art (bigger = closer/larger)
+  cropTop: 58, // source row shown at the band's top (top of the 遠景/far content)
   layers: [
-    { key: 'meadow_sky', file: '../assets/meadow/meadow-layer-sky.png', spd: 0.06, depth: -50 },
     { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },
     { key: 'meadow_mid', file: '../assets/meadow/meadow-layer-mid.png', spd: 0.4, depth: -30 },
     { key: 'meadow_near', file: '../assets/meadow/meadow-layer-near.png', spd: 0.62, depth: -20 },
@@ -180,7 +184,8 @@ class BattleScene extends Phaser.Scene {
         .tileSprite(0, 0, VIEW_W, VIEW_H, layer.key)
         .setOrigin(0, 0)
         .setDepth(layer.depth);
-      ts.tilePositionY = BG.cropTop; // show the lower part of the 128-tall art
+      ts.setTileScale(BG.scale); // zoom the art
+      ts.tilePositionY = BG.cropTop; // top of band = this source row
       ts.spd = layer.spd;
       return ts;
     });
@@ -589,9 +594,10 @@ class BattleScene extends Phaser.Scene {
   }
 
   draw() {
-    // parallax: each layer scrolls by the camera times its speed factor
+    // parallax: scroll by camera*speed; divide by scale since tilePosition is in
+    // (unscaled) source pixels while the visible shift is scaled by tileScale.
     for (const ts of this.bgLayers) {
-      ts.tilePositionX = this.cameraX * ts.spd;
+      ts.tilePositionX = (this.cameraX * ts.spd) / BG.scale;
     }
     this.drawUnit(this.player);
     if (this.enemy) this.drawUnit(this.enemy);

@@ -20,50 +20,40 @@ const UNIT_Y = 78; // screen Y for the units' bodies (battle is 1-D, Y is cosmet
 const UNIT_SIZE = 40;
 
 // ----------------------------------------------------------------------------
-// Sprite sheets (STEP 3-a: idle animation only)
-// ----------------------------------------------------------------------------
-// Both sheets are an even horizontal strip of same-size frames. The values are
-// best-guesses derived from the PNG sizes (pink 640x64 = 10x 64px frames;
-// accmarl 384x64 = 6x 64px frames) and are ALL tunable here: if frames look
-// shifted / clipped / overlapping, change frameW/frameH/total; if the idle
-// loop shows the wrong poses, move idleStart/idleEnd; speed via idleFps; size
-// via scale; mirror via faceFlip.
-// bottomPad/headHeight are measured (in SOURCE px) from the actual sprite art so
-// every character's visible feet line up on the baseline and the HP/CD bars sit
-// just above each one's head, regardless of frame padding or scale:
-//   bottomPad  = empty rows below the feet inside the frame (fixes "floating")
-//   headHeight = visible height from feet to top of head (places the bars)
+// Sprite sheets. Each character has one or more animations, EACH from its own
+// sheet (a strip of frameW x frameH frames). The animation key is `key_name`
+// and its texture is `key_name_tex`. Shared per-character values:
+//   scale       display upscale
+//   bottomPad   empty rows below the feet inside the frame (fixes "floating")
+//   headHeight  visible feet->head height (places the HP/CD bars)
+//   faceRight   source art faces +X; flipped when it must face -X
+// Measured content: hagumay idle/run rows ~27-61 (bottomPad ~2, height ~35);
+// accmarl rows 13-51 (bottomPad 12, height ~42).
 const SPRITES = {
-  pink: {
-    key: 'pink',
-    file: '../assets/pink_combined_spritesheet.png', // relative to src/index.html
+  hagumay: {
+    key: 'hagumay',
     frameW: 64,
     frameH: 64,
-    total: 10, // total frames in the combined sheet (idle 0-3 + run 4-9)
-    idleStart: 0, // idle = the LEFT 4 frames (0-3)
-    idleEnd: 3,
-    idleFps: 6, // idle frame-send speed (frames/sec)
-    runStart: 4, // run = the remaining frames (4-9)
-    runEnd: 9,
-    runFps: 10, // run frame-send speed (a touch slower)
-    scale: 1.5, // pink upscale (a bit smaller now that the background is larger)
-    bottomPad: 2, // ~2 empty px below the feet in the idle frames
-    headHeight: 32, // ~32px tall from feet to head
-    faceRight: true, // source art faces +X; flip when it must face -X
+    scale: 1.5,
+    bottomPad: 2,
+    headHeight: 35,
+    faceRight: true,
+    anims: {
+      idle: { file: '../assets/hagumay_idle_fix.png', start: 0, end: 3, fps: 6 },
+      run: { file: '../assets/hagumay_run_fix.png', start: 0, end: 5, fps: 10 },
+    },
   },
   accmarl: {
     key: 'accmarl',
-    file: '../assets/accmarl_small_idle.png', // relative to src/index.html
     frameW: 64,
     frameH: 64,
-    total: 6, // whole sheet is the idle (プニプニ) loop (no run)
-    idleStart: 0,
-    idleEnd: 5,
-    idleFps: 8,
     scale: 0.8, // a bit smaller monster
-    bottomPad: 12, // 12 empty px below the feet (was making it float)
+    bottomPad: 12,
     headHeight: 42,
     faceRight: true,
+    anims: {
+      idle: { file: '../assets/accmarl_small_idle.png', start: 0, end: 5, fps: 8 }, // no run
+    },
   },
 };
 
@@ -207,10 +197,12 @@ class BattleScene extends Phaser.Scene {
   preload() {
     // Load each strip as a spritesheet sliced into frameW x frameH cells.
     for (const cfg of Object.values(SPRITES)) {
-      this.load.spritesheet(cfg.key, cfg.file, {
-        frameWidth: cfg.frameW,
-        frameHeight: cfg.frameH,
-      });
+      for (const [name, a] of Object.entries(cfg.anims)) {
+        this.load.spritesheet(cfg.key + '_' + name + '_tex', a.file, {
+          frameWidth: cfg.frameW,
+          frameHeight: cfg.frameH,
+        });
+      }
     }
     for (const map of MAPS) {
       for (const layer of map.layers) this.load.image(layer.key, layer.file);
@@ -239,7 +231,7 @@ class BattleScene extends Phaser.Scene {
       worldX: MOVE.PLAYER_START_X,
       speed: MOVE.PLAYER_SPEED,
       stats: PLAYER_STATS,
-      sprite: SPRITES.pink,
+      sprite: SPRITES.hagumay,
       facing: +1, // attacks toward +X
     });
     this.applyPlayerLevel(true); // apply level bonuses (none at Lv1) + full HP
@@ -344,39 +336,37 @@ class BattleScene extends Phaser.Scene {
     });
   }
 
-  // Register the idle loop for each sheet. Frame range is clamped to the sheet
-  // so an out-of-range guess can never reference a non-existent frame.
+  // Register every character's animations (each from its own sheet/texture).
+  // Frame range is clamped to the sheet so a wrong guess can't reference a
+  // non-existent frame.
   buildAnims() {
     for (const cfg of Object.values(SPRITES)) {
-      const last = cfg.total - 1;
-      // idle (all sprites)
-      this.makeLoop(cfg.key + '_idle', cfg.key, cfg.idleStart, cfg.idleEnd, cfg.idleFps, last);
-      // run (only sprites that define a run range, e.g. the player)
-      if (cfg.runStart !== undefined) {
-        this.makeLoop(cfg.key + '_run', cfg.key, cfg.runStart, cfg.runEnd, cfg.runFps, last);
+      for (const [name, a] of Object.entries(cfg.anims)) {
+        const texKey = cfg.key + '_' + name + '_tex';
+        const animKey = cfg.key + '_' + name;
+        if (this.anims.exists(animKey)) continue;
+        const tex = this.textures.get(texKey);
+        const last = tex && tex.frameTotal > 1 ? tex.frameTotal - 2 : a.end; // -2: drop __BASE
+        const start = Phaser.Math.Clamp(a.start, 0, Math.max(0, last));
+        const end = Phaser.Math.Clamp(a.end, start, Math.max(0, last));
+        this.anims.create({
+          key: animKey,
+          frames: this.anims.generateFrameNumbers(texKey, { start, end }),
+          frameRate: a.fps,
+          repeat: -1,
+        });
       }
     }
-  }
-
-  // Create a looping animation with the frame range clamped into the sheet, so
-  // a wrong guess can never reference a non-existent frame.
-  makeLoop(animKey, textureKey, startGuess, endGuess, fps, last) {
-    if (this.anims.exists(animKey)) return;
-    const start = Phaser.Math.Clamp(startGuess, 0, last);
-    const end = Phaser.Math.Clamp(endGuess, start, last);
-    this.anims.create({
-      key: animKey,
-      frames: this.anims.generateFrameNumbers(textureKey, { start, end }),
-      frameRate: fps,
-      repeat: -1,
-    });
   }
 
   makeUnit({ worldX, speed, stats, sprite: cfg, facing }) {
     // Feet rest on the baseline; origin bottom-centre so the knockback hop and
     // ground alignment are simple. Source art assumed to face RIGHT, so a unit
     // that attacks toward -X is mirrored to face its target.
-    const sprite = this.add.sprite(0, SPRITE_BASELINE_Y, cfg.key).setOrigin(0.5, 1).setScale(cfg.scale);
+    const sprite = this.add
+      .sprite(0, SPRITE_BASELINE_Y, cfg.key + '_idle_tex')
+      .setOrigin(0.5, 1)
+      .setScale(cfg.scale);
     sprite.play(cfg.key + '_idle');
 
     const unit = {
@@ -771,7 +761,7 @@ class BattleScene extends Phaser.Scene {
   // advancing to the next foe, and while re-closing the gap mid-fight (e.g.
   // after a knockback). It's idle only when standing in range trading blows.
   playerIsRunning() {
-    if (this.player.cfg.runStart === undefined) return false;
+    if (!this.player.cfg.anims.run) return false;
     if (this.state === 'advancing') return true;
     if (this.state === 'fighting' && this.enemy) {
       const gap = this.enemy.worldX - this.player.worldX;

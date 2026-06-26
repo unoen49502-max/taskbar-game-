@@ -12,8 +12,17 @@
   let panel = null;
   let listEl = null;
   let toggleBtn = null;
-  let currentTab = 'inv'; // 'inv' (items) | 'dex' (図鑑)
+  let currentTab = 'inv'; // 'inv' (items) | 'dex' (図鑑) | 'stage'
   const GRID_MIN = 15; // pad the grid out to at least this many slots
+  const PORTRAIT_COUNT = 6; // ../assets/portraits/may_1..N.png (waist-up cut-outs)
+
+  // Show a random standing portrait on the menu's right edge (changes each open).
+  function pickPortrait() {
+    const img = panel && panel.querySelector('#menuPortrait');
+    if (!img) return;
+    const n = 1 + Math.floor(Math.random() * PORTRAIT_COUNT);
+    img.src = '../assets/portraits/may_' + n + '.png';
+  }
 
   function build() {
     // open/close button, floating in the transparent area above the band
@@ -31,12 +40,17 @@
     panel.innerHTML =
       '<div id="invHeader"><span id="invTitle">インベントリ</span>' +
       '<button id="invClose" title="閉じる">✕</button></div>' +
+      '<div id="invBody">' +
+      '<div id="invMain">' +
       '<div id="invTabs">' +
       '<button class="invTab" data-tab="inv">インベントリ</button>' +
       '<button class="invTab" data-tab="dex">図鑑</button>' +
       '<button class="invTab" data-tab="stage">ステージ</button>' +
       '</div>' +
-      '<div id="invList"></div>';
+      '<div id="invList"></div>' +
+      '</div>' +
+      '<img id="menuPortrait" alt="" draggable="false">' +
+      '</div>';
     document.body.appendChild(panel);
     listEl = panel.querySelector('#invList');
     panel.querySelector('#invClose').addEventListener('click', () => setExpanded(false));
@@ -63,6 +77,7 @@
     panel.style.display = v ? 'flex' : 'none';
     toggleBtn.classList.toggle('open', v);
     if (v) {
+      pickPortrait(); // a fresh random portrait each time the menu opens
       render(); // refresh (esp. the ステージ tab, which reads live game state)
       if (!silent) global.dispatchEvent(new CustomEvent('tbh:openpanel', { detail: 'inventory' }));
     }

@@ -171,6 +171,34 @@
         border-bottom: 1px solid #265048;
         color: #9fe6d6;
       }
+      /* body row: the tabs+list column on the left, a standing portrait at the
+         right edge. The portrait is decorative (no clicks) and sits bottom-aligned
+         so its waist-up cut fades into the panel's lower edge. */
+      #invBody {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        gap: 4px;
+      }
+      #invMain {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
+      #menuPortrait {
+        align-self: flex-end;
+        height: 100%;
+        width: auto;
+        max-width: 230px;
+        object-fit: contain;
+        object-position: bottom center;
+        pointer-events: none;
+        -webkit-user-drag: none;
+        user-select: none;
+        margin: 0 -2px -2px 0;
+      }
       #invClose {
         background: transparent;
         border: none;

@@ -103,6 +103,11 @@
     Collection.onChange(render);
     render();
     setExpanded(false);
+    // the battle scene may finish loading after the menu is built; refresh the
+    // open menu when it signals ready so the stage tab isn't stuck on 読み込み中.
+    global.addEventListener('tbh:ready', () => {
+      if (expanded) render();
+    });
   }
 
   function setExpanded(v, silent) {

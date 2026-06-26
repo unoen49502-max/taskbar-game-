@@ -130,48 +130,59 @@ const LEVEL = {
 // space (used to stand in for the procedural sea/lava that the source animates).
 // Layer vertical content (measured): meadow far58-79/mid69-88/near79-92/gnd79-127,
 // volcano far5-75/gnd80-127, beach far51-60/gnd88-127/palm59-127.
+// biome order is the playthrough order (set by the design). animated2 maps are
+// self-contained procedural HTMLs run via the Maps2 sandbox (animated2 = factory
+// name, ported into src/maps2/*.js); they draw their own 5 layers internally.
+const MEADOW = {
+  name: '花畑',
+  scale: 1.4,
+  cropTop: 40,
+  bands: [],
+  layers: [
+    { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },
+    { key: 'meadow_mid', file: '../assets/meadow/meadow-layer-mid.png', spd: 0.4, depth: -30 },
+    { key: 'meadow_near', file: '../assets/meadow/meadow-layer-near.png', spd: 0.62, depth: -20 },
+    { key: 'meadow_gnd', file: '../assets/meadow/meadow-layer-gnd.png', spd: 0.75, depth: -10 },
+  ],
+};
+const BEACH = {
+  name: 'ビーチ',
+  scale: 1.25,
+  cropTop: 44,
+  animated: 'beach', // live ocean + shore + gulls (ported from beach-bg-v4)
+  layers: [
+    { key: 'beach_far', file: '../assets/beach/beach-layer-far.png', role: 'far' },
+    { key: 'beach_gnd', file: '../assets/beach/beach-layer-gnd.png', role: 'gnd' },
+    { key: 'beach_palm', file: '../assets/beach/beach-layer-palm.png', role: 'palm' },
+  ],
+};
+const VOLCANO = {
+  name: '火山',
+  scale: 1.25,
+  cropTop: 35,
+  animated: 'volcano', // live lava lake + embers (ported from volcano-bg-v8)
+  layers: [
+    { key: 'volcano_far', file: '../assets/volcano/volcano-layer-far.png', role: 'far' },
+    { key: 'volcano_gnd', file: '../assets/volcano/volcano-layer-gnd.png', role: 'gnd' },
+  ],
+};
+const M2 = (name, key) => ({ name, scale: 1.25, cropTop: 50, animated2: key });
 const MAPS = [
-  {
-    name: '花畑',
-    scale: 1.4,
-    cropTop: 40,
-    bands: [],
-    layers: [
-      { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },
-      { key: 'meadow_mid', file: '../assets/meadow/meadow-layer-mid.png', spd: 0.4, depth: -30 },
-      { key: 'meadow_near', file: '../assets/meadow/meadow-layer-near.png', spd: 0.62, depth: -20 },
-      { key: 'meadow_gnd', file: '../assets/meadow/meadow-layer-gnd.png', spd: 0.75, depth: -10 },
-    ],
-  },
-  {
-    name: '火山',
-    scale: 1.25,
-    cropTop: 35,
-    animated: 'volcano', // live lava lake + embers (ported from volcano-bg-v8)
-    layers: [
-      { key: 'volcano_far', file: '../assets/volcano/volcano-layer-far.png', role: 'far' },
-      { key: 'volcano_gnd', file: '../assets/volcano/volcano-layer-gnd.png', role: 'gnd' },
-    ],
-  },
-  {
-    name: 'ビーチ',
-    scale: 1.25,
-    cropTop: 44,
-    animated: 'beach', // live ocean + shore + gulls (ported from beach-bg-v4)
-    layers: [
-      { key: 'beach_far', file: '../assets/beach/beach-layer-far.png', role: 'far' },
-      { key: 'beach_gnd', file: '../assets/beach/beach-layer-gnd.png', role: 'gnd' },
-      { key: 'beach_palm', file: '../assets/beach/beach-layer-palm.png', role: 'palm' },
-    ],
-  },
-  // map_2 biomes: self-contained procedural HTMLs run via the Maps2 sandbox
-  // loader (animated2 = factory name). They draw their own 5 layers internally.
-  { name: 'キャンディの森', scale: 1.25, cropTop: 50, animated2: 'candyForest' },
-  { name: '星空ビーチ', scale: 1.25, cropTop: 50, animated2: 'starryBeach' },
-  { name: 'クリスタル洞窟', scale: 1.25, cropTop: 50, animated2: 'crystalCave' },
-  { name: 'おもちゃの町', scale: 1.25, cropTop: 50, animated2: 'toyTown' },
+  MEADOW,
+  M2('キャンディの森', 'candyForest'),
+  BEACH,
+  M2('クリスタルの洞窟', 'crystalCave'),
+  M2('おもちゃの町', 'toyTown'),
+  M2('星空のビーチ', 'starryBeach'),
+  M2('砂漠', 'desert'),
+  VOLCANO,
+  M2('凍てついた聖域', 'frozenHeaven'),
+  M2('デビルキャンディ工場', 'devilCandyFactory'),
+  M2('堕ちた天国', 'darkHeaven'),
+  M2('レコーディングスタジオ', 'recordingStudio'),
+  M2('自宅', 'streamerRoom'),
 ];
-STAGE.total = MAPS.length * STAGE.perMap; // 7 biomes x 5 = 35 stages
+STAGE.total = MAPS.length * STAGE.perMap; // 13 biomes x 5 = 65 stages
 
 // ----------------------------------------------------------------------------
 // Tunables (all gathered here for easy adjustment later)
@@ -273,6 +284,7 @@ class BattleScene extends Phaser.Scene {
     this.level = 1;
     this.xp = 0;
     this.bgTime = 0; // animation clock for live scenery (lava/ocean)
+    this.elapsedSec = 0; // real-time clock for map_2/3 anims (init before first draw)
     this.buildBackground(this.mapIndex);
 
     // --- player (pink), facing +X (enemy is to its right) ---
@@ -393,6 +405,8 @@ class BattleScene extends Phaser.Scene {
 
     this.draw();
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+    // tell the DOM UI the scene is live (so a menu opened during load refreshes)
+    window.dispatchEvent(new CustomEvent('tbh:ready'));
   }
 
   // --- player stats API (called from the DOM menu) ---

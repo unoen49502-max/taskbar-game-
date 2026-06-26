@@ -87,7 +87,10 @@
       }
       for (const is of LAKE.islands) {
         const ty = (is.y - top) / (bot - top), ry = Math.max(0, Math.round(is.rx * 0.38));
-        const x = is.x + scroll + t * is.drift;
+        // crust islands are DRAWN at this x, so subtract scroll to move LEFT with
+        // the world (the molten base is coordinate-sampled at x+scroll, which
+        // already moves left; +scroll here made the islands drift the wrong way).
+        const x = is.x - scroll + t * is.drift;
         const flick = 0.5 + 0.5 * Math.sin(t * 0.12 + is.ph);
         const edge = mix(P.seam, P.seamHot, (1 - ty) * 0.5 + flick * 0.5), crust = mix(P.crustA, P.crustB, is.sh);
         wrap(x, (ox) => { ell(g, ox | 0, is.y | 0, is.rx, ry, edge); ell(g, ox | 0, is.y | 0, Math.max(0, is.rx - 1), Math.max(0, ry), crust); });

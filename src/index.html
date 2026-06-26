@@ -52,39 +52,24 @@
         display: block;
       }
 
-      /* inventory open/close button — floats in the transparent area above band */
+      /* single menu button — sits at the LEFT edge inside the taskbar band.
+         (skin block paints the pink button frame; here we just place + size it) */
       #invToggle {
         position: fixed;
-        right: 12px;
-        bottom: 106px;
-        padding: 5px 12px;
-        font-size: 13px;
-        color: #d8f0ea;
-        background: rgba(20, 50, 60, 0.92);
-        border: 1px solid #3a8f80;
-        border-radius: 6px;
+        left: 5px;
+        bottom: 62px;
+        right: auto;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        font-size: 17px;
+        line-height: 1;
+        text-align: center;
         cursor: pointer;
-      }
-      #invToggle:hover {
-        background: rgba(30, 70, 84, 0.96);
+        z-index: 60;
       }
 
-      /* stage select button + panel (mirror the inventory styling) */
-      #stageToggle {
-        position: fixed;
-        right: 128px;
-        bottom: 106px;
-        padding: 5px 12px;
-        font-size: 13px;
-        color: #d8f0ea;
-        background: rgba(20, 50, 60, 0.92);
-        border: 1px solid #3a8f80;
-        border-radius: 6px;
-        cursor: pointer;
-      }
-      #stageToggle:hover {
-        background: rgba(30, 70, 84, 0.96);
-      }
+      /* stage-select panel styles (now rendered inside the menu's ステージ tab) */
       #stageselect {
         position: fixed;
         left: 0;
@@ -304,7 +289,7 @@
         font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 16px; }
       button.ssStage.cur { color: #fff; box-shadow: inset 0 0 0 2px #ff9ecb; filter: saturate(1.15); }
       .ssStage.locked { background: rgba(14,42,32,0.45); border: 2px dashed rgba(234,250,240,0.22); color: rgba(234,250,240,0.4); box-shadow: none; border-radius: 0; }
-      .ssBiome { color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; letter-spacing: 1px; }
+      .ssBiome { color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 15px; letter-spacing: 1px; }
       .invRow { background: rgba(23,61,45,0.6); border: 2px solid #ff79b4; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255,200,228,0.3); }
       .invRow.ready { border-color: #ffd24a; box-shadow: 0 0 0 1px rgba(255,210,74,0.5); }
       .invName { color: #eafaf0; }
@@ -339,7 +324,7 @@
       .slotThumb { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
       .slotBadge {
         position: absolute; right: -2px; bottom: -3px; padding: 0 3px; font-size: 11px; font-weight: 800;
-        font-family: "Melonano", "MPLUSRounded1c", sans-serif;
+        font-family: "MPLUSRounded1c", sans-serif;
         color: #fff; background: #ff5fa0; border: 1px solid #0e2a20; border-radius: 3px; text-shadow: none;
       }
       .slotTag { position: absolute; top: -4px; left: -3px; padding: 0 3px; font-size: 9px; font-weight: 800; border-radius: 3px; color: #fff; }

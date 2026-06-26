@@ -17,14 +17,15 @@
 
   function build() {
     // open/close button, floating in the transparent area above the band
+    // single menu button, parked at the left edge inside the taskbar band
     toggleBtn = document.createElement('button');
     toggleBtn.id = 'invToggle';
-    toggleBtn.textContent = '🎒 インベントリ';
-    toggleBtn.title = 'インベントリを開く / 閉じる';
+    toggleBtn.textContent = '☰';
+    toggleBtn.title = 'メニュー';
     toggleBtn.addEventListener('click', () => setExpanded(!expanded));
     document.body.appendChild(toggleBtn);
 
-    // panel, drawn above the band: header, tabs, then the slot grid
+    // one panel above the band: header, tabs (items / 図鑑 / ステージ), then the list
     panel = document.createElement('div');
     panel.id = 'inventory';
     panel.innerHTML =
@@ -33,6 +34,7 @@
       '<div id="invTabs">' +
       '<button class="invTab" data-tab="inv">インベントリ</button>' +
       '<button class="invTab" data-tab="dex">図鑑</button>' +
+      '<button class="invTab" data-tab="stage">ステージ</button>' +
       '</div>' +
       '<div id="invList"></div>';
     document.body.appendChild(panel);
@@ -59,8 +61,11 @@
   function setExpanded(v, silent) {
     expanded = v;
     panel.style.display = v ? 'flex' : 'none';
-    toggleBtn.textContent = v ? '🎒 とじる' : '🎒 インベントリ';
-    if (v && !silent) global.dispatchEvent(new CustomEvent('tbh:openpanel', { detail: 'inventory' }));
+    toggleBtn.classList.toggle('open', v);
+    if (v) {
+      render(); // refresh (esp. the ステージ tab, which reads live game state)
+      if (!silent) global.dispatchEvent(new CustomEvent('tbh:openpanel', { detail: 'inventory' }));
+    }
   }
 
   // Click-through hit-test: main forwards mouse-move events even while ignoring
@@ -68,7 +73,7 @@
   // and flip click-through accordingly. Only the band, panel and button take
   // input; everywhere else stays transparent + click-through to the desktop.
   function bindClickThrough() {
-    const SELECTOR = '#game, #inventory, #invToggle, #stageselect, #stageToggle';
+    const SELECTOR = '#game, #inventory, #invToggle';
     let ignoring = null; // unknown until first move
     const apply = (x, y) => {
       const el = document.elementFromPoint(x, y);
@@ -138,7 +143,17 @@
     // tab highlight + title
     panel.querySelectorAll('.invTab').forEach((b) => b.classList.toggle('on', b.dataset.tab === currentTab));
     const titleEl = panel.querySelector('#invTitle');
-    if (titleEl) titleEl.textContent = currentTab === 'dex' ? '図鑑' : 'インベントリ';
+    if (titleEl)
+      titleEl.textContent =
+        currentTab === 'dex' ? '図鑑' : currentTab === 'stage' ? 'ステージ' : 'インベントリ';
+
+    // ステージ tab: hand the list off to the stage-select renderer (own layout,
+    // not the slot grid). Picking a stage closes the menu.
+    if (currentTab === 'stage') {
+      listEl.classList.remove('grid');
+      if (global.StageSelect) global.StageSelect.render(listEl, () => setExpanded(false));
+      return;
+    }
 
     listEl.classList.add('grid');
     if (currentTab === 'dex') renderDex();

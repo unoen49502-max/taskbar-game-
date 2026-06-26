@@ -211,7 +211,11 @@ const CAM = {
   FOLLOW_SPEED: 3.8, // normal, gentle trailing follow
   CATCHUP_SPEED: 16.0, // emergency follow when the player nears a screen edge
   EDGE_MARGIN: 170, // px from either screen edge that triggers catch-up
-  START_BEHIND: 260, // start the camera this far behind, so launch shows catch-up
+  // Negative = camera starts AHEAD of the party, so the player (and pets) appear
+  // at the left edge and slide in toward centre as the camera catches up.
+  // screenX at spawn = START_BEHIND + VIEW_W/2  (-300 + 280 = -20, just off-left).
+  START_BEHIND: -300,
+  ENTER_TO_SCREEN_X: 272, // entrance ends once the player has walked in to here
 };
 
 const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before reviving
@@ -277,9 +281,10 @@ class BattleScene extends Phaser.Scene {
     this.defeated = 0;
     // species of the current foe (single type for now; drives shard drops)
     this.enemySpeciesId = 'accmarl';
-    // 'advancing' = running forward to the next foe; 'fighting' = 2.5-b combat;
+    // 'entering' = walking in from the left at a stage start; 'advancing' =
+    // running forward to the next foe; 'fighting' = 2.5-b combat;
     // 'down' = player defeated, pausing before revive
-    this.state = 'advancing';
+    this.state = 'entering';
     this.timer = 0; // generic countdown (player revive)
 
     // --- camera (world X shown at the centre of the screen) ---
@@ -288,7 +293,7 @@ class BattleScene extends Phaser.Scene {
     this.phase = 'approach'; // 'approach' | 'inRange' (for the UI)
 
     // --- UI ---
-    this.stageText = this.add.text(8, 6, '', {
+    this.stageText = this.add.text(44, 6, '', {
       fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
       fontSize: '12px',
       color: '#eaf6f2',
@@ -373,7 +378,8 @@ class BattleScene extends Phaser.Scene {
     this.timer = 0;
     this.cameraX = this.player.worldX - CAM.START_BEHIND;
     this.statusText.setVisible(false);
-    this.beginAdvance(); // spawns the first foe, sets state 'advancing'
+    this.beginAdvance(); // spawns the first foe
+    this.state = 'entering'; // ...then walk in from the left
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
 
@@ -569,7 +575,9 @@ class BattleScene extends Phaser.Scene {
     this.bgTime += dt * 30; // ~0.5 per 60fps frame, matching the source animation
     this.elapsedSec = (this.elapsedSec || 0) + dt; // real-time clock for map_2 anims
 
-    if (this.state === 'advancing') {
+    if (this.state === 'entering') {
+      this.stepEnter(dt); // walk in from the left edge (camera held)
+    } else if (this.state === 'advancing') {
       this.stepAdvance(dt); // run forward to the waiting foe
       this.chargeWhileAdvancing(dt); // keep charging attacks on the move
     } else if (this.state === 'fighting') {
@@ -587,9 +595,11 @@ class BattleScene extends Phaser.Scene {
     }
 
     this.tickReactions(dt); // let hit reactions resolve in every state
-    // camera is frozen during the clear celebration + exit (the party walks out
-    // of the held frame); it follows again from the next stage's entrance.
-    if (this.state !== 'clear' && this.state !== 'exiting') this.stepCamera(dt);
+    // camera is frozen during the clear celebration + exit (party walks out of
+    // the held frame) and during the entrance (party walks in from the left);
+    // it follows again once the player has walked to its on-screen spot.
+    if (this.state !== 'clear' && this.state !== 'exiting' && this.state !== 'entering')
+      this.stepCamera(dt);
     this.draw();
     this.drawDebug();
   }
@@ -599,6 +609,18 @@ class BattleScene extends Phaser.Scene {
     this.state = 'clear';
     this.timer = CLEAR.bannerTime;
     this.showClearBanner();
+  }
+
+  // Stage entrance: the party walks in from the left edge while the camera is
+  // held (mirror of stepExit). Ends once the player reaches its on-screen spot,
+  // then normal advancing + camera-follow take over.
+  stepEnter(dt) {
+    this.player.worldX += MOVE.ADVANCE_SPEED * dt;
+    this.chargeWhileAdvancing(dt);
+    if (this.worldToScreenX(this.player.worldX) >= CAM.ENTER_TO_SCREEN_X) {
+      this.state = 'advancing';
+      this.phase = 'advance';
+    }
   }
 
   // Run the party to the right, off the (frozen) screen, then go to next stage.
@@ -619,6 +641,7 @@ class BattleScene extends Phaser.Scene {
     this.player.worldX = MOVE.PLAYER_START_X;
     this.cameraX = this.player.worldX - CAM.START_BEHIND; // enter from the left
     this.beginAdvance();
+    this.state = 'entering';
   }
 
   showClearBanner() {
@@ -935,7 +958,8 @@ class BattleScene extends Phaser.Scene {
     if (this.enemy) this.destroyUnit(this.enemy);
     this.enemy = null;
     this.cameraX = this.player.worldX - CAM.START_BEHIND;
-    this.beginAdvance(); // spawn the first foe and start advancing
+    this.beginAdvance(); // spawn the first foe
+    this.state = 'entering'; // walk back in from the left
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
 
@@ -1022,7 +1046,7 @@ class BattleScene extends Phaser.Scene {
 
   // run = long exploration move (advancing to the next foe / exiting the stage)
   playerIsRunning() {
-    return this.state === 'advancing' || this.state === 'exiting';
+    return this.state === 'advancing' || this.state === 'exiting' || this.state === 'entering';
   }
   // walk = short in-combat move, re-closing the gap (e.g. after a knockback)
   playerIsWalking() {
@@ -1036,7 +1060,7 @@ class BattleScene extends Phaser.Scene {
   // +1 = should face +X, -1 = should face -X
   visualFacing(unit) {
     if (unit === this.player) {
-      if (this.state === 'advancing') return 1; // face forward (we travel +X)
+      if (this.state === 'advancing' || this.state === 'entering') return 1; // face +X
       return this.enemy ? Math.sign(this.enemy.worldX - this.player.worldX) || 1 : 1;
     }
     return Math.sign(this.player.worldX - unit.worldX) || -1; // foe faces the player

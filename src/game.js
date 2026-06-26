@@ -38,6 +38,8 @@ const SPRITES = {
     bottomPad: 2,
     headHeight: 35,
     faceRight: true,
+    // thin dark outline, slightly faint (lower alpha) for subtle separation
+    outline: { color: 0x100a16, thickness: 1, alpha: 0.5 },
     // combined sheet (640x64 = 10 frames): idle 0-3, run 4-9
     anims: {
       idle: { file: '../assets/hagumay_full_fix.png', start: 0, end: 3, fps: 6 },
@@ -68,6 +70,14 @@ const HURT = {
   lean: 6, // px of render-only recoil offset, in the knockback direction
 };
 const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above ground)
+
+// soft elliptical shadow under each unit's feet (render-only)
+const SHADOW = {
+  color: 0x000000,
+  alpha: 0.26,
+  widthFactor: 0.62, // shadow width = UNIT_SIZE * scale * this
+  heightRatio: 0.3, // flatness (height / width)
+};
 
 // ----------------------------------------------------------------------------
 // Parallax background — meadow biome, 5 layers (256x128, seamless), back->front.
@@ -110,7 +120,7 @@ const MAPS = [
       { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },
       { key: 'meadow_mid', file: '../assets/meadow/meadow-layer-mid.png', spd: 0.4, depth: -30 },
       { key: 'meadow_near', file: '../assets/meadow/meadow-layer-near.png', spd: 0.62, depth: -20 },
-      { key: 'meadow_gnd', file: '../assets/meadow/meadow-layer-gnd.png', spd: 1.0, depth: -10 },
+      { key: 'meadow_gnd', file: '../assets/meadow/meadow-layer-gnd.png', spd: 0.75, depth: -10 },
     ],
   },
   {
@@ -405,6 +415,12 @@ class BattleScene extends Phaser.Scene {
       }
     }
 
+    // soft ground shadow at the feet (drawn behind the unit, above the ground)
+    const shadowW = UNIT_SIZE * cfg.scale * SHADOW.widthFactor;
+    const shadow = this.add
+      .ellipse(0, SPRITE_BASELINE_Y, shadowW, shadowW * SHADOW.heightRatio, SHADOW.color, SHADOW.alpha)
+      .setDepth(-2);
+
     const sprite = this.add
       .sprite(0, SPRITE_BASELINE_Y, cfg.key + '_idle_tex')
       .setOrigin(0.5, 1)
@@ -413,6 +429,7 @@ class BattleScene extends Phaser.Scene {
 
     const unit = {
       outline,
+      shadow,
       worldX,
       speed,
       facing,
@@ -748,6 +765,7 @@ class BattleScene extends Phaser.Scene {
   }
 
   destroyUnit(unit) {
+    unit.shadow.destroy();
     for (const s of unit.outline) s.destroy();
     unit.sprite.destroy();
     unit.bars.hpBg.destroy();
@@ -848,6 +866,9 @@ class BattleScene extends Phaser.Scene {
     const restY = SPRITE_BASELINE_Y + unit.cfg.bottomPad * unit.cfg.scale;
     const hopP = unit.hopTime > 0 ? 1 - unit.hopTime / KNOCK.hopDuration : 0;
     unit.sprite.y = restY - KNOCK.hopHeight * Math.sin(Math.PI * hopP);
+    // ground shadow stays at the feet (doesn't hop); shrinks a touch on a hop
+    unit.shadow.x = sx;
+    unit.shadow.setScale(1 - 0.35 * Math.sin(Math.PI * hopP));
     // outline silhouettes follow the sprite, offset by their thickness
     for (const s of unit.outline) {
       s.x = unit.sprite.x + s.ox;

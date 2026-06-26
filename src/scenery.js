@@ -120,7 +120,7 @@
       // even while the character stands still, so slow that down (t * 0.45) — the
       // lake reads as gently bubbling rather than racing past the character.
       drawLake(g, t * 0.45, camX * 0.4);
-      if (imgs.gnd) layd(g, imgs.gnd, camX * 1.0);
+      if (imgs.gnd) layd(g, imgs.gnd, camX * 0.75); // slower ground feed
       drawEmbers(g, t);
     };
   }
@@ -211,10 +211,10 @@
       g.clearRect(0, 0, W, H);
       if (imgs.far) layd(g, imgs.far, camX * 0.16);
       drawWater(g, t, camX * 0.4);
-      if (imgs.gnd) layd(g, imgs.gnd, camX * 1.0);
-      drawShore(g, t, camX * 1.0);
+      if (imgs.gnd) layd(g, imgs.gnd, camX * 0.75); // slower ground feed
+      drawShore(g, t, camX * 0.75);
       drawGulls(g, t);
-      if (imgs.palm) layd(g, imgs.palm, camX * 1.0);
+      if (imgs.palm) layd(g, imgs.palm, camX * 0.75);
     };
   }
 

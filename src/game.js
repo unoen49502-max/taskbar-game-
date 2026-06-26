@@ -308,7 +308,47 @@ class BattleScene extends Phaser.Scene {
       .setDepth(45)
       .setVisible(false);
 
+    this.maxStageReached = this.stage; // highest stage reached (for stage select)
+    window.TBHGame = this; // expose to the DOM UI (inventory / stage select)
+
     this.draw();
+    this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+  }
+
+  // --- stage select API (called from the DOM UI) ---
+  getStageInfo() {
+    return {
+      total: STAGE.total,
+      perMap: STAGE.perMap,
+      current: this.stage,
+      maxReached: this.maxStageReached,
+      mapNames: MAPS.map((m) => m.name),
+    };
+  }
+
+  // Jump to a (reached) stage: switch map if needed, reset the stage from start.
+  // Player level/collection are kept (meta progression).
+  goToStage(n) {
+    n = Math.max(1, Math.min(this.maxStageReached, Math.floor(n)));
+    this.stage = n;
+    this.stageKills = 0;
+    const newMap = Math.floor((n - 1) / STAGE.perMap) % MAPS.length;
+    if (newMap !== this.mapIndex) {
+      this.mapIndex = newMap;
+      this.buildBackground(newMap);
+    }
+    this.player.hp = this.player.maxHp;
+    this.player.cooldown = this.player.interval;
+    this.player.cooldownMax = this.player.interval;
+    this.player.vx = 0;
+    this.player.hopTime = 0;
+    this.player.worldX = MOVE.PLAYER_START_X;
+    if (this.enemy) this.destroyUnit(this.enemy);
+    this.enemy = null;
+    this.timer = 0;
+    this.cameraX = this.player.worldX - CAM.START_BEHIND;
+    this.statusText.setVisible(false);
+    this.beginAdvance(); // spawns the first foe, sets state 'advancing'
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
 
@@ -719,7 +759,8 @@ class BattleScene extends Phaser.Scene {
   // Clear the current stage and move on: bump the stage, swap the map when we
   // cross a 5-stage boundary, and loop back to stage 1 after the last.
   advanceStage() {
-    this.stage = (this.stage % STAGE.total) + 1; // 1..15 then back to 1
+    this.stage = (this.stage % STAGE.total) + 1; // 1..N then back to 1
+    this.maxStageReached = Math.max(this.maxStageReached, this.stage);
     this.stageKills = 0;
     const newMap = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
     if (newMap !== this.mapIndex) {

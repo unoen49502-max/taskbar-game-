@@ -35,15 +35,20 @@
 
     bindClickThrough();
     bindBandDrag(document.getElementById('game'));
+    // close this panel when another (stage select) opens
+    global.addEventListener('tbh:openpanel', (e) => {
+      if (e.detail !== 'inventory') setExpanded(false, true);
+    });
     Collection.onChange(render);
     render();
     setExpanded(false); // start closed
   }
 
-  function setExpanded(v) {
+  function setExpanded(v, silent) {
     expanded = v;
     panel.style.display = v ? 'flex' : 'none';
     toggleBtn.textContent = v ? '🎒 とじる' : '🎒 インベントリ';
+    if (v && !silent) global.dispatchEvent(new CustomEvent('tbh:openpanel', { detail: 'inventory' }));
   }
 
   // Click-through hit-test: main forwards mouse-move events even while ignoring
@@ -51,7 +56,7 @@
   // and flip click-through accordingly. Only the band, panel and button take
   // input; everywhere else stays transparent + click-through to the desktop.
   function bindClickThrough() {
-    const SELECTOR = '#game, #inventory, #invToggle';
+    const SELECTOR = '#game, #inventory, #invToggle, #stageselect, #stageToggle';
     let ignoring = null; // unknown until first move
     const apply = (x, y) => {
       const el = document.elementFromPoint(x, y);

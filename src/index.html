@@ -56,6 +56,98 @@
         background: rgba(30, 70, 84, 0.96);
       }
 
+      /* stage select button + panel (mirror the inventory styling) */
+      #stageToggle {
+        position: fixed;
+        right: 128px;
+        bottom: 106px;
+        padding: 5px 12px;
+        font-size: 13px;
+        color: #d8f0ea;
+        background: rgba(20, 50, 60, 0.92);
+        border: 1px solid #3a8f80;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      #stageToggle:hover {
+        background: rgba(30, 70, 84, 0.96);
+      }
+      #stageselect {
+        position: fixed;
+        left: 0;
+        bottom: 96px;
+        width: 560px;
+        height: 250px;
+        box-sizing: border-box;
+        display: none;
+        flex-direction: column;
+        background: linear-gradient(180deg, #0e2a32 0%, #0b1f25 100%);
+        border: 1px solid #3a8f80;
+        border-bottom: none;
+        border-radius: 6px 6px 0 0;
+      }
+      #ssHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        font-weight: bold;
+        letter-spacing: 1px;
+        border-bottom: 1px solid #265048;
+        color: #9fe6d6;
+      }
+      #ssClose {
+        background: transparent;
+        border: none;
+        color: #9fe6d6;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      #ssList {
+        flex: 1;
+        overflow-y: auto;
+        padding: 8px 12px;
+      }
+      .ssGroup {
+        margin-bottom: 8px;
+      }
+      .ssBiome {
+        font-size: 12px;
+        color: #9fe6d6;
+        margin-bottom: 4px;
+      }
+      .ssStages {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .ssStage {
+        width: 34px;
+        height: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        border-radius: 5px;
+        border: 1px solid #2f5566;
+        background: rgba(20, 50, 60, 0.9);
+        color: #d8f0ea;
+        cursor: pointer;
+      }
+      button.ssStage:hover {
+        background: rgba(30, 70, 84, 0.95);
+      }
+      .ssStage.cur {
+        border-color: #ffd24b;
+        color: #ffd24b;
+        font-weight: bold;
+      }
+      .ssStage.locked {
+        opacity: 0.35;
+        cursor: default;
+        border-style: dashed;
+      }
+
       /* inventory panel — drawn into the transparent area above the band */
       #inventory {
         position: fixed;
@@ -155,5 +247,6 @@
     <script src="collection.js"></script>
     <script src="game.js"></script>
     <script src="inventory.js"></script>
+    <script src="stageselect.js"></script>
   </body>
 </html>

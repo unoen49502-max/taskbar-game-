@@ -157,6 +157,11 @@ ipcMain.on('tbh:set-width', (_event, wide) => {
   mainWindow.setResizable(false);
 });
 
+// quit from the in-app settings panel
+ipcMain.on('tbh:quit', () => {
+  app.quit();
+});
+
 app.whenReady().then(() => {
   createWindow();
   createTray();

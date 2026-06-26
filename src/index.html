@@ -246,125 +246,65 @@
         color: #6fd3a0;
       }
 
-      /* ============ retro pixel skin (flat fills, hard bevels, notched corners) ============ */
-      /* a 3px-notched corner shape reused for the chunky "pixel" frame look */
+      /* ============ UI_A skin (9-slice pixel art: cream panels, pink borders) ============ */
       #inventory,
       #stageselect {
-        background: #2e2752; /* flat deep grape */
-        border: 3px solid #160e2c; /* dark pixel outline */
+        background: none;
+        border: 13px solid transparent;
         border-radius: 0;
-        box-shadow: inset 0 0 0 3px #ff7eb8, inset 0 0 0 6px #160e2c; /* pink inner frame */
-        color: #f4ecff;
-        padding: 11px;
-        box-sizing: border-box;
-        clip-path: polygon(
-          3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px),
-          calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px), 0 3px
-        );
+        box-shadow: none;
+        border-image-source: url("../assets/ui/panel.png");
+        border-image-slice: 13 fill;
+        border-image-width: 13px;
+        border-image-repeat: stretch;
         image-rendering: pixelated;
+        color: #7a3a55;
+        padding: 4px;
+        box-sizing: border-box;
       }
-      /* header = flat candy bar with a hard pixel bevel */
       #invHeader,
       #ssHeader {
-        background: #ff7eb8;
-        border: 2px solid #160e2c;
-        border-radius: 0;
-        padding: 6px 10px;
-        color: #fff;
+        background: none;
+        border-style: solid;
+        border-width: 5px 14px;
+        border-color: transparent;
+        border-image-source: url("../assets/ui/titlebar.png");
+        border-image-slice: 5 14 fill;
+        border-image-width: 5px 14px;
+        border-image-repeat: stretch;
+        image-rendering: pixelated;
+        color: #c23a6e;
         font-weight: 800;
         letter-spacing: 1px;
-        text-shadow: 1px 1px 0 #b5286e;
-        box-shadow: inset 0 2px 0 #ffc0e0, inset 0 -2px 0 #d85a96;
+        text-shadow: 1px 1px 0 rgba(255,255,255,0.6);
         margin-bottom: 8px;
-        clip-path: polygon(
-          2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
-          calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px
-        );
       }
-      #invClose,
-      #ssClose {
-        color: #fff;
-        text-shadow: 1px 1px 0 #b5286e;
-      }
-      /* raised pixel buttons (invert on press) */
-      .invRelease,
-      #invToggle,
-      #stageToggle,
-      button.ssStage {
-        background: #ffd450; /* flat yellow */
-        border: 2px solid #160e2c;
+      #invClose, #ssClose { color: #c23a6e; }
+      .invRelease, #invToggle, #stageToggle, button.ssStage {
+        background: none;
+        border-style: solid;
+        border-width: 5px 11px;
+        border-color: transparent;
         border-radius: 0;
-        color: #6a4a12;
+        border-image-source: url("../assets/ui/button.png");
+        border-image-slice: 5 11 fill;
+        border-image-width: 5px 11px;
+        border-image-repeat: stretch;
+        image-rendering: pixelated;
+        color: #8a3a5e;
         font-weight: 800;
-        text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.45);
-        box-shadow: inset 2px 2px 0 #fff0b0, inset -2px -2px 0 #d9a52f; /* bevel */
-        clip-path: polygon(
-          2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
-          calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px
-        );
-        transition: none;
+        text-shadow: 1px 1px 0 rgba(255,255,255,0.55);
       }
-      .invRelease:hover,
-      #invToggle:hover,
-      #stageToggle:hover,
-      button.ssStage:hover {
-        filter: brightness(1.08);
-      }
-      .invRelease:active,
-      #invToggle:active,
-      #stageToggle:active,
-      button.ssStage:active {
-        box-shadow: inset 2px 2px 0 #d9a52f, inset -2px -2px 0 #fff0b0; /* pressed */
-        transform: translateY(1px);
-      }
-      /* stage tiles = mint pixel buttons */
-      button.ssStage {
-        width: 36px;
-        height: 30px;
-        padding: 0;
-        background: #6fe0bf;
-        color: #114a3a;
-        box-shadow: inset 2px 2px 0 #b6f5e2, inset -2px -2px 0 #3fae8e;
-      }
-      button.ssStage:active {
-        box-shadow: inset 2px 2px 0 #3fae8e, inset -2px -2px 0 #b6f5e2;
-      }
-      button.ssStage.cur {
-        background: #ffd450;
-        color: #7a4e00;
-        box-shadow: inset 2px 2px 0 #fff0b0, inset -2px -2px 0 #d9a52f;
-      }
-      .ssStage.locked {
-        background: #241a44;
-        border: 2px solid #160e2c;
-        color: #6a5f8c;
-        box-shadow: inset 2px 2px 0 #34285c, inset -2px -2px 0 #1a1238;
-        border-radius: 0;
-        clip-path: polygon(
-          2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
-          calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px
-        );
-      }
-      .ssBiome {
-        color: #ffb3df;
-        text-shadow: 1px 1px 0 #160e2c;
-      }
-      /* item / shard rows: sunken pixel slots */
-      .invRow {
-        background: #241a44;
-        border: 2px solid #160e2c;
-        border-radius: 0;
-        box-shadow: inset 2px 2px 0 #1a1238, inset -2px -2px 0 #3a2c66;
-      }
-      .invRow.ready {
-        box-shadow: inset 0 0 0 2px #ffd450;
-      }
-      .invName {
-        color: #f4ecff;
-      }
-      .invCount {
-        color: #9be0c6;
-      }
+      .invRelease:hover, #invToggle:hover, #stageToggle:hover, button.ssStage:hover { filter: brightness(1.05); }
+      .invRelease:active, #invToggle:active, #stageToggle:active, button.ssStage:active { filter: brightness(0.93); transform: translateY(1px); }
+      button.ssStage { width: 38px; height: 30px; padding: 0; color: #3f8a6a; }
+      button.ssStage.cur { color: #c23a6e; box-shadow: inset 0 0 0 2px #ffba3f; filter: saturate(1.1); }
+      .ssStage.locked { background: rgba(122,58,85,0.12); border: 2px dashed rgba(122,58,85,0.3); color: rgba(122,58,85,0.5); box-shadow: none; border-radius: 0; }
+      .ssBiome { color: #c23a6e; }
+      .invRow { background: rgba(255,252,240,0.6); border: 2px solid #e69bbd; border-radius: 4px; box-shadow: inset 0 1px 0 #fffaf0; }
+      .invRow.ready { border-color: #ffba3f; box-shadow: 0 0 0 1px rgba(255,186,63,0.5); }
+      .invName { color: #7a3a55; }
+      .invCount { color: #3f8a6a; }
     </style>
   </head>
   <body>

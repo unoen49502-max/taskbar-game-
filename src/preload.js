@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 // (interactive) region, so main can toggle click-through for the transparent
 // overlay. No window resizing/moving — the window is a fixed overlay.
 contextBridge.exposeInMainWorld('tbh', {
+  // dev override: start at a given stage (for verifying each biome)
+  startStage: Number(process.env.TBH_STAGE) || 1,
   setIgnore: (ignore) => ipcRenderer.send('tbh:set-ignore', !!ignore),
   // drag the overlay by the band: main reads the real cursor, renderer ticks
   dragStart: () => ipcRenderer.send('tbh:drag-start'),

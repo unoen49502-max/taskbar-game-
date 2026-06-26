@@ -85,20 +85,55 @@ const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above gr
 // (the art is 128 tall, the band 120, so we crop a little and keep the grass at
 // the bottom). depth keeps every layer behind the units.
 // ----------------------------------------------------------------------------
-// The sky layer is intentionally omitted so the band's upper area is see-through
-// (transparent over the desktop). We zoom the art (scale) and crop from the top
-// of the far/distant content (source row ~58) down to the grass, so the far
-// layer just barely fits at the top and the grass sits at the bottom.
-const BG = {
-  scale: 1.4, // zoom factor for the background art (a bit smaller for the shorter band)
-  cropTop: 58, // source row shown at the band's top (top of the 遠景/far content)
-  layers: [
-    { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },
-    { key: 'meadow_mid', file: '../assets/meadow/meadow-layer-mid.png', spd: 0.4, depth: -30 },
-    { key: 'meadow_near', file: '../assets/meadow/meadow-layer-near.png', spd: 0.62, depth: -20 },
-    { key: 'meadow_gnd', file: '../assets/meadow/meadow-layer-gnd.png', spd: 1.0, depth: -10 },
-  ],
-};
+// --- stage / map progression ---
+// 15 stages total; the map (biome) changes every 5 stages. After the last it
+// loops back to stage 1. killsToClear = foes to defeat to clear a stage.
+const STAGE = { perMap: 5, total: 15, killsToClear: 5 };
+
+// Parallax maps. The sky layer is omitted (band top stays see-through). Each map
+// is zoomed (scale) and cropped from cropTop (top of the far content) down to
+// the ground at the bottom. `bands` are static solid colour fills in source-row
+// space (used to stand in for the procedural sea/lava that the source animates).
+// Layer vertical content (measured): meadow far58-79/mid69-88/near79-92/gnd79-127,
+// volcano far5-75/gnd80-127, beach far51-60/gnd88-127/palm59-127.
+const MAPS = [
+  {
+    name: '花畑',
+    scale: 1.4,
+    cropTop: 58,
+    bands: [],
+    layers: [
+      { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },
+      { key: 'meadow_mid', file: '../assets/meadow/meadow-layer-mid.png', spd: 0.4, depth: -30 },
+      { key: 'meadow_near', file: '../assets/meadow/meadow-layer-near.png', spd: 0.62, depth: -20 },
+      { key: 'meadow_gnd', file: '../assets/meadow/meadow-layer-gnd.png', spd: 1.0, depth: -10 },
+    ],
+  },
+  {
+    name: '火山',
+    scale: 1.25,
+    cropTop: 50,
+    bands: [{ from: 74, to: 82, color: 0xff8e2c, alpha: 0.85 }], // lava-rim glow
+    layers: [
+      { key: 'volcano_far', file: '../assets/volcano/volcano-layer-far.png', spd: 0.16, depth: -40 },
+      { key: 'volcano_gnd', file: '../assets/volcano/volcano-layer-gnd.png', spd: 1.0, depth: -10 },
+    ],
+  },
+  {
+    name: 'ビーチ',
+    scale: 1.25,
+    cropTop: 51,
+    bands: [
+      { from: 60, to: 84, color: 0x1aa8d6, alpha: 1 }, // sea (placeholder for animated water)
+      { from: 84, to: 91, color: 0x2ed9bf, alpha: 1 }, // shallow emerald
+    ],
+    layers: [
+      { key: 'beach_far', file: '../assets/beach/beach-layer-far.png', spd: 0.16, depth: -40 },
+      { key: 'beach_gnd', file: '../assets/beach/beach-layer-gnd.png', spd: 1.0, depth: -10 },
+      { key: 'beach_palm', file: '../assets/beach/beach-layer-palm.png', spd: 1.0, depth: -5 },
+    ],
+  },
+];
 
 // ----------------------------------------------------------------------------
 // Tunables (all gathered here for easy adjustment later)
@@ -164,8 +199,8 @@ class BattleScene extends Phaser.Scene {
         frameHeight: cfg.frameH,
       });
     }
-    for (const layer of BG.layers) {
-      this.load.image(layer.key, layer.file);
+    for (const map of MAPS) {
+      for (const layer of map.layers) this.load.image(layer.key, layer.file);
     }
     // Don't crash silently if an asset is missing — log and continue.
     this.load.on('loaderror', (file) => {
@@ -178,17 +213,11 @@ class BattleScene extends Phaser.Scene {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
 
-    // --- parallax background layers (back -> front), filling the band ---
-    this.bgLayers = BG.layers.map((layer) => {
-      const ts = this.add
-        .tileSprite(0, 0, VIEW_W, VIEW_H, layer.key)
-        .setOrigin(0, 0)
-        .setDepth(layer.depth);
-      ts.setTileScale(BG.scale); // zoom the art
-      ts.tilePositionY = BG.cropTop; // top of band = this source row
-      ts.spd = layer.spd;
-      return ts;
-    });
+    // --- stage / map state ---
+    this.stage = (window.tbh && window.tbh.startStage) || 1; // dev override via TBH_STAGE
+    this.mapIndex = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
+    this.stageKills = 0;
+    this.buildBackground(this.mapIndex);
 
     // --- player (pink), facing +X (enemy is to its right) ---
     this.player = this.makeUnit({
@@ -222,28 +251,81 @@ class BattleScene extends Phaser.Scene {
     this.phase = 'approach'; // 'approach' | 'inRange' (for the UI)
 
     // --- UI ---
-    this.defeatedText = this.add.text(10, 8, 'Defeated: 0', {
+    this.stageText = this.add.text(8, 6, '', {
       fontFamily: 'Segoe UI, system-ui, sans-serif',
-      fontSize: '15px',
-      color: '#d8f0ea',
-    });
-    // player world X + current state (前進中 / 戦闘中)
-    this.infoText = this.add.text(10, 27, '', {
-      fontFamily: 'Consolas, monospace',
-      fontSize: '13px',
-      color: '#8fb8b0',
+      fontSize: '12px',
+      color: '#eaf6f2',
+      stroke: '#0d2229',
+      strokeThickness: 3,
     });
     this.statusText = this.add
-      .text(VIEW_W / 2, 26, '', {
+      .text(VIEW_W / 2, VIEW_H / 2, '', {
         fontFamily: 'Segoe UI, system-ui, sans-serif',
-        fontSize: '22px',
+        fontSize: '20px',
         color: '#ff8080',
         fontStyle: 'bold',
+        stroke: '#0d2229',
+        strokeThickness: 4,
       })
       .setOrigin(0.5)
       .setVisible(false);
+    // brief banner shown when a new stage / map begins
+    this.bannerText = this.add
+      .text(VIEW_W / 2, VIEW_H / 2 - 6, '', {
+        fontFamily: 'Segoe UI, system-ui, sans-serif',
+        fontSize: '18px',
+        color: '#ffe08a',
+        fontStyle: 'bold',
+        stroke: '#0d2229',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(45)
+      .setVisible(false);
 
     this.draw();
+    this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+  }
+
+  // (Re)build the parallax background for a map: static colour bands behind,
+  // then the tiled parallax layers. Destroys any previous background objects.
+  buildBackground(idx) {
+    if (this.bgObjects) for (const o of this.bgObjects) o.destroy();
+    this.bgObjects = [];
+    this.bgLayers = [];
+    const map = MAPS[idx];
+    this.currentMap = map;
+    const rowToY = (row) => (row - map.cropTop) * map.scale;
+
+    for (const b of map.bands || []) {
+      const r = this.add
+        .rectangle(0, rowToY(b.from), VIEW_W, (b.to - b.from) * map.scale, b.color, b.alpha == null ? 1 : b.alpha)
+        .setOrigin(0, 0)
+        .setDepth(-60);
+      this.bgObjects.push(r);
+    }
+    for (const layer of map.layers) {
+      const ts = this.add
+        .tileSprite(0, 0, VIEW_W, VIEW_H, layer.key)
+        .setOrigin(0, 0)
+        .setDepth(layer.depth);
+      ts.setTileScale(map.scale);
+      ts.tilePositionY = map.cropTop;
+      ts.spd = layer.spd;
+      this.bgLayers.push(ts);
+      this.bgObjects.push(ts);
+    }
+  }
+
+  showBanner(text) {
+    this.bannerText.setText(text).setAlpha(1).setVisible(true);
+    this.tweens.add({
+      targets: this.bannerText,
+      alpha: 0,
+      duration: 1500,
+      ease: 'Quad.In',
+      onComplete: () => this.bannerText.setVisible(false),
+    });
   }
 
   // Register the idle loop for each sheet. Frame range is clamped to the sheet
@@ -483,13 +565,14 @@ class BattleScene extends Phaser.Scene {
     if (victim === this.enemy) {
       // foe down: count it, drop a shard, then run forward toward the next one
       this.defeated += 1;
-      this.defeatedText.setText('Defeated: ' + this.defeated);
+      this.stageKills += 1;
       const dropX = this.worldToScreenX(this.enemy.worldX);
       const dropY = SPRITE_BASELINE_Y - this.enemy.cfg.headHeight * this.enemy.cfg.scale;
       if (window.Collection) {
         const got = window.Collection.recordDefeat(this.enemySpeciesId);
         if (got > 0) this.spawnShardPopup(dropX, dropY, got);
       }
+      if (this.stageKills >= STAGE.killsToClear) this.advanceStage();
       this.destroyUnit(this.enemy);
       this.enemy = null;
       this.beginAdvance();
@@ -500,6 +583,19 @@ class BattleScene extends Phaser.Scene {
       this.player.hp = 0;
       this.statusText.setText('やられ…').setVisible(true);
     }
+  }
+
+  // Clear the current stage and move on: bump the stage, swap the map when we
+  // cross a 5-stage boundary, and loop back to stage 1 after the last.
+  advanceStage() {
+    this.stage = (this.stage % STAGE.total) + 1; // 1..15 then back to 1
+    this.stageKills = 0;
+    const newMap = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
+    if (newMap !== this.mapIndex) {
+      this.mapIndex = newMap;
+      this.buildBackground(newMap);
+    }
+    this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
 
   // Spawn the next foe ahead and switch to the "running forward" state. The
@@ -544,9 +640,9 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  // On death, restart the stage from the beginning: player back to the start,
-  // defeated count reset, a fresh first foe. Collected shards (Collection) are
-  // meta-progression and are intentionally kept.
+  // On death, restart the CURRENT stage from the beginning: player back to the
+  // start, this stage's kills reset (stage/map kept). Collected shards
+  // (Collection) are meta-progression and are intentionally kept.
   resetStage() {
     this.player.hp = this.player.maxHp;
     this.player.cooldown = this.player.interval;
@@ -555,14 +651,14 @@ class BattleScene extends Phaser.Scene {
     this.player.hopTime = 0;
     this.player.worldX = MOVE.PLAYER_START_X;
 
-    this.defeated = 0;
-    this.defeatedText.setText('Defeated: 0');
+    this.stageKills = 0;
     this.statusText.setVisible(false);
 
     if (this.enemy) this.destroyUnit(this.enemy);
     this.enemy = null;
     this.cameraX = this.player.worldX - CAM.START_BEHIND;
     this.beginAdvance(); // spawn the first foe and start advancing
+    this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
 
   destroyUnit(unit) {
@@ -596,8 +692,9 @@ class BattleScene extends Phaser.Scene {
   draw() {
     // parallax: scroll by camera*speed; divide by scale since tilePosition is in
     // (unscaled) source pixels while the visible shift is scaled by tileScale.
+    const sc = this.currentMap.scale;
     for (const ts of this.bgLayers) {
-      ts.tilePositionX = (this.cameraX * ts.spd) / BG.scale;
+      ts.tilePositionX = (this.cameraX * ts.spd) / sc;
     }
     this.drawUnit(this.player);
     if (this.enemy) this.drawUnit(this.enemy);
@@ -670,9 +767,10 @@ class BattleScene extends Phaser.Scene {
   }
 
   drawDebug() {
-    const label =
-      this.state === 'advancing' ? '前進中' : this.state === 'fighting' ? '戦闘中' : 'やられ';
-    this.infoText.setText(`x: ${this.player.worldX.toFixed(0)}   [${label}]`);
+    this.stageText.setText(
+      `STAGE ${this.stage}/${STAGE.total}  ${this.currentMap.name}   ` +
+        `撃破 ${this.stageKills}/${STAGE.killsToClear}`
+    );
     this.statusText.setVisible(this.state === 'down');
   }
 }

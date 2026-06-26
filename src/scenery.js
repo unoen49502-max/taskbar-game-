@@ -112,10 +112,11 @@
     return function (g, camX, t) {
       g.clearRect(0, 0, W, H);
       if (imgs.far) layd(g, imgs.far, camX * 0.16);
-      // The lava lake is contiguous with the rocky ground (same lava field), so
-      // scroll it at the GROUND speed (1.0) — not the distant mid speed — to
-      // avoid it shearing/"flowing" relative to the ground the character walks on.
-      drawLake(g, t, camX * 1.0);
+      // Original mid-distance scroll (0.4). The "flowing" came mostly from the
+      // convection animation (drifting crust + shimmer) running on its own clock
+      // even while the character stands still, so slow that down (t * 0.45) — the
+      // lake reads as gently bubbling rather than racing past the character.
+      drawLake(g, t * 0.45, camX * 0.4);
       if (imgs.gnd) layd(g, imgs.gnd, camX * 1.0);
       drawEmbers(g, t);
     };

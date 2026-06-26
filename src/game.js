@@ -38,6 +38,7 @@ const SPRITES = {
     bottomPad: 2,
     headHeight: 35,
     faceRight: true,
+    range: 60, // melee reach / standing distance (STEP6 range system)
     // thin dark outline, slightly faint (lower alpha) for subtle separation
     outline: { color: 0x100a16, thickness: 1, alpha: 0.5 },
     // combined sheet (640x64 = 10 frames): idle 0-3, run 4-9. walk/damage/down
@@ -62,11 +63,82 @@ const SPRITES = {
     bottomPad: 12,
     headHeight: 42,
     faceRight: true,
+    range: 56,
+    displayName: 'アックマール',
     anims: {
       idle: { file: '../assets/accmarl_small_idle.png', start: 0, end: 5, fps: 8 }, // no run
     },
   },
 };
+
+// ----------------------------------------------------------------------------
+// Enemy roster (STEP 6). A big batch of biome-themed foes. Each sheet is 65x64
+// frames; frame count + feet/head alignment were measured from the art. Built
+// into SPRITES entries so preload/buildAnims/makeUnit treat them like any unit.
+//   [id, 表示名, scale, range]   range = standing distance (bigger = stands further)
+// frame meta: f=frames, bp=bottomPad(empty rows below feet), hh=headHeight
+// ----------------------------------------------------------------------------
+const ENEMY_ART = {
+  crow_black: { f: 13, bp: 5, hh: 55 }, crow_gold: { f: 13, bp: 6, hh: 53 }, crow_silver: { f: 13, bp: 5, hh: 55 },
+  beninoko: { f: 11, bp: 11, hh: 43 }, kogoblin: { f: 9, bp: 11, hh: 45 }, fishman: { f: 7, bp: 9, hh: 47 },
+  donutmon: { f: 9, bp: 10, hh: 45 }, peromon: { f: 9, bp: 6, hh: 52 }, gumimon: { f: 9, bp: 4, hh: 55 },
+  crystalem: { f: 9, bp: 6, hh: 53 }, obake: { f: 13, bp: 10, hh: 44 }, anubis: { f: 7, bp: 6, hh: 54 },
+  sphinx: { f: 11, bp: 8, hh: 49 }, phoenix: { f: 11, bp: 3, hh: 57 }, akadevi: { f: 7, bp: 7, hh: 51 },
+  tenshi: { f: 12, bp: 8, hh: 50 }, datten: { f: 13, bp: 4, hh: 56 }, yamidra: { f: 13, bp: 8, hh: 49 },
+  micmon: { f: 7, bp: 13, hh: 43 }, mixmon: { f: 7, bp: 18, hh: 30 }, cammon: { f: 7, bp: 17, hh: 32 }, panmon: { f: 5, bp: 12, hh: 44 },
+};
+const ENEMY_DEF = [
+  ['crow_black', 'クロガラス', 0.85, 58],
+  ['crow_gold', 'コガネガラス', 0.9, 60],
+  ['crow_silver', 'シロガネガラス', 0.9, 60],
+  ['beninoko', 'ベニノコ', 0.85, 50],
+  ['kogoblin', 'コゴブリン', 0.85, 56],
+  ['fishman', 'サカナビト', 0.85, 60],
+  ['donutmon', 'ドーナツン', 0.8, 54],
+  ['peromon', 'ペロキャンディ', 0.8, 50],
+  ['gumimon', 'グミベア', 0.85, 56],
+  ['crystalem', 'クリスタルゴーレム', 0.95, 72],
+  ['obake', 'おばけちゃん', 0.85, 56],
+  ['anubis', 'アヌビス兵', 0.95, 72],
+  ['sphinx', 'スフィンクス', 1.0, 82],
+  ['phoenix', 'フェニックス', 0.95, 74],
+  ['akadevi', 'レッドデビル', 0.85, 58],
+  ['tenshi', '守護天使', 0.95, 72],
+  ['datten', '堕天使', 0.95, 74],
+  ['yamidra', 'ダークドラゴン', 1.0, 84],
+  ['micmon', 'ハウリンマイク', 0.8, 50],
+  ['mixmon', 'サウンドミキサー', 0.85, 56],
+  ['cammon', 'のぞきカメラ', 0.85, 54],
+  ['panmon', '呪いのフライパン', 0.8, 52],
+];
+for (const [id, name, scale, range] of ENEMY_DEF) {
+  const a = ENEMY_ART[id];
+  SPRITES[id] = {
+    key: id, frameW: 65, frameH: 64, scale, bottomPad: a.bp, headHeight: a.hh,
+    faceRight: true, range, displayName: name,
+    anims: { idle: { file: '../assets/enemies/' + id + '.png', start: 0, end: a.f - 1, fps: 8 } },
+  };
+}
+
+// per-biome spawn pools (index = biome). The black crow is added to EVERY pool
+// (appears from stage 1 onward); gold/silver crows are rare global spawns. accmarl
+// (the collectible) is kept in every pool so カケラ collection keeps flowing.
+const ENEMY_POOLS = [
+  ['accmarl', 'beninoko', 'kogoblin'], // 0 花畑
+  ['accmarl', 'donutmon', 'peromon'], // 1 キャンディの森
+  ['accmarl', 'fishman', 'beninoko'], // 2 ビーチ
+  ['accmarl', 'crystalem'], // 3 クリスタルの洞窟
+  ['accmarl', 'obake', 'beninoko'], // 4 おもちゃの町
+  ['accmarl', 'obake'], // 5 星空のビーチ
+  ['accmarl', 'anubis', 'sphinx'], // 6 砂漠
+  ['accmarl', 'phoenix', 'akadevi'], // 7 火山
+  ['accmarl', 'tenshi', 'crystalem'], // 8 凍てついた聖域
+  ['accmarl', 'donutmon', 'gumimon', 'akadevi'], // 9 デビルキャンディ工場
+  ['accmarl', 'datten', 'yamidra'], // 10 堕ちた天国
+  ['accmarl', 'micmon', 'mixmon'], // 11 レコーディングスタジオ
+  ['accmarl', 'cammon', 'panmon'], // 12 自宅
+];
+const RARE_CROW = { gold: 0.02, silver: 0.04 }; // 金=2% / 銀=4% (どのステージでも低確率)
 
 // --- hit reaction (被弾) — render-only; never touches combat coords/logic ---
 // A short squash + recoil lean layered over the running idle/run loop, on top
@@ -242,10 +314,15 @@ const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before revivin
 // --- party / formation (STEP 5: allies auto-join behind the player) ---
 const PARTY_MAX = 3; // 編成枠 (max allies trailing the player)
 const FORMATION = {
-  gap: 44, // 隊列の前後間隔 (world units between consecutive members)
+  gap: 52, // 隊列の前後間隔 (marching column spacing)
   follow: 11, // how fast an ally eases toward its slot (per-second rate)
 };
-const ALLY_ATTACK_RANGE = 64; // 仲間の攻撃レンジ (== player's, so the front ally can reach)
+// STEP6 range system: a unit's "range" is its standing distance from the foe.
+// Different types -> different distances (no overlap). The player leads; each
+// ally stands further back by ALLY_STEP per slot, so same-type copies don't
+// overlap (their effective range extends per extra body).
+const PLAYER_RANGE = 60;
+const ALLY_STEP = 52;
 
 class BattleScene extends Phaser.Scene {
   constructor() {
@@ -295,21 +372,13 @@ class BattleScene extends Phaser.Scene {
       stats: PLAYER_STATS,
       sprite: SPRITES.hagumay,
       facing: +1, // attacks toward +X
+      attackRange: PLAYER_RANGE,
     });
     this.applyPlayerLevel(true); // apply level bonuses (none at Lv1) + full HP
 
-    // --- first enemy (accmarl), scaled to the stage, waiting ahead ---
-    this.enemy = this.makeUnit({
-      worldX: MOVE.PLAYER_START_X + MOVE.NEXT_ENEMY_DISTANCE,
-      speed: MOVE.ENEMY_SPEED,
-      stats: this.enemyStatsForStage(),
-      sprite: SPRITES.accmarl,
-      facing: -1, // attacks toward -X
-    });
-
+    // --- first foe, picked from the biome pool, waiting ahead ---
     this.defeated = 0;
-    // species of the current foe (single type for now; drives shard drops)
-    this.enemySpeciesId = 'accmarl';
+    this.enemy = this.spawnEnemyAt(MOVE.PLAYER_START_X + MOVE.NEXT_ENEMY_DISTANCE);
     // 'entering' = walking in from the left at a stage start; 'advancing' =
     // running forward to the next foe; 'fighting' = 2.5-b combat;
     // 'down' = player defeated, pausing before revive
@@ -704,8 +773,7 @@ class BattleScene extends Phaser.Scene {
         stats: this.allyStats(sp),
         sprite: cfg,
         facing: +1, // allies face the enemy (+X), opposite the foe
-        attackRange: ALLY_ATTACK_RANGE,
-        individual: ind,
+        individual: ind, // reach (attackRange) is positional via allyReach(index)
       });
       this.allies.push(ally);
     }
@@ -724,34 +792,66 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  // Allies trail their slot: each eases toward FORMATION.gap behind the unit in
-  // front of it. A recoiling ally is left to its knockback, then recovers.
+  // an ally's standing distance / reach from the foe (STEP6 range system):
+  // further back per slot so successive (and same-type) bodies don't overlap.
+  allyReach(i) {
+    return PLAYER_RANGE + ALLY_STEP * (i + 1);
+  }
+
+  // engage distance for the FRONT pair (player vs foe) = the larger of the two
+  // ranges, so bigger foes stand further out and never overlap the player.
+  frontEngageGap() {
+    const pr = this.player ? this.player.attackRange || PLAYER_RANGE : PLAYER_RANGE;
+    return this.enemy ? Math.max(pr, this.enemy.attackRange || pr) : pr;
+  }
+
+  // Allies trail at their own reach behind the foe while fighting (staggered, no
+  // overlap); otherwise they march in a column behind the player. A recoiling
+  // ally is left to its knockback, then recovers.
   stepFormation(dt) {
-    let frontX = this.player.worldX;
-    for (const ally of this.allies) {
-      const target = frontX - FORMATION.gap;
+    const fighting = this.state === 'fighting' && this.enemy;
+    for (let i = 0; i < this.allies.length; i++) {
+      const ally = this.allies[i];
+      const target = fighting
+        ? this.enemy.worldX - this.allyReach(i)
+        : this.player.worldX - FORMATION.gap * (i + 1);
       if (!this.isRecoiling(ally)) {
         const t = 1 - Math.exp(-FORMATION.follow * dt);
         ally.worldX += (target - ally.worldX) * t;
       }
-      frontX = ally.worldX;
     }
   }
 
-  // the front-most ally-side actor the enemy can currently reach (usually the
-  // player); the foe focuses it so rear allies stay safe behind the line.
+  // the foe focuses the front line (the player); rear allies stay safe behind.
   frontActorInEnemyRange() {
-    if (!this.enemy) return null;
-    let best = null;
-    let bestGap = Infinity;
-    for (const a of this.actors()) {
-      const gap = this.enemy.worldX - a.worldX;
-      if (gap >= -0.001 && gap <= this.enemy.attackRange + 0.001 && gap < bestGap) {
-        best = a;
-        bestGap = gap;
-      }
-    }
-    return best;
+    if (!this.enemy || !this.player) return null;
+    const gap = this.enemy.worldX - this.player.worldX;
+    return gap >= -1 && gap <= this.frontEngageGap() + 1 ? this.player : null;
+  }
+
+  // pick the next foe's species: rare gold/silver crows anywhere, else the biome
+  // pool (which always includes the ever-present black crow).
+  pickEnemyId() {
+    const r = Math.random();
+    if (r < RARE_CROW.gold) return 'crow_gold';
+    if (r < RARE_CROW.gold + RARE_CROW.silver) return 'crow_silver';
+    const pool = (ENEMY_POOLS[this.mapIndex] || ['accmarl']).concat('crow_black');
+    return pool[(Math.random() * pool.length) | 0];
+  }
+
+  // spawn a stage-scaled foe of the picked species at worldX
+  spawnEnemyAt(worldX) {
+    const id = this.pickEnemyId();
+    const cfg = SPRITES[id] || SPRITES.accmarl;
+    this.enemySpeciesId = id; // drives shard drops (only collectible species drop)
+    return this.makeUnit({
+      worldX,
+      speed: MOVE.ENEMY_SPEED,
+      stats: this.enemyStatsForStage(),
+      sprite: cfg,
+      facing: -1,
+      attackRange: cfg.range || MOVE.ATTACK_RANGE,
+    });
   }
 
   update(time, deltaMs) {
@@ -918,20 +1018,20 @@ class BattleScene extends Phaser.Scene {
   // re-close the spacing opened by knockback.
   stepMovement(dt) {
     if (!this.enemy) return;
+    const engage = this.frontEngageGap(); // per-foe standing distance
     const gap = this.enemy.worldX - this.player.worldX;
-    if (gap > MOVE.ATTACK_RANGE) {
+    if (gap > engage) {
       const pMove = this.isRecoiling(this.player) ? 0 : this.player.speed;
       const eMove = this.isRecoiling(this.enemy) ? 0 : this.enemy.speed;
       const closingSpeed = pMove + eMove;
       if (closingSpeed > 0) {
-        const need = gap - MOVE.ATTACK_RANGE;
+        const need = gap - engage;
         const close = Math.min(closingSpeed * dt, need);
         this.player.worldX += close * (pMove / closingSpeed);
         this.enemy.worldX -= close * (eMove / closingSpeed);
       }
     }
-    this.phase =
-      this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001 ? 'inRange' : 'approach';
+    this.phase = this.enemy.worldX - this.player.worldX <= engage + 0.001 ? 'inRange' : 'approach';
   }
 
   // Independent attacks: each unit's cooldown runs down on its own clock. When
@@ -941,10 +1041,15 @@ class BattleScene extends Phaser.Scene {
     if (!this.enemy) return;
     // every ally-side actor (player + allies) attacks the foe when it's within
     // that actor's own reach. The front line reaches; rear allies may not.
-    for (const actor of this.actors()) {
+    const engage = this.frontEngageGap();
+    const acts = this.actors();
+    for (let i = 0; i < acts.length; i++) {
+      const actor = acts[i];
       actor.cooldown -= dt;
       const gap = this.enemy.worldX - actor.worldX;
-      if (gap >= -0.001 && gap <= actor.attackRange + 0.001 && actor.cooldown <= 0) {
+      // the player (front) melees at the engage gap; allies use their own reach
+      const reach = actor === this.player ? engage : this.allyReach(i - 1);
+      if (gap >= -1 && gap <= reach + 1 && actor.cooldown <= 0) {
         this.resolveAttack(actor, this.enemy);
         if (!this.enemy) return; // enemy defeated mid-loop
       }
@@ -1139,13 +1244,7 @@ class BattleScene extends Phaser.Scene {
   // Spawn the next foe ahead and switch to the "running forward" state. The
   // player keeps whatever world X it has, so the battlefield flows in +X.
   beginAdvance() {
-    this.enemy = this.makeUnit({
-      worldX: this.player.worldX + MOVE.NEXT_ENEMY_DISTANCE,
-      speed: MOVE.ENEMY_SPEED,
-      stats: this.enemyStatsForStage(),
-      sprite: SPRITES.accmarl,
-      facing: -1,
-    });
+    this.enemy = this.spawnEnemyAt(this.player.worldX + MOVE.NEXT_ENEMY_DISTANCE);
     // clear any leftover recoil so the run starts clean
     this.player.vx = 0;
     this.player.hopTime = 0;
@@ -1164,15 +1263,16 @@ class BattleScene extends Phaser.Scene {
   // stands still; once we reach attack range, hand off to 2.5-b combat.
   stepAdvance(dt) {
     if (!this.enemy) return;
+    const engage = this.frontEngageGap();
     const gap = this.enemy.worldX - this.player.worldX;
-    const need = gap - MOVE.ATTACK_RANGE;
+    const need = gap - engage;
     if (need <= 0) {
       this.state = 'fighting';
       this.phase = 'inRange';
       return;
     }
     this.player.worldX += Math.min(MOVE.ADVANCE_SPEED * dt, need);
-    if (this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001) {
+    if (this.enemy.worldX - this.player.worldX <= engage + 0.001) {
       this.state = 'fighting';
       this.phase = 'inRange';
     }
@@ -1309,7 +1409,7 @@ class BattleScene extends Phaser.Scene {
   playerIsWalking() {
     if (this.state === 'fighting' && this.enemy) {
       const gap = this.enemy.worldX - this.player.worldX;
-      return gap > MOVE.ATTACK_RANGE + 1 && !this.isRecoiling(this.player);
+      return gap > this.frontEngageGap() + 1 && !this.isRecoiling(this.player);
     }
     return false;
   }
@@ -1364,8 +1464,9 @@ class BattleScene extends Phaser.Scene {
   }
 
   drawDebug() {
+    const foe = this.enemy && this.enemy.cfg.displayName ? '  敵 ' + this.enemy.cfg.displayName : '';
     this.stageText.setText(
-      `STAGE ${this.stage}/${STAGE.total}  ${this.currentMap.name}   撃破 ${this.stageKills}/${STAGE.killsToClear}\n` +
+      `STAGE ${this.stage}/${STAGE.total}  ${this.currentMap.name}   撃破 ${this.stageKills}/${STAGE.killsToClear}${foe}\n` +
         `Lv ${this.level}  XP ${this.xp}/${this.xpToNext()}  ATK ${this.player.atk}  HP ${Math.max(0, Math.ceil(this.player.hp))}/${this.player.maxHp}`
     );
     this.statusText.setVisible(this.state === 'down');

@@ -173,7 +173,7 @@ const spd={back:.08,far:.2,mid:.42,near:.68,gnd:1.0};
 function layd(g,cv,off){off=((off%W)+W)%W;const o=Math.floor(off);g.drawImage(cv,-o,0);g.drawImage(cv,W-o,0);}
 const main=document.getElementById('main'),mg=main.getContext('2d');
 const strip=document.getElementById('strip'),sg=strip.getContext('2d');
-const show={back:1,far:1,mid:1,near:1,gnd:1};
+const show={back:0,far:1,mid:1,near:1,gnd:1};
 const motes=[];{const r=mul(91);for(let i=0;i<16;i++)motes.push({x:r()*W,y:58+r()*50,ph:r()*6.28,sp:3+r()*4,dr:r()*0.6+0.2,sz:r()<0.4?2:1,hue:r()<0.5?P.mote:P.mote2});}
 // reflection of floor crystals in the pool, at each crystal's screen-x (animated)
 function reflections(t,cam){

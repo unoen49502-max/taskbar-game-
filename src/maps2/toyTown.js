@@ -191,7 +191,7 @@ const spd={back:.08,far:.2,mid:.45,near:.7,gnd:1.0};
 function layd(g,cv,off){off=((off%W)+W)%W;const o=Math.floor(off);g.drawImage(cv,-o,0);g.drawImage(cv,W-o,0);}
 const main=document.getElementById('main'),mg=main.getContext('2d');
 const strip=document.getElementById('strip'),sg=strip.getContext('2d');
-const show={back:1,far:1,mid:1,near:1,gnd:1};
+const show={back:0,far:1,mid:1,near:1,gnd:1};
 // bunting strung between anchors (mid layer), pennants wave in compose
 const buntAnchors=[[10,STREET-26],[90,STREET-26],[176,STREET-26],[250,STREET-26]];
 function bunting(t,cam){const sp=spd.mid;

@@ -208,7 +208,7 @@ const spd={sky:.05,far:.16,mid:.4,near:.66,gnd:1.0};
 function layd(g,cv,off){off=((off%W)+W)%W;const o=Math.floor(off);g.drawImage(cv,-o,0);g.drawImage(cv,W-o,0);}
 const main=document.getElementById('main'),mg=main.getContext('2d');
 const strip=document.getElementById('strip'),sg=strip.getContext('2d');
-const show={sky:1,far:1,mid:1,near:1,gnd:1};
+const show={sky:0,far:1,mid:1,near:1,gnd:1};
 function moonpath(t,mx){
   for(let y=HOR+1;y<SHORE;y++){const d=(y-HOR)/(SHORE-HOR);
     const halfw=2+d*9;const wob=Math.sin(t*1.8+y*0.55)*2.2*d+Math.sin(t*1.1+y*0.3)*1.2;const cxc=mx+wob;

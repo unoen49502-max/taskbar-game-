@@ -199,7 +199,7 @@ const spd={sky:.05,far:.16,mid:.42,near:.66,gnd:1.0};
 function layd(g,cv,off){off=((off%W)+W)%W;const o=Math.floor(off);g.drawImage(cv,-o,0);g.drawImage(cv,W-o,0);}
 const main=document.getElementById('main'),mg=main.getContext('2d');
 const strip=document.getElementById('strip'),sg=strip.getContext('2d');
-const show={sky:1,far:1,mid:1,near:1,gnd:1};
+const show={sky:0,far:1,mid:1,near:1,gnd:1};
 const motes=[];{const r=mul(99);for(let i=0;i<14;i++)motes.push({x:r()*W,y:48+r()*46,ph:r()*6.28,sp:6+r()*7,dr:r()*0.6+0.2,sz:r()<0.4?2:1,hue:['#ffffff','#ffd9ec','#d8f4ff'][(r()*3)|0]});}
 function compose(t){
   mg.clearRect(0,0,W,H);const cam=window.__CAM;

@@ -13,6 +13,8 @@
   let listEl = null;
   let toggleBtn = null;
   let currentTab = 'inv'; // 'inv' (items) | 'dex' (図鑑) | 'stage'
+  let tipEl = null; // hover tooltip for items
+  let statTimer = null; // refreshes the stats panel while the menu is open
   const GRID_MIN = 15; // pad the grid out to at least this many slots
   const PORTRAIT_COUNT = 6; // ../assets/portraits/may_1..N.png (waist-up cut-outs)
 
@@ -50,10 +52,40 @@
       '</div>' +
       '<div id="invList"></div>' +
       '</div>' +
+      '<div id="invSide">' +
       '<img id="menuPortrait" alt="" draggable="false">' +
+      '<div id="invEquip">' +
+      '<div class="eqTitle">そうび</div>' +
+      '<div class="eqSlots">' +
+      '<div class="eqSlot empty" title="ぶき（みそうび）"><span class="eqHint">ぶき</span></div>' +
+      '<div class="eqSlot empty" title="ぼうぐ（みそうび）"><span class="eqHint">ぼうぐ</span></div>' +
+      '<div class="eqSlot empty" title="そうしょく（みそうび）"><span class="eqHint">かざり</span></div>' +
+      '</div>' +
+      '<div class="eqTitle">ステータス</div>' +
+      '<div class="statRows">' +
+      '<div class="statRow"><span class="statK">Lv</span><span class="statV" data-stat="level">-</span></div>' +
+      '<div class="statRow"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
+      '<div class="statRow"><span class="statK">ATK</span><span class="statV" data-stat="atk">-</span></div>' +
+      '<div class="statRow"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
+      '</div>' +
+      '</div>' +
+      '</div>' +
       '</div>';
     document.body.appendChild(panel);
     listEl = panel.querySelector('#invList');
+    // hover tooltip (appended to body so it can overflow the panel)
+    tipEl = document.createElement('div');
+    tipEl.id = 'invTip';
+    tipEl.style.display = 'none';
+    document.body.appendChild(tipEl);
+    listEl.addEventListener('mouseover', (e) => {
+      const slot = e.target.closest && e.target.closest('.invSlot[data-sp]');
+      if (slot) showTip(slot.dataset.sp, slot.getBoundingClientRect());
+    });
+    listEl.addEventListener('mouseout', (e) => {
+      const slot = e.target.closest && e.target.closest('.invSlot[data-sp]');
+      if (slot && !slot.contains(e.relatedTarget)) hideTip();
+    });
     panel.querySelector('#invClose').addEventListener('click', () => setExpanded(false));
     panel.querySelectorAll('.invTab').forEach((b) => {
       b.addEventListener('click', () => {
@@ -80,8 +112,54 @@
     if (v) {
       pickPortrait(); // a fresh random portrait each time the menu opens
       render(); // refresh (esp. the ステージ tab, which reads live game state)
+      updateStats();
+      if (!statTimer) statTimer = setInterval(updateStats, 700); // keep stats live
       if (!silent) global.dispatchEvent(new CustomEvent('tbh:openpanel', { detail: 'inventory' }));
+    } else {
+      hideTip();
+      if (statTimer) {
+        clearInterval(statTimer);
+        statTimer = null;
+      }
     }
+  }
+
+  // right-side panel: pull the player's live stats from the battle scene
+  function updateStats() {
+    const g = global.TBHGame;
+    if (!g || !g.getPlayerStats || !panel) return;
+    const s = g.getPlayerStats();
+    const set = (k, v) => {
+      const el = panel.querySelector('.statV[data-stat="' + k + '"]');
+      if (el) el.textContent = v;
+    };
+    set('level', s.level);
+    set('hp', s.hp + '/' + s.maxHp);
+    set('atk', s.atk);
+    set('xp', s.xp + '/' + s.xpToNext);
+  }
+
+  // item description tooltip, shown on slot hover
+  function showTip(id, rect) {
+    if (!tipEl) return;
+    const sp = Collection.SPECIES.find((x) => x.id === id);
+    if (!sp) return;
+    const have = Collection.shardsOf(sp.id);
+    tipEl.innerHTML =
+      '<div class="tipName">' + sp.name + '</div>' +
+      '<div class="tipDesc">' + (sp.desc || '') + '</div>' +
+      '<div class="tipMeta">カケラ ' + have + '/' + sp.shardsNeeded + '</div>';
+    tipEl.style.display = 'block';
+    const tr = tipEl.getBoundingClientRect();
+    let left = rect.left + rect.width / 2 - tr.width / 2;
+    let top = rect.top - tr.height - 8;
+    left = Math.max(4, Math.min(left, window.innerWidth - tr.width - 4));
+    if (top < 4) top = rect.bottom + 8; // flip below if there's no room above
+    tipEl.style.left = left + 'px';
+    tipEl.style.top = top + 'px';
+  }
+  function hideTip() {
+    if (tipEl) tipEl.style.display = 'none';
   }
 
   // Click-through hit-test: main forwards mouse-move events even while ignoring
@@ -191,8 +269,8 @@
       const badge = released
         ? '<span class="slotTag done">仲間</span>'
         : '<span class="slotBadge">' + Math.min(have, need) + '/' + need + '</span>';
-      const action = ready ? ' data-recruit="' + sp.id + '" title="仲間にする"' : ' title="' + sp.name + '"';
-      html += '<div class="' + cls + '"' + action + '>' + thumb(sp) + badge +
+      const action = ready ? ' data-recruit="' + sp.id + '"' : '';
+      html += '<div class="' + cls + '" data-sp="' + sp.id + '"' + action + '>' + thumb(sp) + badge +
         (ready ? '<span class="slotTag ready">解放</span>' : '') + '</div>';
       n++;
     }
@@ -212,7 +290,7 @@
     for (const sp of Collection.SPECIES) {
       const have = Collection.shardsOf(sp.id);
       if (have <= 0) continue;
-      html += '<div class="invSlot" title="' + sp.name + 'のカケラ">' + thumb(sp) +
+      html += '<div class="invSlot" data-sp="' + sp.id + '">' + thumb(sp) +
         '<span class="slotBadge">×' + have + '</span></div>';
       n++;
     }

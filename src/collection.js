@@ -10,8 +10,14 @@
 (function (global) {
   // === master data — ADD NEW SPECIES HERE (one row each) ===
   const SPECIES = [
-    { id: 'accmarl', name: 'アックマール', shardsNeeded: 10, thumb: '../assets/thumbs/accmarl.png' },
-    // { id: 'bat', name: 'バット', shardsNeeded: 15, thumb: '...' },  // example future row
+    {
+      id: 'accmarl',
+      name: 'アックマール',
+      shardsNeeded: 10,
+      thumb: '../assets/thumbs/accmarl.png',
+      desc: '夜にうまれた小さな悪魔。カケラを集めると仲間になる。ぷにぷに。',
+    },
+    // { id: 'bat', name: 'バット', shardsNeeded: 15, thumb: '...', desc: '...' },  // example future row
   ];
 
   // Drop tuning — high for now so progress is easy to see; lower later.

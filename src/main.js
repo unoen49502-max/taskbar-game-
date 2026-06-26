@@ -8,7 +8,10 @@ const fs = require('fs');
 // fly via setIgnoreMouseEvents(). The inventory simply draws into the empty
 // transparent area above the band; the window itself never resizes.
 const WIN_WIDTH = 560;
-const WIN_HEIGHT = 360; // band (bottom) + transparent area above for the panels
+// the (taller) menu needs vertical room; we want up to this, but never taller
+// than the screen work area (so the top never gets clipped off-screen).
+const WIN_HEIGHT_MAX = 600;
+let winHeight = WIN_HEIGHT_MAX; // actual height, computed against the display
 // the world-map window opens to the RIGHT of the band/menu; while it's open the
 // window widens to this so the map sits beside (not over) the battle + menu.
 const WIN_WIDTH_WIDE = 856;
@@ -22,12 +25,15 @@ function createWindow() {
 
   // Centered; the window's bottom (where the band sits) rests just above the
   // taskbar, and the rest of the (transparent) window extends upward.
+  // fit the window to the screen: as tall as WIN_HEIGHT_MAX, but capped so its
+  // top never goes above the work area (avoids the menu/map being clipped).
+  winHeight = Math.min(WIN_HEIGHT_MAX, workArea.height - BAND_BOTTOM_GAP);
   const x = Math.round(workArea.x + (workArea.width - WIN_WIDTH) / 2);
-  const y = Math.round(workArea.y + workArea.height - WIN_HEIGHT - BAND_BOTTOM_GAP);
+  const y = Math.round(workArea.y + workArea.height - winHeight - BAND_BOTTOM_GAP);
 
   mainWindow = new BrowserWindow({
     width: WIN_WIDTH,
-    height: WIN_HEIGHT,
+    height: winHeight,
     x,
     y,
     frame: false,
@@ -147,7 +153,7 @@ ipcMain.on('tbh:set-width', (_event, wide) => {
   // resizable is flipped on briefly: setBounds/setSize is ignored on a
   // non-resizable window on some platforms.
   mainWindow.setResizable(true);
-  mainWindow.setBounds({ x: nx, y, width: w, height: WIN_HEIGHT });
+  mainWindow.setBounds({ x: nx, y, width: w, height: winHeight });
   mainWindow.setResizable(false);
 });
 

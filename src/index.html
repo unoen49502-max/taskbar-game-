@@ -152,7 +152,8 @@
         left: 0;
         bottom: 96px;
         width: 560px;
-        height: 250px;
+        /* ~2x the old 250 height, but never taller than the window (100vh - band) */
+        height: min(500px, calc(100vh - 104px));
         box-sizing: border-box;
         display: none;
         flex-direction: column;
@@ -187,18 +188,55 @@
         min-width: 0;
         min-height: 0;
       }
-      #menuPortrait {
-        align-self: flex-end;
-        height: 100%;
-        width: auto;
-        max-width: 230px;
-        object-fit: contain;
-        object-position: bottom center;
-        pointer-events: none;
-        -webkit-user-drag: none;
-        user-select: none;
-        margin: 0 -2px -2px 0;
+      /* right column: standing portrait on top, equipment + stats below it */
+      #invSide {
+        display: flex; flex-direction: column; flex: none; width: 224px; min-height: 0;
       }
+      #menuPortrait {
+        width: 100%; height: auto; flex: none; max-height: 46%;
+        object-fit: contain; object-position: bottom center;
+        pointer-events: none; -webkit-user-drag: none; user-select: none;
+      }
+      #invEquip {
+        flex: 1; min-height: 0; overflow-y: auto;
+        display: flex; flex-direction: column; gap: 4px; padding: 2px 4px 4px;
+      }
+      .eqTitle {
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 13px;
+        color: #ffb3d6; letter-spacing: 1px; margin: 2px 0 0;
+      }
+      .eqSlots { display: flex; gap: 6px; }
+      .eqSlot {
+        position: relative; width: 44px; height: 44px; box-sizing: border-box;
+        display: flex; align-items: center; justify-content: center;
+        background: none; border-style: solid; border-width: 8px; border-color: transparent;
+        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 4 fill;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
+      }
+      .eqHint { font-size: 10px; color: rgba(234, 250, 240, 0.5); }
+      .statRows {
+        display: flex; flex-direction: column; gap: 3px;
+        background: rgba(23, 61, 45, 0.55); border-radius: 6px; padding: 6px 9px;
+        box-shadow: inset 0 0 0 2px rgba(255, 121, 180, 0.45);
+      }
+      .statRow { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
+      .statK { color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
+      .statV { color: #eafaf0; font-weight: 800; }
+
+      /* item hover tooltip */
+      #invTip {
+        position: fixed; z-index: 90; pointer-events: none;
+        max-width: 220px; box-sizing: border-box;
+        background: linear-gradient(180deg, #17422d, #0e2a20);
+        border-radius: 6px; padding: 6px 9px;
+        box-shadow: inset 0 0 0 2px #ff79b4, 0 3px 8px rgba(0, 0, 0, 0.5);
+      }
+      .tipName {
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 13px;
+        color: #fff; margin-bottom: 2px;
+      }
+      .tipDesc { font-size: 11px; color: #eafaf0; line-height: 1.35; }
+      .tipMeta { font-size: 10px; color: #ffd24a; margin-top: 3px; }
       #invClose {
         background: transparent;
         border: none;
@@ -407,7 +445,8 @@
         left: 566px;
         bottom: 0;
         width: 284px;
-        height: 346px;
+        /* spans the battle band + the (taller) menu, matching their combined height */
+        height: min(596px, calc(100vh - 8px));
         box-sizing: border-box;
         display: none;
         flex-direction: column;

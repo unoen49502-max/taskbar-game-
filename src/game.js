@@ -373,6 +373,18 @@ class BattleScene extends Phaser.Scene {
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
 
+  // --- player stats API (called from the DOM menu) ---
+  getPlayerStats() {
+    return {
+      level: this.level,
+      hp: Math.max(0, Math.ceil(this.player.hp)),
+      maxHp: this.player.maxHp,
+      atk: this.player.atk,
+      xp: this.xp,
+      xpToNext: this.xpToNext(),
+    };
+  }
+
   // --- stage select API (called from the DOM UI) ---
   getStageInfo() {
     return {

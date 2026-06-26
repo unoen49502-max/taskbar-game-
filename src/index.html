@@ -246,105 +246,124 @@
         color: #6fd3a0;
       }
 
-      /* ============ pop / casual skin (rounded pastel, no wood/iron) ============ */
+      /* ============ retro pixel skin (flat fills, hard bevels, notched corners) ============ */
+      /* a 3px-notched corner shape reused for the chunky "pixel" frame look */
       #inventory,
       #stageselect {
-        background: linear-gradient(180deg, #3b3263 0%, #2c2550 100%);
-        border: 3px solid #ffb3df;
-        border-radius: 16px;
-        box-shadow: 0 10px 26px rgba(20, 12, 40, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.06);
+        background: #2e2752; /* flat deep grape */
+        border: 3px solid #160e2c; /* dark pixel outline */
+        border-radius: 0;
+        box-shadow: inset 0 0 0 3px #ff7eb8, inset 0 0 0 6px #160e2c; /* pink inner frame */
         color: #f4ecff;
-        overflow: hidden;
-        padding: 8px;
+        padding: 11px;
         box-sizing: border-box;
+        clip-path: polygon(
+          3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px),
+          calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px), 0 3px
+        );
+        image-rendering: pixelated;
       }
-      /* header = bright candy bar */
+      /* header = flat candy bar with a hard pixel bevel */
       #invHeader,
       #ssHeader {
-        background: linear-gradient(180deg, #ff93cb 0%, #ff6fae 100%);
-        border: none;
-        border-radius: 11px;
-        padding: 7px 12px;
+        background: #ff7eb8;
+        border: 2px solid #160e2c;
+        border-radius: 0;
+        padding: 6px 10px;
         color: #fff;
         font-weight: 800;
         letter-spacing: 1px;
-        text-shadow: 0 1px 0 rgba(180, 40, 110, 0.55);
-        box-shadow: 0 3px 0 #e25896;
+        text-shadow: 1px 1px 0 #b5286e;
+        box-shadow: inset 0 2px 0 #ffc0e0, inset 0 -2px 0 #d85a96;
         margin-bottom: 8px;
+        clip-path: polygon(
+          2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
+          calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px
+        );
       }
       #invClose,
       #ssClose {
         color: #fff;
-        text-shadow: 0 1px 0 rgba(180, 40, 110, 0.6);
+        text-shadow: 1px 1px 0 #b5286e;
       }
-      /* candy pill buttons (soft 3D bottom) */
+      /* raised pixel buttons (invert on press) */
       .invRelease,
       #invToggle,
       #stageToggle,
       button.ssStage {
-        background: linear-gradient(180deg, #ffe27a 0%, #ffcf52 100%);
-        border: none;
-        border-radius: 12px;
+        background: #ffd450; /* flat yellow */
+        border: 2px solid #160e2c;
+        border-radius: 0;
         color: #6a4a12;
         font-weight: 800;
-        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
-        box-shadow: 0 3px 0 #d9a52f;
-        transition: transform 0.06s, box-shadow 0.06s, filter 0.06s;
+        text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.45);
+        box-shadow: inset 2px 2px 0 #fff0b0, inset -2px -2px 0 #d9a52f; /* bevel */
+        clip-path: polygon(
+          2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
+          calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px
+        );
+        transition: none;
       }
       .invRelease:hover,
       #invToggle:hover,
       #stageToggle:hover,
       button.ssStage:hover {
-        filter: brightness(1.06);
+        filter: brightness(1.08);
       }
       .invRelease:active,
       #invToggle:active,
       #stageToggle:active,
       button.ssStage:active {
-        transform: translateY(2px);
-        box-shadow: 0 1px 0 #d9a52f;
+        box-shadow: inset 2px 2px 0 #d9a52f, inset -2px -2px 0 #fff0b0; /* pressed */
+        transform: translateY(1px);
       }
-      /* stage tiles = mint candy */
+      /* stage tiles = mint pixel buttons */
       button.ssStage {
-        width: 38px;
+        width: 36px;
         height: 30px;
         padding: 0;
-        background: linear-gradient(180deg, #9bf0d2 0%, #6fe0bf 100%);
-        color: #155a47;
-        box-shadow: 0 3px 0 #46b495;
+        background: #6fe0bf;
+        color: #114a3a;
+        box-shadow: inset 2px 2px 0 #b6f5e2, inset -2px -2px 0 #3fae8e;
       }
       button.ssStage:active {
-        box-shadow: 0 1px 0 #46b495;
+        box-shadow: inset 2px 2px 0 #3fae8e, inset -2px -2px 0 #b6f5e2;
       }
       button.ssStage.cur {
-        background: linear-gradient(180deg, #ffd86b 0%, #ffc73f 100%);
+        background: #ffd450;
         color: #7a4e00;
-        box-shadow: 0 3px 0 #d9a52f;
+        box-shadow: inset 2px 2px 0 #fff0b0, inset -2px -2px 0 #d9a52f;
       }
       .ssStage.locked {
-        background: rgba(255, 255, 255, 0.07);
-        border: 1px dashed rgba(255, 255, 255, 0.25);
-        box-shadow: none;
-        border-radius: 12px;
+        background: #241a44;
+        border: 2px solid #160e2c;
+        color: #6a5f8c;
+        box-shadow: inset 2px 2px 0 #34285c, inset -2px -2px 0 #1a1238;
+        border-radius: 0;
+        clip-path: polygon(
+          2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
+          calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px
+        );
       }
       .ssBiome {
-        color: #ffd0ec;
+        color: #ffb3df;
+        text-shadow: 1px 1px 0 #160e2c;
       }
-      /* rows / slots: soft rounded panels */
+      /* item / shard rows: sunken pixel slots */
       .invRow {
-        background: rgba(255, 255, 255, 0.07);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 10px;
+        background: #241a44;
+        border: 2px solid #160e2c;
+        border-radius: 0;
+        box-shadow: inset 2px 2px 0 #1a1238, inset -2px -2px 0 #3a2c66;
       }
       .invRow.ready {
-        border-color: #ffd86b;
-        box-shadow: 0 0 0 1px rgba(255, 216, 107, 0.45);
+        box-shadow: inset 0 0 0 2px #ffd450;
       }
       .invName {
         color: #f4ecff;
       }
       .invCount {
-        color: #cfeede;
+        color: #9be0c6;
       }
     </style>
   </head>

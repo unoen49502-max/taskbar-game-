@@ -135,8 +135,19 @@ ipcMain.on('tbh:drag-end', () => {
 ipcMain.on('tbh:set-width', (_event, wide) => {
   if (!mainWindow) return;
   const w = wide ? WIN_WIDTH_WIDE : WIN_WIDTH;
+  const [x, y] = mainWindow.getPosition();
+  // when widening, keep the whole (now wider) window on-screen: if it would spill
+  // past the right edge, slide it left just enough to fit. Otherwise the map area
+  // (drawn to the right of the band) would land off-screen and look missing.
+  let nx = x;
+  if (wide) {
+    const wa = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+    if (x + w > wa.x + wa.width) nx = Math.max(wa.x, wa.x + wa.width - w);
+  }
+  // resizable is flipped on briefly: setBounds/setSize is ignored on a
+  // non-resizable window on some platforms.
   mainWindow.setResizable(true);
-  mainWindow.setSize(w, WIN_HEIGHT);
+  mainWindow.setBounds({ x: nx, y, width: w, height: WIN_HEIGHT });
   mainWindow.setResizable(false);
 });
 

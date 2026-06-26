@@ -10,8 +10,8 @@
 (function (global) {
   // === master data — ADD NEW SPECIES HERE (one row each) ===
   const SPECIES = [
-    { id: 'accmarl', name: 'アックマール', shardsNeeded: 10 },
-    // { id: 'bat', name: 'バット', shardsNeeded: 15 },  // example future row
+    { id: 'accmarl', name: 'アックマール', shardsNeeded: 10, thumb: '../assets/thumbs/accmarl.png' },
+    // { id: 'bat', name: 'バット', shardsNeeded: 15, thumb: '...' },  // example future row
   ];
 
   // Drop tuning — high for now so progress is easy to see; lower later.

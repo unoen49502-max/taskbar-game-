@@ -12,6 +12,8 @@
   let panel = null;
   let listEl = null;
   let toggleBtn = null;
+  let currentTab = 'inv'; // 'inv' (items) | 'dex' (図鑑)
+  const GRID_MIN = 15; // pad the grid out to at least this many slots
 
   function build() {
     // open/close button, floating in the transparent area above the band
@@ -22,16 +24,26 @@
     toggleBtn.addEventListener('click', () => setExpanded(!expanded));
     document.body.appendChild(toggleBtn);
 
-    // panel, drawn above the band
+    // panel, drawn above the band: header, tabs, then the slot grid
     panel = document.createElement('div');
     panel.id = 'inventory';
     panel.innerHTML =
-      '<div id="invHeader"><span>インベントリ / 図鑑</span>' +
+      '<div id="invHeader"><span id="invTitle">インベントリ</span>' +
       '<button id="invClose" title="閉じる">✕</button></div>' +
+      '<div id="invTabs">' +
+      '<button class="invTab" data-tab="inv">インベントリ</button>' +
+      '<button class="invTab" data-tab="dex">図鑑</button>' +
+      '</div>' +
       '<div id="invList"></div>';
     document.body.appendChild(panel);
     listEl = panel.querySelector('#invList');
     panel.querySelector('#invClose').addEventListener('click', () => setExpanded(false));
+    panel.querySelectorAll('.invTab').forEach((b) => {
+      b.addEventListener('click', () => {
+        currentTab = b.dataset.tab;
+        render();
+      });
+    });
 
     bindClickThrough();
     bindBandDrag(document.getElementById('game'));
@@ -41,7 +53,7 @@
     });
     Collection.onChange(render);
     render();
-    setExpanded(false); // start closed
+    setExpanded(false);
   }
 
   function setExpanded(v, silent) {
@@ -113,35 +125,65 @@
     window.addEventListener('blur', end);
   }
 
+  function thumb(sp, extra) {
+    return '<img class="slotThumb" src="' + sp.thumb + '" alt="" draggable="false"' + (extra || '') + '>';
+  }
+  function pad(html, count) {
+    for (let i = count; i < GRID_MIN; i++) html += '<div class="invSlot empty"></div>';
+    return html;
+  }
+
   function render() {
     if (!listEl) return;
-    listEl.innerHTML = Collection.SPECIES.map((sp) => {
+    // tab highlight + title
+    panel.querySelectorAll('.invTab').forEach((b) => b.classList.toggle('on', b.dataset.tab === currentTab));
+    const titleEl = panel.querySelector('#invTitle');
+    if (titleEl) titleEl.textContent = currentTab === 'dex' ? '図鑑' : 'インベントリ';
+
+    listEl.classList.add('grid');
+    if (currentTab === 'dex') renderDex();
+    else renderInventory();
+  }
+
+  // 図鑑: every species — thumbnail + collection progress; ready ones recruit on click
+  function renderDex() {
+    let html = '';
+    let n = 0;
+    for (const sp of Collection.SPECIES) {
       const have = Collection.shardsOf(sp.id);
       const need = sp.shardsNeeded;
       const released = Collection.isReleased(sp.id);
-      const shown = Math.min(have, need);
-
-      let action = '';
-      if (released) action = '<span class="invDone">仲間済み</span>';
-      else if (Collection.canRelease(sp.id))
-        action = '<button class="invRelease" data-id="' + sp.id + '">仲間にする</button>';
-
-      const ready = !released && have >= need ? ' ready' : '';
-      return (
-        '<div class="invRow' + ready + '">' +
-        '<span class="invName">' + sp.name + 'のカケラ</span>' +
-        '<span class="invCount">' + shown + ' / ' + need + '</span>' +
-        '<span class="invAction">' + action + '</span>' +
-        '</div>'
-      );
-    }).join('');
-
-    listEl.querySelectorAll('button.invRelease').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        Collection.release(btn.dataset.id);
+      const ready = !released && Collection.canRelease(sp.id);
+      const cls = 'invSlot' + (released ? ' done' : '') + (ready ? ' ready' : '');
+      const badge = released
+        ? '<span class="slotTag done">仲間</span>'
+        : '<span class="slotBadge">' + Math.min(have, need) + '/' + need + '</span>';
+      const action = ready ? ' data-recruit="' + sp.id + '" title="仲間にする"' : ' title="' + sp.name + '"';
+      html += '<div class="' + cls + '"' + action + '>' + thumb(sp) + badge +
+        (ready ? '<span class="slotTag ready">解放</span>' : '') + '</div>';
+      n++;
+    }
+    listEl.innerHTML = pad(html, n);
+    listEl.querySelectorAll('.invSlot.ready[data-recruit]').forEach((el) => {
+      el.addEventListener('click', () => {
+        Collection.release(el.dataset.recruit);
         render();
       });
     });
+  }
+
+  // インベントリ: owned カケラ as item stacks (thumbnail + count), padded with empties
+  function renderInventory() {
+    let html = '';
+    let n = 0;
+    for (const sp of Collection.SPECIES) {
+      const have = Collection.shardsOf(sp.id);
+      if (have <= 0) continue;
+      html += '<div class="invSlot" title="' + sp.name + 'のカケラ">' + thumb(sp) +
+        '<span class="slotBadge">×' + have + '</span></div>';
+      n++;
+    }
+    listEl.innerHTML = pad(html, n);
   }
 
   if (document.readyState !== 'loading') build();

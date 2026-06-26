@@ -86,6 +86,8 @@
   function openMap(focusBi) {
     ensureWindow();
     win.style.display = 'flex';
+    if (global.tbh && global.tbh.setWidth) global.tbh.setWidth(true); // widen window
+
     const inf = info();
     if (inf && win.querySelector('#mwTitle'))
       win.querySelector('#mwTitle').textContent = inf.mapNames[focusBi] || 'ワールドマップ';
@@ -94,6 +96,7 @@
 
   function closeMap() {
     if (win) win.style.display = 'none';
+    if (global.tbh && global.tbh.setWidth) global.tbh.setWidth(false); // restore width
   }
 
   function renderMap(scrollEl, focusBi) {

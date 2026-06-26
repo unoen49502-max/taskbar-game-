@@ -8,10 +8,10 @@ const fs = require('fs');
 // fly via setIgnoreMouseEvents(). The inventory simply draws into the empty
 // transparent area above the band; the window itself never resizes.
 const WIN_WIDTH = 560;
-// band (bottom) + a tall transparent area above (panels + the tall world-map
-// window). The window is anchored to the screen bottom, so extra height just
-// extends the transparent region upward.
-const WIN_HEIGHT = 640;
+const WIN_HEIGHT = 360; // band (bottom) + transparent area above for the panels
+// the world-map window opens to the RIGHT of the band/menu; while it's open the
+// window widens to this so the map sits beside (not over) the battle + menu.
+const WIN_WIDTH_WIDE = 856;
 const BAND_BOTTOM_GAP = 40; // gap between the band's bottom and the taskbar
 
 let mainWindow = null;
@@ -127,6 +127,17 @@ ipcMain.on('tbh:drag-move', (_event, dx, dy) => {
 });
 ipcMain.on('tbh:drag-end', () => {
   dragging = false;
+});
+
+// Grow/shrink the window width (keeping its top-left, so the band stays put) so
+// the world-map window can sit beside the battle + menu. resizable is flipped
+// on briefly because programmatic setSize is ignored on a non-resizable window.
+ipcMain.on('tbh:set-width', (_event, wide) => {
+  if (!mainWindow) return;
+  const w = wide ? WIN_WIDTH_WIDE : WIN_WIDTH;
+  mainWindow.setResizable(true);
+  mainWindow.setSize(w, WIN_HEIGHT);
+  mainWindow.setResizable(false);
 });
 
 app.whenReady().then(() => {

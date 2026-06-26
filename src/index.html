@@ -399,13 +399,14 @@
       .ssAreaLock { flex: none; font-size: 14px; opacity: 0.7; padding-right: 4px; }
 
       /* ===== tall world-map window (opened from an area) ===== */
+      /* sits just to the RIGHT of the 560px band/menu, spanning their combined
+         height (band 96 + menu 250 = 346), bottom-aligned with the band */
       #mapwindow {
         position: fixed;
-        left: 50%;
-        transform: translateX(-50%);
-        bottom: 104px;
-        width: 300px;
-        height: 470px;
+        left: 566px;
+        bottom: 0;
+        width: 284px;
+        height: 346px;
         box-sizing: border-box;
         display: none;
         flex-direction: column;

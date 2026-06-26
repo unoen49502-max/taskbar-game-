@@ -166,7 +166,9 @@
     // the tall world-map window (StageSelect owns that window).
     if (currentTab === 'stage') {
       listEl.classList.remove('grid');
-      if (global.StageSelect) global.StageSelect.renderItems(listEl, () => setExpanded(false));
+      // keep the menu open: the map window opens beside it (battle + menu on the
+      // left, map on the right), so no close callback is passed
+      if (global.StageSelect) global.StageSelect.renderItems(listEl);
       return;
     }
 

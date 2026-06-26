@@ -90,6 +90,19 @@ const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above gr
 // loops back to stage 1. killsToClear = foes to defeat to clear a stage.
 const STAGE = { perMap: 5, total: 15, killsToClear: 5 };
 
+// --- tentative level system ---
+// Defeating foes grants XP; leveling raises the player's HP/ATK. Enemies scale
+// up per stage so leveling is needed to keep clearing. All placeholder numbers.
+const LEVEL = {
+  xpPerKill: 10,
+  xpBase: 20, // XP needed for level 2...
+  xpStep: 10, // ...+this each subsequent level
+  hpPerLevel: 22, // player maxHP gain per level
+  atkPerLevel: 3, // player ATK gain per level
+  enemyHpPerStage: 0.18, // +18% enemy HP per stage past 1
+  enemyAtkPerStage: 0.12, // +12% enemy ATK per stage past 1
+};
+
 // Parallax maps. The sky layer is omitted (band top stays see-through). Each map
 // is zoomed (scale) and cropped from cropTop (top of the far content) down to
 // the ground at the bottom. `bands` are static solid colour fills in source-row
@@ -213,10 +226,12 @@ class BattleScene extends Phaser.Scene {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
 
-    // --- stage / map state ---
+    // --- stage / map / level state ---
     this.stage = (window.tbh && window.tbh.startStage) || 1; // dev override via TBH_STAGE
     this.mapIndex = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
     this.stageKills = 0;
+    this.level = 1;
+    this.xp = 0;
     this.buildBackground(this.mapIndex);
 
     // --- player (pink), facing +X (enemy is to its right) ---
@@ -227,12 +242,13 @@ class BattleScene extends Phaser.Scene {
       sprite: SPRITES.pink,
       facing: +1, // attacks toward +X
     });
+    this.applyPlayerLevel(true); // apply level bonuses (none at Lv1) + full HP
 
-    // --- first enemy (accmarl), facing -X, waiting ahead ---
+    // --- first enemy (accmarl), scaled to the stage, waiting ahead ---
     this.enemy = this.makeUnit({
       worldX: MOVE.PLAYER_START_X + MOVE.NEXT_ENEMY_DISTANCE,
       speed: MOVE.ENEMY_SPEED,
-      stats: ENEMY_STATS,
+      stats: this.enemyStatsForStage(),
       sprite: SPRITES.accmarl,
       facing: -1, // attacks toward -X
     });
@@ -572,6 +588,7 @@ class BattleScene extends Phaser.Scene {
         const got = window.Collection.recordDefeat(this.enemySpeciesId);
         if (got > 0) this.spawnShardPopup(dropX, dropY, got);
       }
+      this.gainXp(LEVEL.xpPerKill); // XP -> level up (raises HP/ATK)
       if (this.stageKills >= STAGE.killsToClear) this.advanceStage();
       this.destroyUnit(this.enemy);
       this.enemy = null;
@@ -582,6 +599,41 @@ class BattleScene extends Phaser.Scene {
       this.timer = PLAYER_DOWN_DELAY;
       this.player.hp = 0;
       this.statusText.setText('やられ…').setVisible(true);
+    }
+  }
+
+  // --- level system ---
+  enemyStatsForStage() {
+    const s = this.stage;
+    return {
+      maxHp: Math.round(ENEMY_STATS.maxHp * (1 + LEVEL.enemyHpPerStage * (s - 1))),
+      atk: Math.max(1, Math.round(ENEMY_STATS.atk * (1 + LEVEL.enemyAtkPerStage * (s - 1)))),
+      cooldown: ENEMY_STATS.cooldown,
+    };
+  }
+
+  xpToNext() {
+    return LEVEL.xpBase + (this.level - 1) * LEVEL.xpStep;
+  }
+
+  // Recompute player HP/ATK from base + level. `heal` tops HP up (on level-up).
+  applyPlayerLevel(heal) {
+    this.player.maxHp = PLAYER_STATS.maxHp + (this.level - 1) * LEVEL.hpPerLevel;
+    this.player.atk = PLAYER_STATS.atk + (this.level - 1) * LEVEL.atkPerLevel;
+    this.player.hp = heal ? this.player.maxHp : Math.min(this.player.hp, this.player.maxHp);
+  }
+
+  gainXp(n) {
+    this.xp += n;
+    let leveled = false;
+    while (this.xp >= this.xpToNext()) {
+      this.xp -= this.xpToNext();
+      this.level += 1;
+      leveled = true;
+    }
+    if (leveled) {
+      this.applyPlayerLevel(true);
+      this.showBanner('LEVEL UP!  Lv ' + this.level);
     }
   }
 
@@ -604,7 +656,7 @@ class BattleScene extends Phaser.Scene {
     this.enemy = this.makeUnit({
       worldX: this.player.worldX + MOVE.NEXT_ENEMY_DISTANCE,
       speed: MOVE.ENEMY_SPEED,
-      stats: ENEMY_STATS,
+      stats: this.enemyStatsForStage(),
       sprite: SPRITES.accmarl,
       facing: -1,
     });
@@ -768,8 +820,8 @@ class BattleScene extends Phaser.Scene {
 
   drawDebug() {
     this.stageText.setText(
-      `STAGE ${this.stage}/${STAGE.total}  ${this.currentMap.name}   ` +
-        `撃破 ${this.stageKills}/${STAGE.killsToClear}`
+      `STAGE ${this.stage}/${STAGE.total}  ${this.currentMap.name}   撃破 ${this.stageKills}/${STAGE.killsToClear}\n` +
+        `Lv ${this.level}  XP ${this.xp}/${this.xpToNext()}  ATK ${this.player.atk}  HP ${Math.max(0, Math.ceil(this.player.hp))}/${this.player.maxHp}`
     );
     this.statusText.setVisible(this.state === 'down');
   }

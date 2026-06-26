@@ -367,6 +367,63 @@
         border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 4 fill;
         border-image-width: 8px;
       }
+
+      /* ===== ステージ tab: idle-game world map (serpentine trail of nodes) ===== */
+      #inventory.tab-stage #menuPortrait { display: none; } /* map takes full width */
+      #invList.mapmode { padding: 0; overflow-x: hidden; }
+      .ssMap {
+        position: relative;
+        width: 100%;
+        background: url("../assets/ui/maptile.png") repeat;
+        background-size: 64px 64px;
+        image-rendering: pixelated;
+        border-radius: 4px;
+        box-shadow: inset 0 0 0 2px rgba(16, 48, 42, 0.6);
+      }
+      .ssTrail { position: absolute; left: 0; top: 0; pointer-events: none; }
+      .ssTrail path {
+        fill: none;
+        stroke: rgba(255, 231, 168, 0.85);
+        stroke-width: 4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-dasharray: 0.5 9;
+      }
+      .ssNode {
+        position: absolute;
+        width: 37px; height: 37px;
+        transform: translate(-50%, -50%);
+        display: flex; align-items: center; justify-content: center;
+        padding: 0; border: none; border-radius: 50%; cursor: pointer;
+        white-space: nowrap; line-height: 1; overflow: hidden;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif;
+        font-size: 12px; color: #fff; letter-spacing: 0;
+        background: radial-gradient(circle at 38% 32%, #ffa6d0, #ff5fa0 62%, #d23a78);
+        box-shadow: 0 2px 0 #a8316e, 0 0 0 2px #10302a, inset 0 1px 0 rgba(255, 255, 255, 0.55);
+        text-shadow: 1px 1px 0 #a8316e;
+      }
+      .ssNode:hover { filter: brightness(1.08); }
+      .ssNode:active { transform: translate(-50%, -50%) translateY(1px); }
+      .ssNode.cur {
+        box-shadow: 0 0 0 3px #ffd24a, 0 0 10px rgba(255, 210, 74, 0.85), 0 2px 0 #a8316e, 0 0 0 5px #10302a;
+        z-index: 2;
+      }
+      .ssNode.locked {
+        cursor: default; color: rgba(234, 250, 240, 0.55); font-size: 12px; text-shadow: none;
+        background: radial-gradient(circle at 38% 32%, #2c5a48, #1b3e30 62%, #122c22);
+        box-shadow: 0 2px 0 #0e251c, 0 0 0 2px #10302a;
+      }
+      .ssTag {
+        position: absolute;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        white-space: nowrap;
+        padding: 1px 8px; border-radius: 8px;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif;
+        font-size: 12px; color: #1b3e30;
+        background: #ffd9ec; border: 1px solid #10302a;
+        box-shadow: 0 1px 0 #c84a86;
+      }
     </style>
   </head>
   <body>

@@ -162,14 +162,18 @@
       titleEl.textContent =
         currentTab === 'dex' ? '図鑑' : currentTab === 'stage' ? 'ステージ' : 'インベントリ';
 
-    // ステージ tab: hand the list off to the stage-select renderer (own layout,
-    // not the slot grid). Picking a stage closes the menu.
-    if (currentTab === 'stage') {
+    // ステージ tab: a full-width world map (the portrait is hidden via .tab-stage
+    // so the map gets the room). Picking a stage closes the menu.
+    const isStage = currentTab === 'stage';
+    panel.classList.toggle('tab-stage', isStage);
+    if (isStage) {
       listEl.classList.remove('grid');
+      listEl.classList.add('mapmode');
       if (global.StageSelect) global.StageSelect.render(listEl, () => setExpanded(false));
       return;
     }
 
+    listEl.classList.remove('mapmode');
     listEl.classList.add('grid');
     if (currentTab === 'dex') renderDex();
     else renderInventory();

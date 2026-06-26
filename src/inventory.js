@@ -139,16 +139,32 @@
     set('xp', s.xp + '/' + s.xpToNext);
   }
 
-  // item description tooltip, shown on slot hover
+  const ROLE_JP = {
+    wall: '壁', physical: '物理', ailment: '状態異常', tank: 'タンク',
+    support: '支援', magic: '魔法', allround: '万能',
+  };
+
+  // item description tooltip, shown on slot hover (name + rarity + role + desc,
+  // and for released species the 全体ランク + 個体数 — confirms an individual exists)
   function showTip(id, rect) {
     if (!tipEl) return;
-    const sp = Collection.SPECIES.find((x) => x.id === id);
+    const sp = Collection.speciesById ? Collection.speciesById(id) : Collection.SPECIES.find((x) => x.id === id);
     if (!sp) return;
     const have = Collection.shardsOf(sp.id);
-    tipEl.innerHTML =
+    const released = Collection.isReleased(sp.id);
+    const stars = '★'.repeat(sp.rarity) + '☆'.repeat(Math.max(0, 5 - sp.rarity));
+    let html =
       '<div class="tipName">' + sp.name + '</div>' +
+      '<div class="tipStars">' + stars + '</div>' +
       '<div class="tipDesc">' + (sp.desc || '') + '</div>' +
-      '<div class="tipMeta">カケラ ' + have + '/' + sp.shardsNeeded + '</div>';
+      '<div class="tipMeta">ロール: ' + (ROLE_JP[sp.role] || sp.role) + ' ・ ' + sp.family + '</div>';
+    if (released) {
+      html += '<div class="tipMeta gold">なかま ×' + Collection.individualCount(sp.id) +
+        ' ・ ランク ' + (Collection.bestRankOf(sp.id) || '-') + '</div>';
+    } else {
+      html += '<div class="tipMeta">カケラ ' + have + '/' + sp.shardsNeeded + '</div>';
+    }
+    tipEl.innerHTML = html;
     tipEl.style.display = 'block';
     const tr = tipEl.getBoundingClientRect();
     let left = rect.left + rect.width / 2 - tr.width / 2;
@@ -256,7 +272,9 @@
     else renderInventory();
   }
 
-  // 図鑑: every species — thumbnail + collection progress; ready ones recruit on click
+  // 図鑑: every species. Released ones show レアリティ(★N) + 全体ランク(優/良/並)
+  // from their generated individual; not-yet-released show 欠片 progress.
+  // ready (enough shards) ones glow gold and recruit (generate another) on click.
   function renderDex() {
     let html = '';
     let n = 0;
@@ -264,14 +282,17 @@
       const have = Collection.shardsOf(sp.id);
       const need = sp.shardsNeeded;
       const released = Collection.isReleased(sp.id);
-      const ready = !released && Collection.canRelease(sp.id);
+      const ready = Collection.canRelease(sp.id);
+      const rank = Collection.bestRankOf(sp.id);
       const cls = 'invSlot' + (released ? ' done' : '') + (ready ? ' ready' : '');
       const badge = released
-        ? '<span class="slotTag done">仲間</span>'
+        ? '<span class="slotBadge rarity">★' + Collection.rarityOf(sp.id) + '</span>'
         : '<span class="slotBadge">' + Math.min(have, need) + '/' + need + '</span>';
+      const rankTag = released && rank ? '<span class="slotTag done">' + rank + '</span>' : '';
+      const readyTag = ready && !released ? '<span class="slotTag ready">解放</span>' : '';
       const action = ready ? ' data-recruit="' + sp.id + '"' : '';
-      html += '<div class="' + cls + '" data-sp="' + sp.id + '"' + action + '>' + thumb(sp) + badge +
-        (ready ? '<span class="slotTag ready">解放</span>' : '') + '</div>';
+      html += '<div class="' + cls + '" data-sp="' + sp.id + '"' + action + '>' +
+        thumb(sp) + badge + rankTag + readyTag + '</div>';
       n++;
     }
     listEl.innerHTML = pad(html, n);

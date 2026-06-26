@@ -228,6 +228,14 @@ const CAM = {
 
 const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before reviving
 
+// --- party / formation (STEP 5: allies auto-join behind the player) ---
+const PARTY_MAX = 3; // 編成枠 (max allies trailing the player)
+const FORMATION = {
+  gap: 44, // 隊列の前後間隔 (world units between consecutive members)
+  follow: 11, // how fast an ally eases toward its slot (per-second rate)
+};
+const ALLY_ATTACK_RANGE = 64; // 仲間の攻撃レンジ (== player's, so the front ally can reach)
+
 class BattleScene extends Phaser.Scene {
   constructor() {
     super('battle');
@@ -349,6 +357,19 @@ class BattleScene extends Phaser.Scene {
     this.maxStageReached = this.stage; // highest stage reached (for stage select)
     window.TBHGame = this; // expose to the DOM UI (inventory / stage select)
 
+    // --- party: released individuals auto-join the formation behind the player ---
+    this.allies = [];
+    this.partyMax = PARTY_MAX;
+    if (window.Collection && window.Collection.onChange)
+      window.Collection.onChange(() => this.syncParty());
+    this.syncParty();
+    // dev: TBH_PARTY=1 force-releases one ally at start (skips the 10-shard grind)
+    if (window.tbh && window.tbh.devParty && window.Collection) {
+      for (let i = 0; i < window.Collection.needOf('accmarl'); i++) window.Collection.recordDefeat('accmarl');
+      window.Collection.release('accmarl');
+      this.syncParty();
+    }
+
     // dev background-snapshot mode: hide every sprite/HUD so only the biome
     // background paints (used to grab each biome's battle backdrop for the map).
     if (window.tbh && window.tbh.bgOnly) {
@@ -363,6 +384,7 @@ class BattleScene extends Phaser.Scene {
       };
       hide(this.player);
       hide(this.enemy);
+      this.allies.forEach(hide);
       this.stageText.setVisible(false);
       this.statusText.setVisible(false);
       this.bannerText.setVisible(false);
@@ -419,6 +441,7 @@ class BattleScene extends Phaser.Scene {
     this.cameraX = this.player.worldX - CAM.START_BEHIND;
     this.statusText.setVisible(false);
     this.beginAdvance(); // spawns the first foe
+    this.repositionParty();
     this.state = 'entering'; // ...then walk in from the left
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
@@ -529,7 +552,7 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  makeUnit({ worldX, speed, stats, sprite: cfg, facing }) {
+  makeUnit({ worldX, speed, stats, sprite: cfg, facing, attackRange, individual }) {
     // Feet rest on the baseline; origin bottom-centre so the knockback hop and
     // ground alignment are simple. Source art assumed to face RIGHT, so a unit
     // that attacks toward -X is mirrored to face its target.
@@ -587,6 +610,8 @@ class BattleScene extends Phaser.Scene {
       attackTime: 0, // remaining seconds of the current attack motion (player)
       attackAnim: null, // which of the two attack sheets is playing this swing
       attackDurationMs: 0, // playback length of that swing (matched to attack pace)
+      attackRange: attackRange == null ? MOVE.ATTACK_RANGE : attackRange, // melee reach
+      individual: individual || null, // 入手個体 ref (allies only; player/enemy = null)
       sprite,
     };
     unit.bars = this.makeBars(cfg.headHeight * cfg.scale);
@@ -611,6 +636,99 @@ class BattleScene extends Phaser.Scene {
   // world X -> screen X using the current camera position
   worldToScreenX(worldX) {
     return worldX - this.cameraX + VIEW_W / 2;
+  }
+
+  // --- party (STEP 5) ---------------------------------------------------------
+  // every ally-side combat actor (the player leads, allies trail). Both run
+  // through the SAME attack/knockback/reaction code, so growing the party later
+  // "just works".
+  actors() {
+    return this.allies && this.allies.length ? [this.player].concat(this.allies) : [this.player];
+  }
+
+  // base combat stats for an ally from its species master (no IV reflection yet)
+  allyStats(sp) {
+    const b = sp.base;
+    return {
+      maxHp: b.hp,
+      atk: b.atk,
+      cooldown: Phaser.Math.Clamp(1.4 - b.spd * 0.04, 0.6, 1.6), // faster spd -> quicker swings
+    };
+  }
+
+  // Reconcile the live ally units with Collection's party list (released
+  // individuals, capped at partyMax). Adds/removes units as the roster changes.
+  syncParty() {
+    if (!window.Collection || !this.player) return;
+    const list = window.Collection.partyList(this.partyMax || PARTY_MAX);
+    const want = new Set(list.map((i) => i.uid));
+    // drop allies no longer in the party
+    for (let k = this.allies.length - 1; k >= 0; k--) {
+      if (!want.has(this.allies[k].individual.uid)) {
+        this.destroyUnit(this.allies[k]);
+        this.allies.splice(k, 1);
+      }
+    }
+    // add newly-released individuals at the back of the column
+    const have = new Set(this.allies.map((a) => a.individual.uid));
+    for (const ind of list) {
+      if (have.has(ind.uid)) continue;
+      const sp = window.Collection.speciesById(ind.speciesId);
+      const cfg = (sp && SPRITES[sp.sprite]) || SPRITES.accmarl;
+      const ally = this.makeUnit({
+        worldX: this.player.worldX - FORMATION.gap * (this.allies.length + 1),
+        speed: MOVE.PLAYER_SPEED,
+        stats: this.allyStats(sp),
+        sprite: cfg,
+        facing: +1, // allies face the enemy (+X), opposite the foe
+        attackRange: ALLY_ATTACK_RANGE,
+        individual: ind,
+      });
+      this.allies.push(ally);
+    }
+  }
+
+  // snap the whole column back behind the player (used on stage start/reset)
+  repositionParty() {
+    for (let i = 0; i < this.allies.length; i++) {
+      const a = this.allies[i];
+      a.worldX = this.player.worldX - FORMATION.gap * (i + 1);
+      a.vx = 0;
+      a.hopTime = 0;
+      a.hp = a.maxHp;
+      a.cooldown = a.interval;
+      a.cooldownMax = a.interval;
+    }
+  }
+
+  // Allies trail their slot: each eases toward FORMATION.gap behind the unit in
+  // front of it. A recoiling ally is left to its knockback, then recovers.
+  stepFormation(dt) {
+    let frontX = this.player.worldX;
+    for (const ally of this.allies) {
+      const target = frontX - FORMATION.gap;
+      if (!this.isRecoiling(ally)) {
+        const t = 1 - Math.exp(-FORMATION.follow * dt);
+        ally.worldX += (target - ally.worldX) * t;
+      }
+      frontX = ally.worldX;
+    }
+  }
+
+  // the front-most ally-side actor the enemy can currently reach (usually the
+  // player); the foe focuses it so rear allies stay safe behind the line.
+  frontActorInEnemyRange() {
+    if (!this.enemy) return null;
+    let best = null;
+    let bestGap = Infinity;
+    for (const a of this.actors()) {
+      const gap = this.enemy.worldX - a.worldX;
+      if (gap >= -0.001 && gap <= this.enemy.attackRange + 0.001 && gap < bestGap) {
+        best = a;
+        bestGap = gap;
+      }
+    }
+    return best;
   }
 
   update(time, deltaMs) {
@@ -642,6 +760,7 @@ class BattleScene extends Phaser.Scene {
       if (this.timer <= 0) this.resetStage();
     }
 
+    this.stepFormation(dt); // allies trail the player in every state
     this.tickReactions(dt); // let hit reactions resolve in every state
     // camera is frozen during the clear celebration + exit (party walks out of
     // the held frame) and during the entrance (party walks in from the left);
@@ -689,6 +808,7 @@ class BattleScene extends Phaser.Scene {
     this.player.worldX = MOVE.PLAYER_START_X;
     this.cameraX = this.player.worldX - CAM.START_BEHIND; // enter from the left
     this.beginAdvance();
+    this.repositionParty();
     this.state = 'entering';
   }
 
@@ -731,9 +851,11 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  // Count down the hit-reaction timer for both units (render-only).
+  // Count down the hit-reaction timers for every unit (render-only).
   tickReactions(dt) {
-    for (const unit of [this.player, this.enemy]) {
+    const units = this.actors();
+    if (this.enemy) units.push(this.enemy);
+    for (const unit of units) {
       if (!unit) continue;
       if (unit.hurtTime > 0) unit.hurtTime = Math.max(0, unit.hurtTime - dt);
       if (unit.damageTime > 0) unit.damageTime = Math.max(0, unit.damageTime - dt);
@@ -744,7 +866,9 @@ class BattleScene extends Phaser.Scene {
   // Integrate knockback launch velocity (decelerating via friction) and the
   // cosmetic hop timer. This is what makes the victim fly back softly.
   stepKnockback(dt) {
-    for (const unit of [this.player, this.enemy]) {
+    const units = this.actors();
+    if (this.enemy) units.push(this.enemy);
+    for (const unit of units) {
       if (!unit) continue;
       if (unit.vx !== 0) {
         unit.worldX += unit.vx * dt;
@@ -786,17 +910,21 @@ class BattleScene extends Phaser.Scene {
   // cooldowns still tick but no attack fires until the gap closes again.
   stepCombat(dt) {
     if (!this.enemy) return;
-    const inRange = this.enemy.worldX - this.player.worldX <= MOVE.ATTACK_RANGE + 0.001;
-
-    this.player.cooldown -= dt;
-    this.enemy.cooldown -= dt;
-
-    if (inRange && this.player.cooldown <= 0) {
-      this.resolveAttack(this.player, this.enemy);
-      if (!this.enemy) return; // enemy defeated
+    // every ally-side actor (player + allies) attacks the foe when it's within
+    // that actor's own reach. The front line reaches; rear allies may not.
+    for (const actor of this.actors()) {
+      actor.cooldown -= dt;
+      const gap = this.enemy.worldX - actor.worldX;
+      if (gap >= -0.001 && gap <= actor.attackRange + 0.001 && actor.cooldown <= 0) {
+        this.resolveAttack(actor, this.enemy);
+        if (!this.enemy) return; // enemy defeated mid-loop
+      }
     }
-    if (inRange && this.enemy.cooldown <= 0) {
-      this.resolveAttack(this.enemy, this.player);
+    // the foe strikes back at the front-most actor it can reach (usually pink)
+    this.enemy.cooldown -= dt;
+    if (this.enemy.cooldown <= 0) {
+      const victim = this.frontActorInEnemyRange();
+      if (victim) this.resolveAttack(this.enemy, victim);
     }
   }
 
@@ -870,8 +998,10 @@ class BattleScene extends Phaser.Scene {
     if (attacker === this.player) {
       AttackFx.shock(this, x, y, { scale: 2.3 });
       AttackFx.punch(this, x, y);
-    } else {
+    } else if (attacker === this.enemy) {
       AttackFx.enemyHit(this, x, y);
+    } else {
+      AttackFx.punch(this, x, y); // ally hit (no big shock ring)
     }
   }
 
@@ -914,12 +1044,17 @@ class BattleScene extends Phaser.Scene {
       this.enemy = null;
       if (this.stageKills >= STAGE.killsToClear) this.startStageClear();
       else this.beginAdvance();
-    } else {
+    } else if (victim === this.player) {
       // player down — pause, then revive
       this.state = 'down';
       this.timer = PLAYER_DOWN_DELAY;
       this.player.hp = 0;
       this.statusText.setText('やられ…').setVisible(true);
+    } else {
+      // an ally fell — revive it in place (party-wipe / ally KO is a later STEP)
+      victim.hp = victim.maxHp;
+      victim.cooldown = victim.interval;
+      victim.cooldownMax = victim.interval;
     }
   }
 
@@ -992,7 +1127,7 @@ class BattleScene extends Phaser.Scene {
   // Attack cooldowns keep ticking while advancing, so a unit arrives already
   // charged and can strike on contact. Clamped at 0 (ready, not over-charged).
   chargeWhileAdvancing(dt) {
-    this.player.cooldown = Math.max(0, this.player.cooldown - dt);
+    for (const a of this.actors()) a.cooldown = Math.max(0, a.cooldown - dt);
     if (this.enemy) this.enemy.cooldown = Math.max(0, this.enemy.cooldown - dt);
   }
 
@@ -1032,6 +1167,7 @@ class BattleScene extends Phaser.Scene {
     this.enemy = null;
     this.cameraX = this.player.worldX - CAM.START_BEHIND;
     this.beginAdvance(); // spawn the first foe
+    this.repositionParty();
     this.state = 'entering'; // walk back in from the left
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
@@ -1085,6 +1221,7 @@ class BattleScene extends Phaser.Scene {
       }
     }
     this.drawUnit(this.player);
+    for (const a of this.allies) this.drawUnit(a);
     if (this.enemy) this.drawUnit(this.enemy);
   }
 
@@ -1150,11 +1287,10 @@ class BattleScene extends Phaser.Scene {
 
   // +1 = should face +X, -1 = should face -X
   visualFacing(unit) {
-    if (unit === this.player) {
-      if (this.state === 'advancing' || this.state === 'entering') return 1; // face +X
-      return this.enemy ? Math.sign(this.enemy.worldX - this.player.worldX) || 1 : 1;
-    }
-    return Math.sign(this.player.worldX - unit.worldX) || -1; // foe faces the player
+    if (unit === this.enemy) return Math.sign(this.player.worldX - unit.worldX) || -1; // foe faces the line
+    // ally side (player or ally): face toward the enemy (+X)
+    if (unit === this.player && (this.state === 'advancing' || this.state === 'entering')) return 1;
+    return this.enemy ? Math.sign(this.enemy.worldX - unit.worldX) || 1 : 1;
   }
 
   drawUnit(unit) {

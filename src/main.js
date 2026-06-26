@@ -8,7 +8,10 @@ const fs = require('fs');
 // fly via setIgnoreMouseEvents(). The inventory simply draws into the empty
 // transparent area above the band; the window itself never resizes.
 const WIN_WIDTH = 560;
-const WIN_HEIGHT = 360; // band (bottom) + transparent area above for the panel
+// band (bottom) + a tall transparent area above (panels + the tall world-map
+// window). The window is anchored to the screen bottom, so extra height just
+// extends the transparent region upward.
+const WIN_HEIGHT = 640;
 const BAND_BOTTOM_GAP = 40; // gap between the band's bottom and the taskbar
 
 let mainWindow = null;

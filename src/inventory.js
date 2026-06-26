@@ -88,7 +88,7 @@
   // and flip click-through accordingly. Only the band, panel and button take
   // input; everywhere else stays transparent + click-through to the desktop.
   function bindClickThrough() {
-    const SELECTOR = '#game, #inventory, #invToggle';
+    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow';
     let ignoring = null; // unknown until first move
     const apply = (x, y) => {
       const el = document.elementFromPoint(x, y);
@@ -162,18 +162,14 @@
       titleEl.textContent =
         currentTab === 'dex' ? '図鑑' : currentTab === 'stage' ? 'ステージ' : 'インベントリ';
 
-    // ステージ tab: a full-width world map (the portrait is hidden via .tab-stage
-    // so the map gets the room). Picking a stage closes the menu.
-    const isStage = currentTab === 'stage';
-    panel.classList.toggle('tab-stage', isStage);
-    if (isStage) {
+    // ステージ tab: an area picker. Choosing an area closes the menu and opens
+    // the tall world-map window (StageSelect owns that window).
+    if (currentTab === 'stage') {
       listEl.classList.remove('grid');
-      listEl.classList.add('mapmode');
-      if (global.StageSelect) global.StageSelect.render(listEl, () => setExpanded(false));
+      if (global.StageSelect) global.StageSelect.renderItems(listEl, () => setExpanded(false));
       return;
     }
 
-    listEl.classList.remove('mapmode');
     listEl.classList.add('grid');
     if (currentTab === 'dex') renderDex();
     else renderInventory();

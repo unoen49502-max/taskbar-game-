@@ -262,7 +262,8 @@
       /* ============ game pixel skin — pink chrome + deep-green fields,
          pink corner gems, Melonano display font (chunky, 2x upscaled) ============ */
       #inventory,
-      #stageselect {
+      #stageselect,
+      #mapwindow {
         background: none;
         border: 12px solid transparent;
         border-radius: 0;
@@ -277,7 +278,8 @@
         box-sizing: border-box;
       }
       #invHeader,
-      #ssHeader {
+      #ssHeader,
+      #mwHeader {
         background: none;
         border-style: solid;
         border-width: 8px;
@@ -295,7 +297,7 @@
         text-shadow: 1px 1px 0 #a8316e;
         margin-bottom: 8px;
       }
-      #invClose, #ssClose { color: #fff; text-shadow: 1px 1px 0 #a8316e; }
+      #invClose, #ssClose, #mwClose { color: #fff; text-shadow: 1px 1px 0 #a8316e; }
       .invRelease, #invToggle, #stageToggle {
         background: none;
         border-style: solid;
@@ -368,17 +370,66 @@
         border-image-width: 8px;
       }
 
-      /* ===== ステージ tab: idle-game world map (serpentine trail of nodes) ===== */
-      #inventory.tab-stage #menuPortrait { display: none; } /* map takes full width */
-      #invList.mapmode { padding: 0; overflow-x: hidden; }
+      /* ===== ステージ tab: area picker (list of biomes) ===== */
+      .ssAreas { display: flex; flex-direction: column; gap: 6px; padding: 2px; }
+      .ssArea {
+        display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+        padding: 5px; cursor: pointer; border: none; border-radius: 6px;
+        background: rgba(23, 61, 45, 0.7); box-shadow: inset 0 0 0 2px #ff79b4, 0 1px 0 #0e2a20;
+        color: #eafaf0;
+      }
+      .ssArea:hover { filter: brightness(1.08); }
+      .ssArea:active { transform: translateY(1px); }
+      .ssArea.cur { box-shadow: inset 0 0 0 2px #ffd24a, 0 0 8px rgba(255, 210, 74, 0.5); }
+      .ssArea.locked { cursor: default; box-shadow: inset 0 0 0 2px #2c5a48; color: rgba(234, 250, 240, 0.5); }
+      .ssAreaThumb {
+        flex: none; width: 44px; height: 32px; border-radius: 4px;
+        background-size: 64px 64px; image-rendering: pixelated;
+        box-shadow: inset 0 0 0 2px #10302a;
+      }
+      .ssAreaThumb.locked { background: #173d2d; }
+      .ssAreaText { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+      .ssAreaName { font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 14px; color: #fff; }
+      .ssAreaSub { font-size: 11px; color: #ffb3d6; }
+      .ssArea.locked .ssAreaName, .ssArea.locked .ssAreaSub { color: rgba(234, 250, 240, 0.45); }
+      .ssAreaTag {
+        flex: none; font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 10px;
+        color: #5a3a00; background: #ffd24a; border-radius: 6px; padding: 1px 6px;
+      }
+      .ssAreaLock { flex: none; font-size: 14px; opacity: 0.7; padding-right: 4px; }
+
+      /* ===== tall world-map window (opened from an area) ===== */
+      #mapwindow {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 104px;
+        width: 300px;
+        height: 470px;
+        box-sizing: border-box;
+        display: none;
+        flex-direction: column;
+        padding: 8px;
+        z-index: 70;
+      }
+      #mwHeader {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 6px 10px; margin-bottom: 6px;
+      }
+      #mwClose { background: transparent; border: none; font-size: 15px; cursor: pointer; }
+      #mwScroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; border-radius: 4px; }
+
+      /* ===== serpentine world map (inside the window) ===== */
       .ssMap {
         position: relative;
         width: 100%;
-        background: url("../assets/ui/maptile.png") repeat;
-        background-size: 64px 64px;
+        background: #10302a;
         image-rendering: pixelated;
-        border-radius: 4px;
-        box-shadow: inset 0 0 0 2px rgba(16, 48, 42, 0.6);
+      }
+      .ssBand {
+        position: absolute; left: 0; right: 0;
+        background-size: 64px 64px; background-repeat: repeat;
+        image-rendering: pixelated;
       }
       .ssTrail { position: absolute; left: 0; top: 0; pointer-events: none; }
       .ssTrail path {

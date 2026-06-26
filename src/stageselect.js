@@ -1,82 +1,156 @@
-/* TBH - stage select: an idle-game style WORLD MAP (a tab inside the menu)
+/* TBH - stage select: an area picker (inside the menu) that opens a tall
+ * idle-game WORLD MAP in its own window.
  *
- * No longer owns a button/panel. The menu (inventory.js) calls
- * StageSelect.render(listEl, onPick) when its ステージ tab is active and we draw
- * a vertical, serpentine trail of stage nodes over a map texture — the classic
- * "地図の上にマス" layout. Each node is labelled biome-substage (e.g. "3-2").
- * Reached stages (<= maxReached) are clickable and jump the battle scene there
- * (window.TBHGame.goToStage); not-yet-reached stages show a lock. onPick() fires
- * after a jump so the menu can close.
+ * Two layers:
+ *  1) StageSelect.renderItems(listEl, closeMenu) — the menu's ステージ tab shows
+ *     a list of biome "areas" (name + mini-map thumbnail + progress). Picking a
+ *     reached area closes the menu and opens the map window focused there.
+ *  2) The map window (#mapwindow) — a tall, vertical popup drawing every stage as
+ *     a node on a serpentine trail, each biome section backed by its own map
+ *     graphic. Nodes are labelled biome-substage (e.g. "3-2"); reached ones jump
+ *     the battle scene (window.TBHGame.goToStage); locked ones show a lock.
  */
 (function (global) {
-  // map geometry
-  const TOP = 34; // px above the first node
-  const BOTTOM = 26; // px below the last node
-  const V = 50; // vertical spacing between consecutive nodes
-  const R = 17; // node radius (half of the 34px circle)
-  const MARGIN = 16; // keep nodes this far from the side walls
+  // serpentine geometry
+  const TOP = 40;
+  const BOTTOM = 30;
+  const V = 52; // vertical spacing between nodes
+  const R = 18; // node radius
+  const MARGIN = 16; // clearance from the side walls
 
-  function render(listEl, onPick) {
-    if (!listEl) return;
+  let win = null; // the map window element (created lazily)
+
+  function info() {
     const g = global.TBHGame;
-    if (!g || !g.getStageInfo) {
+    return g && g.getStageInfo ? g.getStageInfo() : null;
+  }
+
+  // ---- menu tab: area picker -------------------------------------------------
+  function renderItems(listEl, closeMenu) {
+    if (!listEl) return;
+    const inf = info();
+    if (!inf) {
       listEl.innerHTML = '<div class="ssNote">読み込み中…</div>';
       return;
     }
-    const info = g.getStageInfo();
-    const perMap = info.perMap;
-    const total = info.mapNames.length * perMap;
+    const perMap = inf.perMap;
+    let html = '<div class="ssAreas">';
+    for (let bi = 0; bi < inf.mapNames.length; bi++) {
+      const first = bi * perMap + 1;
+      const reached = first <= inf.maxReached;
+      const cleared = Math.max(0, Math.min(perMap, inf.maxReached - bi * perMap));
+      const hasCur = inf.current >= first && inf.current < first + perMap;
+      const tile = "url('../assets/ui/maptile_" + bi + ".png')";
+      if (reached) {
+        html +=
+          '<button class="ssArea' + (hasCur ? ' cur' : '') + '" data-bi="' + bi + '">' +
+          '<span class="ssAreaThumb" style="background-image:' + tile + '"></span>' +
+          '<span class="ssAreaText"><span class="ssAreaName">' + inf.mapNames[bi] + '</span>' +
+          '<span class="ssAreaSub">エリア ' + (bi + 1) + ' ・ ' + cleared + '/' + perMap + '</span></span>' +
+          (hasCur ? '<span class="ssAreaTag">現在</span>' : '') +
+          '</button>';
+      } else {
+        html +=
+          '<span class="ssArea locked">' +
+          '<span class="ssAreaThumb locked"></span>' +
+          '<span class="ssAreaText"><span class="ssAreaName">？？？</span>' +
+          '<span class="ssAreaSub">エリア ' + (bi + 1) + '</span></span>' +
+          '<span class="ssAreaLock">🔒</span></span>';
+      }
+    }
+    html += '</div>';
+    listEl.innerHTML = html;
+    listEl.querySelectorAll('button.ssArea').forEach((b) => {
+      b.addEventListener('click', () => {
+        const bi = parseInt(b.dataset.bi, 10);
+        if (closeMenu) closeMenu();
+        openMap(bi);
+      });
+    });
+  }
 
-    // shell first, so we can measure the available width for the serpentine
-    listEl.innerHTML = '<div class="ssMap"></div>';
-    const map = listEl.querySelector('.ssMap');
-    const W = map.clientWidth || 300;
+  // ---- the tall world-map window --------------------------------------------
+  function ensureWindow() {
+    if (win) return;
+    win = document.createElement('div');
+    win.id = 'mapwindow';
+    win.innerHTML =
+      '<div id="mwHeader"><span id="mwTitle">ワールドマップ</span>' +
+      '<button id="mwClose" title="閉じる">✕</button></div>' +
+      '<div id="mwScroll"></div>';
+    document.body.appendChild(win);
+    win.querySelector('#mwClose').addEventListener('click', closeMap);
+    win.style.display = 'none';
+  }
+
+  function openMap(focusBi) {
+    ensureWindow();
+    win.style.display = 'flex';
+    const inf = info();
+    if (inf && win.querySelector('#mwTitle'))
+      win.querySelector('#mwTitle').textContent = inf.mapNames[focusBi] || 'ワールドマップ';
+    renderMap(win.querySelector('#mwScroll'), focusBi);
+  }
+
+  function closeMap() {
+    if (win) win.style.display = 'none';
+  }
+
+  function renderMap(scrollEl, focusBi) {
+    const inf = info();
+    if (!scrollEl || !inf) return;
+    const perMap = inf.perMap;
+    const biomes = inf.mapNames.length;
+    const total = biomes * perMap;
+
+    scrollEl.innerHTML = '<div class="ssMap"></div>';
+    const map = scrollEl.querySelector('.ssMap');
+    const W = map.clientWidth || 280;
     const cx = W / 2;
-    // weave often enough that the zig-zag reads inside the short viewport, but
-    // keep clear of the side walls so the biome tags fit
     const amp = Math.min(cx - R - MARGIN, W * 0.34);
 
-    // node centres along a sine wave running top -> bottom
     const pts = [];
-    for (let i = 0; i < total; i++) {
-      pts.push({ x: cx + amp * Math.sin(i * 0.8), y: TOP + i * V });
-    }
+    for (let i = 0; i < total; i++) pts.push({ x: cx + amp * Math.sin(i * 0.8), y: TOP + i * V });
     const H = TOP + (total - 1) * V + BOTTOM;
 
-    // trail (dashed path through every node centre), drawn behind the nodes
+    let html = '';
+    // per-biome background bands (each its own map graphic), contiguous top->bottom
+    for (let bi = 0; bi < biomes; bi++) {
+      const top = bi === 0 ? 0 : TOP + (bi * perMap - 0.5) * V;
+      const bot = bi === biomes - 1 ? H : TOP + ((bi + 1) * perMap - 0.5) * V;
+      html +=
+        '<div class="ssBand" style="top:' + top + 'px;height:' + (bot - top) + 'px;' +
+        "background-image:linear-gradient(rgba(8,16,14,.36),rgba(8,16,14,.36))," +
+        "url('../assets/ui/maptile_" + bi + ".png')\"></div>";
+    }
+
+    // dashed trail through every node centre
     let d = '';
-    for (let i = 0; i < pts.length; i++) d += (i ? ' L ' : 'M ') + pts[i].x.toFixed(1) + ' ' + pts[i].y.toFixed(1);
-    let html =
+    for (let i = 0; i < pts.length; i++)
+      d += (i ? ' L ' : 'M ') + pts[i].x.toFixed(1) + ' ' + pts[i].y.toFixed(1);
+    html +=
       '<svg class="ssTrail" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' +
       '<path d="' + d + '"/></svg>';
 
-    // biome name tags (at each biome's first node) + the stage nodes
+    // biome region tags + stage nodes
     let curY = null;
+    const focusY = TOP + (focusBi * perMap + Math.floor(perMap / 2)) * V;
     for (let i = 0; i < total; i++) {
       const n = i + 1;
-      const bi = Math.floor(i / perMap); // 0-based biome
-      const sub = (i % perMap) + 1; // 1..perMap
-      const label = bi + 1 + '-' + sub; // e.g. "3-2"
+      const bi = Math.floor(i / perMap);
+      const sub = (i % perMap) + 1;
+      const label = bi + 1 + '-' + sub;
       const p = pts[i];
-      const reached = n <= info.maxReached;
-      const isCur = n === info.current;
+      const reached = n <= inf.maxReached;
+      const isCur = n === inf.current;
       if (isCur) curY = p.y;
-
-      if (sub === 1) {
-        // biome banner — a centred "region label" sitting just above the first
-        // node of each biome (nodes z-index above it if they ever overlap)
-        html +=
-          '<div class="ssTag" style="top:' + (p.y - V * 0.5) + 'px">' +
-          (bi + 1) + '. ' + info.mapNames[bi] + '</div>';
-      }
-
+      if (sub === 1)
+        html += '<div class="ssTag" style="top:' + (p.y - V * 0.5) + 'px">' + (bi + 1) + '. ' + inf.mapNames[bi] + '</div>';
       const cls = 'ssNode' + (isCur ? ' cur' : '') + (reached ? '' : ' locked');
       const style = 'left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px';
-      if (reached) {
+      if (reached)
         html += '<button class="' + cls + '" style="' + style + '" data-n="' + n + '" title="STAGE ' + label + '">' + label + '</button>';
-      } else {
-        html += '<span class="' + cls + '" style="' + style + '" title="未到達">🔒</span>';
-      }
+      else html += '<span class="' + cls + '" style="' + style + '" title="未到達">🔒</span>';
     }
 
     map.style.height = H + 'px';
@@ -85,13 +159,15 @@
     map.querySelectorAll('button.ssNode').forEach((b) => {
       b.addEventListener('click', () => {
         if (global.TBHGame) global.TBHGame.goToStage(parseInt(b.dataset.n, 10));
-        if (onPick) onPick();
+        closeMap();
       });
     });
 
-    // centre the current stage in the scroll viewport
-    if (curY != null) listEl.scrollTop = Math.max(0, curY - listEl.clientHeight / 2);
+    // open scrolled to the current stage if it's in the focused area, else to
+    // the middle of the focused area
+    const target = curY != null && Math.abs(curY - focusY) < perMap * V ? curY : focusY;
+    scrollEl.scrollTop = Math.max(0, target - scrollEl.clientHeight / 2);
   }
 
-  global.StageSelect = { render };
+  global.StageSelect = { renderItems, openMap, closeMap };
 })(window);

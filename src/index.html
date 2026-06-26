@@ -246,8 +246,8 @@
         color: #6fd3a0;
       }
 
-      /* ============ premium pixel skin — deep plum base, gold ornate frames,
-         pink corner gems (chunky low-res, 2x upscaled) ============ */
+      /* ============ game pixel skin — pink chrome + deep-green fields,
+         pink corner gems, Melonano display font (chunky, 2x upscaled) ============ */
       #inventory,
       #stageselect {
         background: none;
@@ -259,7 +259,7 @@
         border-image-width: 12px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
-        color: #f3e3c0;
+        color: #eafaf0;
         padding: 6px;
         box-sizing: border-box;
       }
@@ -274,13 +274,15 @@
         border-image-width: 8px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
-        color: #ffe7a8;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif;
+        color: #fff;
         font-weight: 800;
-        letter-spacing: 1px;
-        text-shadow: 2px 2px 0 #190f2c;
+        font-size: 23px;
+        letter-spacing: 2px;
+        text-shadow: 1px 1px 0 #a8316e;
         margin-bottom: 8px;
       }
-      #invClose, #ssClose { color: #ffe7a8; text-shadow: 1px 1px 0 #190f2c; }
+      #invClose, #ssClose { color: #fff; text-shadow: 1px 1px 0 #a8316e; }
       .invRelease, #invToggle, #stageToggle {
         background: none;
         border-style: solid;
@@ -292,31 +294,32 @@
         border-image-width: 8px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
-        color: #6a3a12;
+        color: #fff;
         font-weight: 800;
-        text-shadow: 1px 1px 0 rgba(255,255,255,0.5);
+        text-shadow: 1px 1px 0 #b53b76;
       }
-      .invRelease:hover, #invToggle:hover, #stageToggle:hover, button.ssStage:hover { filter: brightness(1.05); }
-      .invRelease:active, #invToggle:active, #stageToggle:active, button.ssStage:active { filter: brightness(0.93); transform: translateY(1px); }
-      button.ssStage { width: 38px; height: 30px; padding: 0; color: #f3e3c0; }
-      button.ssStage.cur { color: #ffe7a8; box-shadow: inset 0 0 0 2px #ffba3f; filter: saturate(1.1); }
-      .ssStage.locked { background: rgba(25,15,44,0.35); border: 2px dashed rgba(243,227,192,0.25); color: rgba(243,227,192,0.4); box-shadow: none; border-radius: 0; }
-      .ssBiome { color: #ffd98a; }
-      .invRow { background: rgba(47,35,80,0.6); border: 2px solid #c98f3c; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255,231,168,0.3); }
-      .invRow.ready { border-color: #ffba3f; box-shadow: 0 0 0 1px rgba(255,186,63,0.5); }
-      .invName { color: #f3e3c0; }
-      .invCount { color: #ffd98a; }
+      .invRelease:hover, #invToggle:hover, #stageToggle:hover, button.ssStage:hover { filter: brightness(1.06); }
+      .invRelease:active, #invToggle:active, #stageToggle:active, button.ssStage:active { filter: brightness(0.92); transform: translateY(1px); }
+      button.ssStage { width: 38px; height: 30px; padding: 0; color: #eafaf0;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 16px; }
+      button.ssStage.cur { color: #fff; box-shadow: inset 0 0 0 2px #ff9ecb; filter: saturate(1.15); }
+      .ssStage.locked { background: rgba(14,42,32,0.45); border: 2px dashed rgba(234,250,240,0.22); color: rgba(234,250,240,0.4); box-shadow: none; border-radius: 0; }
+      .ssBiome { color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; letter-spacing: 1px; }
+      .invRow { background: rgba(23,61,45,0.6); border: 2px solid #ff79b4; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255,200,228,0.3); }
+      .invRow.ready { border-color: #ffd24a; box-shadow: 0 0 0 1px rgba(255,210,74,0.5); }
+      .invName { color: #eafaf0; }
+      .invCount { color: #ffb3d6; }
 
       /* ---- tabs ---- */
       #invTabs { display: flex; gap: 6px; margin: 0 2px 8px; }
       .invTab {
-        flex: 1; padding: 5px 0; font-size: 13px; font-weight: 800; color: #8a5a22;
+        flex: 1; padding: 5px 0; font-size: 13px; font-weight: 800; color: #fff;
         background: none; border-style: solid; border-width: 8px; border-color: transparent;
         border-image-source: url("../assets/ui/cbtn.png"); border-image-slice: 4 fill;
         border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
-        text-shadow: 1px 1px 0 rgba(255,255,255,0.4); filter: saturate(0.45) brightness(0.9);
+        text-shadow: 1px 1px 0 #b53b76; filter: saturate(0.4) brightness(0.82);
       }
-      .invTab.on { color: #6a3a12; filter: none; }
+      .invTab.on { color: #fff; filter: none; }
       /* ---- slot grid ---- */
       #invList.grid {
         display: flex; flex-wrap: wrap; align-content: flex-start; gap: 7px;
@@ -330,23 +333,24 @@
         border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
       }
       .invSlot.empty { filter: saturate(0.35) brightness(0.96); opacity: 0.7; }
-      .invSlot.ready { cursor: pointer; box-shadow: 0 0 0 2px #ffba3f, 0 0 8px rgba(255,186,63,0.7); }
+      .invSlot.ready { cursor: pointer; box-shadow: 0 0 0 2px #ffd24a, 0 0 8px rgba(255,210,74,0.7); }
       .invSlot.ready:hover { filter: brightness(1.06); }
-      .invSlot.done { box-shadow: 0 0 0 2px #6fd3a0; }
+      .invSlot.done { box-shadow: 0 0 0 2px #6fe0a4; }
       .slotThumb { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
       .slotBadge {
         position: absolute; right: -2px; bottom: -3px; padding: 0 3px; font-size: 11px; font-weight: 800;
-        color: #fff; background: #c23a6e; border: 1px solid #7a1f44; border-radius: 3px; text-shadow: none;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif;
+        color: #fff; background: #ff5fa0; border: 1px solid #0e2a20; border-radius: 3px; text-shadow: none;
       }
       .slotTag { position: absolute; top: -4px; left: -3px; padding: 0 3px; font-size: 9px; font-weight: 800; border-radius: 3px; color: #fff; }
-      .slotTag.ready { background: #ffba3f; color: #6a3a00; }
-      .slotTag.done { background: #6fd3a0; color: #11402c; }
+      .slotTag.ready { background: #ffd24a; color: #5a3a00; }
+      .slotTag.done { background: #6fe0a4; color: #0e3320; }
       /* stage tiles use the square slot frame (no pill end-caps -> no "「 」" artefacts) */
       /* stage tiles = recessed slot */
       button.ssStage {
         background: none; border-style: solid; border-width: 9px; border-color: transparent;
         border-radius: 0; image-rendering: pixelated; font-weight: 800;
-        text-shadow: 1px 1px 0 rgba(25,15,44,0.6);
+        text-shadow: 1px 1px 0 #0e2a20;
         border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 4 fill;
         border-image-width: 8px;
       }

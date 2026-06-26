@@ -104,7 +104,7 @@ const MAPS = [
   {
     name: '花畑',
     scale: 1.4,
-    cropTop: 58,
+    cropTop: 40,
     bands: [],
     layers: [
       { key: 'meadow_far', file: '../assets/meadow/meadow-layer-far.png', spd: 0.18, depth: -40 },
@@ -116,7 +116,7 @@ const MAPS = [
   {
     name: '火山',
     scale: 1.25,
-    cropTop: 50,
+    cropTop: 35,
     animated: 'volcano', // live lava lake + embers (ported from volcano-bg-v8)
     layers: [
       { key: 'volcano_far', file: '../assets/volcano/volcano-layer-far.png', role: 'far' },
@@ -126,7 +126,7 @@ const MAPS = [
   {
     name: 'ビーチ',
     scale: 1.25,
-    cropTop: 51,
+    cropTop: 44,
     animated: 'beach', // live ocean + shore + gulls (ported from beach-bg-v4)
     layers: [
       { key: 'beach_far', file: '../assets/beach/beach-layer-far.png', role: 'far' },

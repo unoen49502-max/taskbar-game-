@@ -281,6 +281,7 @@ class BattleScene extends Phaser.Scene {
     this.stage = (window.tbh && window.tbh.startStage) || 1; // dev override via TBH_STAGE
     this.mapIndex = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
     this.stageKills = 0;
+    this.loopStage = false; // farm mode: replay the current stage instead of advancing
     this.level = 1;
     this.xp = 0;
     this.bgTime = 0; // animation clock for live scenery (lava/ocean)
@@ -321,7 +322,7 @@ class BattleScene extends Phaser.Scene {
     this.phase = 'approach'; // 'approach' | 'inRange' (for the UI)
 
     // --- UI ---
-    this.stageText = this.add.text(44, 6, '', {
+    this.stageText = this.add.text(100, 6, '', {
       fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
       fontSize: '12px',
       color: '#eaf6f2',
@@ -407,6 +408,14 @@ class BattleScene extends Phaser.Scene {
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
     // tell the DOM UI the scene is live (so a menu opened during load refreshes)
     window.dispatchEvent(new CustomEvent('tbh:ready'));
+  }
+
+  // --- loop (farm the same stage) — toggled by the band button ---
+  setLoop(on) {
+    this.loopStage = !!on;
+  }
+  getLoop() {
+    return !!this.loopStage;
   }
 
   // --- player stats API (called from the DOM menu) ---
@@ -813,7 +822,13 @@ class BattleScene extends Phaser.Scene {
   }
 
   doStageTransition() {
-    this.advanceStage(); // bump stage/map (+ swap background), show stage banner
+    if (this.loopStage) {
+      // farm mode: replay the SAME stage — just reset its kills (keep stage/map)
+      this.stageKills = 0;
+      this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+    } else {
+      this.advanceStage(); // bump stage/map (+ swap background), show stage banner
+    }
     this.player.hp = this.player.maxHp; // refreshed for the new stage
     this.player.cooldown = this.player.interval;
     this.player.cooldownMax = this.player.interval;

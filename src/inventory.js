@@ -188,7 +188,7 @@
   // and flip click-through accordingly. Only the band, panel and button take
   // input; everywhere else stays transparent + click-through to the desktop.
   function bindClickThrough() {
-    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow, #settings, #settingsToggle';
+    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow, #settings, #settingsToggle, #loopToggle';
     let ignoring = null; // unknown until first move
     const apply = (x, y) => {
       const el = document.elementFromPoint(x, y);

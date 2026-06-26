@@ -1,0 +1,197 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>火山 / Volcano BG</title>
+<style>
+  body{margin:0;background:#150e12;color:#e8d8d0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px}
+  h1{font-size:15px;font-weight:600;margin:2px 0 0}small{opacity:.6;font-weight:400}
+  canvas{image-rendering:pixelated;display:block}
+  #main{width:768px;max-width:96vw;aspect-ratio:256/128;border:1px solid #3a2630;background:#000}
+  #strip{width:768px;max-width:96vw;aspect-ratio:256/78;border:1px solid #3a2630;background:#000;margin-top:-4px}
+  .lab{font-size:11px;opacity:.6;align-self:flex-start;margin-left:max(0px,calc((100vw - 768px)/2))}
+  .row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:96vw}
+  button{background:#2a1c24;color:#e8d8d0;border:1px solid #4a3340;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer}
+  button:hover{background:#3a2630}button.off{opacity:.4}
+</style></head>
+<body>
+  <h1>火山マップ <small>v8 / 256×128 / 山稜ギザつき／地面=岩肌＋控えめ遠近（手前大粗・奥小密低情報）／谷に溶岩</small></h1>
+  <canvas id="main" width="256" height="128"></canvas>
+  <div class="lab">タスクバー帯プレビュー（溶岩湖が見える高さ）</div>
+  <canvas id="strip" width="256" height="78"></canvas>
+  <div class="row" id="layers"></div>
+  <div class="row" id="dls"></div>
+  <div class="row"><button id="pp">⏸ 停止</button></div>
+<script>
+const W=256,H=128,SEA=70;
+// ---------- helpers ----------
+const hx=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const hs=a=>'#'+a.map(v=>Math.max(0,Math.min(255,v|0)).toString(16).padStart(2,'0')).join('');
+function mix(a,b,t){const A=hx(a),B=hx(b);return hs([A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,A[2]+(B[2]-A[2])*t]);}
+const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c;};
+const R=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x|0,y|0,w,h);};
+const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const bay=(x,y)=>BAY[((y&3)<<2)+(x&3)]/16;
+const dp=(g,x,y,a,b,f)=>{R(g,x,y,1,1, bay(x|0,y|0)<f? b:a);};
+function ell(g,cx,cy,rx,ry,c){for(let y=-ry;y<=ry;y++)for(let x=-rx;x<=rx;x++){if((x*x)/(rx*rx)+(y*y)/(ry*ry)<=1)R(g,cx+x,cy+y,1,1,c);}}
+const ss=(a,b,x)=>{let t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+function mul(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const wrap=(x,fn)=>{x=((x%W)+W)%W;fn(x-W);fn(x);fn(x+W);};
+const depth=y=>Math.pow(ss(SEA,H,y),0.85);
+
+// ---------- palette ----------
+const P={
+  sky:[{p:0,c:'#1c0f17'},{p:0.45,c:'#3e1a16'},{p:0.72,c:'#8a341a'},{p:0.9,c:'#cc5a22'},{p:1,c:'#f0902e'}],
+  ash:'#6f5258', smoke:'#37272d', smokeHi:'#5a444c', sun:'#ffcaa0',
+  coneB:'#3a2a32', coneSh:'#231920', coneHi:'#543c44', crater:'#ff8a2a', craterHot:'#ffe07a',
+  lavaCrust:'#5a2410', lavaMid:'#d2521a', lavaBright:'#ff8e2c', lavaHot:'#ffe488', lavaGlow:'#ffae40',
+  ridge:'#2a1d25', ridgeSh:'#1a1018', ridgeRim:'#b5481c',
+  rock:'#33242e', rockSh:'#1f151d', rockHi:'#4e3844', rockGlow:'#c2521a',
+  gB:'#2c2028', gSh:'#140b12', gHi:'#52424c', gHi2:'#74606a', gFar:'#4a3038',
+  crack:'#ff7a2a', crackHot:'#ffd24a', crackDeep:'#7a2810', crackCool:'#b5401a',
+  coneStrata:'#2a1c26', crustA:'#46200f', crustB:'#5c2a16', crustC:'#311407', molten:'#ffb53e', seam:'#ff7e26', seamHot:'#ffd25a', fissure:'#150c13',
+  obs:'#241a26', obsHi:'#5a4a66', stump:'#2e2018', stumpHi:'#4a342400'.slice(0,7), ember:'#ffb24a', ember2:'#ff7a2a', haze:'#6b4a48'
+};
+
+// ================= SKY =================
+const skyC=mk();(function(){
+  const g=skyC.getContext('2d');
+  const ramp=(()=>{const S=P.sky,N=24,r=[];for(let k=0;k<N;k++){const t=k/(N-1);let i=0;while(i<S.length-1&&t>S[i+1].p)i++;const f=(t-S[i].p)/((S[i+1].p-S[i].p)||1);r.push(mix(S[i].c,S[i+1].c,f));}return r;})();
+  for(let y=0;y<H;y++){const tt=y/(H-1)*(ramp.length-1);const i=Math.floor(tt),f=tt-i;const c0=ramp[i],c1=ramp[Math.min(i+1,ramp.length-1)];for(let x=0;x<W;x++)dp(g,x,y,c0,c1,f);}
+  // hazy red sun low in the smoke
+  const sx=58,sy=30;
+  for(let r=9;r>=0;r--){const a=mix(P.sky[2].c,P.sun,ss(9,0,r)*0.8);ell(g,sx,sy,r,r,a);}
+  ell(g,sx,sy,4,4,P.sun);
+  // faint ash streaks
+  const rs=mul(7);
+  for(let i=0;i<26;i++){const y=8+rs()*54;const x=rs()*W;const w=4+rs()*10;const c=mix(P.ash,P.sky[1].c,0.5);wrap(x,ox=>{for(let k=0;k<w;k++)if(rs()<0.6)R(g,ox+k,y,1,1,c);});}
+})();
+
+// ================= FAR: jagged natural volcano silhouettes (straight slopes + rugged ridge) =================
+const farC=mk();(function(){
+  const g=farC.getContext('2d');
+  function jit(x){ return Math.sin(x*0.34+2)*1.0+Math.sin(x*0.79+1)*0.6+Math.sin(x*1.6+0.5)*0.35+Math.sin(x*3.1)*0.18; }
+  function cone(x,cx,ch,hl,hr){ let best=0; for(const o of[-W,0,W]){ const dx=x-(cx+o);
+    if(dx<=0&&-dx<hl){ const u=-dx/hl; best=Math.max(best, ch*(1-u*0.92)); }      // near-linear (pointier)
+    else if(dx>0&&dx<hr){ const u=dx/hr; best=Math.max(best, ch*(1-u*0.92)); } } return best; }
+  function range(baseY,cones,amp,seed,colT,colB,rim){
+    for(let x=0;x<W;x++){ let h=amp*(0.5+0.5*Math.sin(x*0.016+seed))+0.9*Math.sin(x*0.045+seed*2)+0.5*Math.sin(x*0.10+seed);
+      for(const c of cones){ let ch=cone(x,c[0],c[1],c[2],c[3]); if(ch>0.4) ch+=jit(x*1.0+c[0])*Math.min(1,ch/3); h=Math.max(h,ch); }
+      const ty=baseY-Math.round(h);
+      for(let y=ty;y<=baseY+3;y++){ const t=(y-ty)/Math.max(1,baseY+3-ty); R(g,x,y,1,1,mix(colT,colB,t)); }
+      R(g,x,ty,1,1,mix(colT,P.sky[3].c,rim)); }
+  }
+  range(SEA+1, [[58,10,30,24],[150,7,22,30],[212,11,28,20]], 3, 0.4,
+        mix(P.coneB,P.sky[2].c,0.55), mix(P.coneB,P.sky[1].c,0.42), 0.4);
+  range(SEA+2, [[96,26,24,21],[148,12,16,19],[30,10,16,13],[202,16,15,17]], 2, 1.7,
+        mix(P.coneB,P.sky[1].c,0.24), mix(P.coneSh,P.sky[0].c,0.18), 0.3);
+  const apex=SEA+2-26;
+  for(let i=0;i<7;i++){ const w=Math.round(26*((i+1)/26)*0.9)+1; R(g,96-w,apex+2+i,1,1,mix(P.coneSh,P.rockGlow,(7-i)/7*0.25)); R(g,96+w,apex+2+i,1,1,mix(P.coneSh,P.rockGlow,(7-i)/7*0.2)); }
+  R(g,95,apex+1,3,1,mix(P.coneSh,P.crackDeep,0.4)); R(g,96,apex,1,1,P.crater); R(g,96,apex-1,1,1,P.craterHot);
+  const rs=mul(91); let px=96,py=apex-1;
+  for(let i=0;i<26;i++){ py-=1.3; px+=(0.5-rs())*1.5+0.4; const r=1+Math.round(i*0.18); const c=mix(P.smoke,P.sky[0].c,ss(0,26,i)*0.5);
+    wrap(px,ox=>{ ell(g,ox|0,py|0,r,r,c); if(i<5)R(g,ox|0,py|0,1,1,mix(P.smokeHi,P.crater,0.3)); }); }
+})();
+
+// ================= MID: (empty) — the lava lake is drawn live in compose() for animation =================
+const midC=mk();
+
+// ================= NEAR: foreground rock outcrops with rim glow =================
+const nearC=mk();(function(){
+  const g=nearC.getContext('2d');
+  const rs=mul(123);
+  function outcrop(cx,baseY,w,h){
+    for(let i=0;i<h;i++){const y=baseY-i;const ww=Math.round(w*(1-i/h*0.5));
+      wrap(cx,ox=>{for(let x=-ww;x<=ww;x++){ let c=P.rock; if(x>ww-2)c=P.rockSh; else if(x<-ww+2)c=P.rockHi; R(g,ox+x,y,1,1,c);} });
+    }
+    // rim glow on top edge (lit by lava)
+    wrap(cx,ox=>{for(let x=-w;x<=w;x+=1){ if(rs()<0.5)R(g,ox+x,baseY-h+1,1,1,P.rockGlow);} });
+  }
+  outcrop(40,H-2,10,9); outcrop(120,H-1,8,7); outcrop(200,H-2,12,11); outcrop(232,H-1,7,6);
+})();
+
+// ================= GROUND: rocky uplift terrain + MODERATE perspective (near big/bold, far small/flat) =================
+let VENTS=[];
+const gndC=mk();(function(){
+  const g=gndC.getContext('2d'); const BOT=H, SEED=7;
+  function hash(x,y){ x|=0;y|=0; let h=Math.imul(x,374761393)^Math.imul(y,668265263)^SEED; h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967296; }
+  function vn(x,y){ const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi; const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+    const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1); return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v; }
+  // vertical foreshortening: warp y so features compress toward the back (continuous, no vanishing-point fan)
+  const Ymap=new Float32Array(BOT+2); { let acc=0; for(let y=0;y<=BOT+1;y++){ const dpy=depth(Math.max(SEA+1,y)); Ymap[y]=acc; acc+=0.45+(1-dpy)*1.95; } }
+  function YY(y){ y=Math.max(0,Math.min(BOT,y)); const i=y|0,f=y-i; return Ymap[i]+(Ymap[i+1]-Ymap[i])*f; }
+  function hf(x,y){ const Y=YY(y), d=depth(y); const fx=0.85+(1-d)*0.45; const X=(x-W/2)*fx+W/2;   // gentle horizontal scale
+    return vn(X*0.075,Y*0.20)*1.0
+         + vn(X*0.16+20,Y*0.34+5)*0.5*(0.4+0.6*d)             // mid octave fades far
+         + vn(X*0.34,Y*0.60+9)*0.22*Math.max(0,d-0.05)         // fine octave near-only -> less info far
+         + 0.20*Math.sin(Y*0.40+vn(X*0.05,1.5)*6)*(0.3+0.7*d); // lava channels bold near, faint far
+  }
+  const crestY=new Array(W); for(let x=0;x<W;x++) crestY[x]=SEA+12+Math.round(1.5*Math.sin(x*0.2)+1.0*Math.sin(x*0.5+1));
+  const TH=0.52;
+  for(let y=SEA+10;y<BOT;y++){ const d=depth(y), hz=ss(SEA+22,SEA+10,y), glow=Math.max(0,1-(y-(SEA+12))/9), con=0.45+d*1.05;   // near bold, far flat
+    let base=mix(P.gFar,P.gB,ss(0.05,1,d)); base=mix(base,P.haze,hz*0.45);
+    for(let x=0;x<W;x++){ if(y<crestY[x])continue;
+      const h0=hf(x,y);
+      if(h0<TH){ const heat=(TH-h0)/TH; let c= heat>0.55?P.crackHot: heat>0.26?P.crack: P.crackCool; c=mix(c,P.haze,hz*0.45);
+        R(g,x,y,1,1,c); if(heat>0.8&&d>0.4)R(g,x,y,1,1,P.lavaHot);
+      } else {
+        const e=0.9, gx=hf(x+e,y)-hf(x-e,y), gy=hf(x,y+e)-hf(x,y-e);
+        let light=-(gx*0.9+gy*1.1)*con;
+        if(hf(x,y-1.6)-h0>0.8) light-=0.85*con;                  // step shadow (displacement)
+        let c= light>0.5?mix(base,P.gHi2,0.72): light>0.16?mix(base,P.gHi,0.6): light>-0.16?base: light>-0.5?mix(base,P.gSh,0.55):mix(base,P.fissure,0.62);
+        if(glow>0)c=mix(c,P.rockGlow,glow*0.18);
+        if(hf(x,y+1)<TH) c=mix(c,P.rockGlow,0.3*d+0.08);
+        R(g,x,y,1,1,c);
+      }
+    } }
+  for(let x=0;x<W;x+=3){ if(hf(x,BOT-4)<TH-0.04) VENTS.push(x); } if(!VENTS.length) VENTS.push(W/2);
+})();
+
+// ================= LAVA LAKE (live, animated convection) =================
+const LAKE={top:SEA+3, bot:SEA+12, islands:[]};
+(function(){ const rs=mul(71); for(let i=0;i<95;i++){ const y=LAKE.top+rs()*(LAKE.bot-LAKE.top); const ty=(y-LAKE.top)/(LAKE.bot-LAKE.top);
+  LAKE.islands.push({x:rs()*W, y, rx:1+Math.round(rs()*(1+ty*2.4)), drift:(rs()*0.5-0.25), sh:rs(), ph:rs()*6.28}); } })();
+function drawLake(g,t,scroll){ const {top,bot}=LAKE;
+  for(let y=top;y<bot;y++){ const ty=(y-top)/(bot-top); const base=mix(P.lavaMid,P.lavaBright,ty*0.55);
+    for(let x=0;x<W;x++){ const wx=x+scroll; const flow=Math.sin(wx*0.13+y*0.7+t*0.06)+0.5*Math.sin(wx*0.05-y-t*0.04);
+      let c=mix(base,P.lavaHot,ss(0.6,1.4,flow)*0.55);
+      dp(g,x,y,mix(c,P.lavaMid,0.2),mix(c,P.lavaHot,0.3),0.5+0.2*Math.sin(wx*0.4+y+t*0.05)); } }
+  for(let x=0;x<W;x++){ const v=0.5+0.5*Math.sin((x+scroll)*0.22+t*0.05); dp(g,x,top-1,mix(P.seam,P.crustB,0.4),mix(P.seamHot,P.lavaHot,0.4),0.3+v*0.5); } // hot far rim
+  for(const is of LAKE.islands){ const ty=(is.y-top)/(bot-top), ry=Math.max(0,Math.round(is.rx*0.38));
+    const x=is.x+scroll+t*is.drift; const flick=0.5+0.5*Math.sin(t*0.12+is.ph);
+    const edge=mix(P.seam,P.seamHot,(1-ty)*0.5+flick*0.5), crust=mix(P.crustA,P.crustB,is.sh);
+    wrap(x,ox=>{ ell(g,ox|0,is.y|0,is.rx,ry,edge); ell(g,ox|0,is.y|0,Math.max(0,is.rx-1),Math.max(0,ry),crust); }); }
+  // cooled shore lip at the near edge (connects lake -> ground, at lake depth)
+  for(let x=0;x<W;x++){ const wx=x+scroll; R(g,x,bot,1,1,P.crustC); if((((wx*5)|0)%9)===0)R(g,x,bot,1,1,mix(P.crack,P.crustC,0.4)); R(g,x,bot+1,1,1,mix(P.gSh,P.crustC,0.5)); }
+}
+
+// ================= COMPOSITE + embers =================
+const main=document.getElementById('main'), mg=main.getContext('2d');
+const strip=document.getElementById('strip'), sg=strip.getContext('2d');
+const Lz={sky:skyC,far:farC,mid:midC,near:nearC,gnd:gndC};
+const spd={sky:0.05,far:0.16,mid:0.4,near:0.66,gnd:1.0};
+const show={sky:1,far:1,mid:1,near:1,gnd:1};
+let t=0, playing=true;
+// embers
+const EM=[]; const re=mul(202);
+for(let i=0;i<46;i++){ const vx=VENTS.length? VENTS[(re()*VENTS.length)|0]:re()*W; EM.push({x:((vx+(re()*44-22))%W+W)%W, y:re()*H, sp:0.12+re()*0.5, ph:re()*6.28, amp:0.4+re()*1.3, big:re()<0.25}); }
+function layd(g,c,off){off=((off%W)+W)%W;g.drawImage(c,-off,0);g.drawImage(c,W-off,0);}
+function drawEmbers(g){
+  for(const e of EM){ const y=((e.y - t*e.sp)%H+H)%H; const x=(e.x + Math.sin((t*e.sp*0.6)+e.ph)*e.amp); const yy=y|0;
+    if(yy<SEA-6) continue;                                   // embers live below the sky top
+    const c = yy>SEA+20? P.ember : P.ember2;
+    wrap(x,ox=>{ R(g,ox|0,yy,1,1,c); if(e.big){R(g,ox|0,yy-1,1,1,mix(c,P.lavaHot,0.5));} });
+  }
+}
+function compose(g){ g.clearRect(0,0,W,H);
+  if(show.sky)layd(g,Lz.sky,t*spd.sky); if(show.far)layd(g,Lz.far,t*spd.far);
+  if(show.mid)drawLake(g,t,t*spd.mid); if(show.near)layd(g,Lz.near,t*spd.near);
+  if(show.gnd)layd(g,Lz.gnd,t*spd.gnd); drawEmbers(g);
+}
+function frame(){ compose(mg); sg.clearRect(0,0,W,78); sg.drawImage(main,0,50,W,78,0,0,W,78); if(playing)t+=0.5; requestAnimationFrame(frame); }
+// UI
+const layEl=document.getElementById('layers');
+Object.keys(Lz).forEach(k=>{const b=document.createElement('button');b.textContent=k;b.onclick=()=>{show[k]=!show[k];b.classList.toggle('off',!show[k]);};layEl.appendChild(b);});
+const dlEl=document.getElementById('dls');
+Object.entries(Lz).forEach(([k,c])=>{const b=document.createElement('button');b.textContent='⬇ '+k+'.png';b.onclick=()=>{const a=document.createElement('a');a.download='volcano-'+k+'.png';a.href=c.toDataURL();a.click();};dlEl.appendChild(b);});
+document.getElementById('pp').onclick=function(){playing=!playing;this.textContent=playing?'⏸ 停止':'▶ 再生';};
+requestAnimationFrame(frame);
+</script></body></html>

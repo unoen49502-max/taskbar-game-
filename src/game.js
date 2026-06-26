@@ -117,24 +117,21 @@ const MAPS = [
     name: '火山',
     scale: 1.25,
     cropTop: 50,
-    bands: [{ from: 74, to: 82, color: 0xff8e2c, alpha: 0.85 }], // lava-rim glow
+    animated: 'volcano', // live lava lake + embers (ported from volcano-bg-v8)
     layers: [
-      { key: 'volcano_far', file: '../assets/volcano/volcano-layer-far.png', spd: 0.16, depth: -40 },
-      { key: 'volcano_gnd', file: '../assets/volcano/volcano-layer-gnd.png', spd: 1.0, depth: -10 },
+      { key: 'volcano_far', file: '../assets/volcano/volcano-layer-far.png', role: 'far' },
+      { key: 'volcano_gnd', file: '../assets/volcano/volcano-layer-gnd.png', role: 'gnd' },
     ],
   },
   {
     name: 'ビーチ',
     scale: 1.25,
     cropTop: 51,
-    bands: [
-      { from: 60, to: 84, color: 0x1aa8d6, alpha: 1 }, // sea (placeholder for animated water)
-      { from: 84, to: 91, color: 0x2ed9bf, alpha: 1 }, // shallow emerald
-    ],
+    animated: 'beach', // live ocean + shore + gulls (ported from beach-bg-v4)
     layers: [
-      { key: 'beach_far', file: '../assets/beach/beach-layer-far.png', spd: 0.16, depth: -40 },
-      { key: 'beach_gnd', file: '../assets/beach/beach-layer-gnd.png', spd: 1.0, depth: -10 },
-      { key: 'beach_palm', file: '../assets/beach/beach-layer-palm.png', spd: 1.0, depth: -5 },
+      { key: 'beach_far', file: '../assets/beach/beach-layer-far.png', role: 'far' },
+      { key: 'beach_gnd', file: '../assets/beach/beach-layer-gnd.png', role: 'gnd' },
+      { key: 'beach_palm', file: '../assets/beach/beach-layer-palm.png', role: 'palm' },
     ],
   },
 ];
@@ -225,6 +222,7 @@ class BattleScene extends Phaser.Scene {
     this.stageKills = 0;
     this.level = 1;
     this.xp = 0;
+    this.bgTime = 0; // animation clock for live scenery (lava/ocean)
     this.buildBackground(this.mapIndex);
 
     // --- player (pink), facing +X (enemy is to its right) ---
@@ -296,33 +294,56 @@ class BattleScene extends Phaser.Scene {
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
 
-  // (Re)build the parallax background for a map: static colour bands behind,
-  // then the tiled parallax layers. Destroys any previous background objects.
+  // (Re)build the background for a map. Static maps (meadow) use tiled parallax
+  // layers; animated maps (volcano/beach) composite all layers + the live
+  // lava/ocean into a single CanvasTexture each frame. Destroys old objects.
   buildBackground(idx) {
     if (this.bgObjects) for (const o of this.bgObjects) o.destroy();
     this.bgObjects = [];
     this.bgLayers = [];
+    if (this.animTexKey) {
+      this.textures.remove(this.animTexKey);
+      this.animTexKey = null;
+    }
+    this.animCompose = null;
+    this.animCanvas = null;
     const map = MAPS[idx];
     this.currentMap = map;
-    const rowToY = (row) => (row - map.cropTop) * map.scale;
 
-    for (const b of map.bands || []) {
-      const r = this.add
-        .rectangle(0, rowToY(b.from), VIEW_W, (b.to - b.from) * map.scale, b.color, b.alpha == null ? 1 : b.alpha)
-        .setOrigin(0, 0)
-        .setDepth(-60);
-      this.bgObjects.push(r);
-    }
-    for (const layer of map.layers) {
-      const ts = this.add
-        .tileSprite(0, 0, VIEW_W, VIEW_H, layer.key)
-        .setOrigin(0, 0)
-        .setDepth(layer.depth);
-      ts.setTileScale(map.scale);
-      ts.tilePositionY = map.cropTop;
-      ts.spd = layer.spd;
-      this.bgLayers.push(ts);
-      this.bgObjects.push(ts);
+    if (map.animated) {
+      // gather the static layer PNGs as source images for the compositor
+      const imgs = {};
+      for (const layer of map.layers) imgs[layer.role] = this.textures.get(layer.key).getSourceImage();
+      this.animCompose = map.animated === 'volcano' ? Scenery.makeVolcano(imgs) : Scenery.makeBeach(imgs);
+      const key = 'anim_' + map.animated;
+      const cv = this.textures.createCanvas(key, Scenery.W, Scenery.H);
+      this.animTexKey = key;
+      this.animCanvas = cv;
+      // The 256-wide canvas wraps seamlessly; lay enough scaled copies side by
+      // side to cover the band. Images (unlike TileSprite) reflect the canvas's
+      // per-frame refresh. Shift up so source row cropTop sits at the band top.
+      const dispW = Scenery.W * map.scale;
+      const copies = Math.ceil(VIEW_W / dispW) + 1;
+      for (let i = 0; i < copies; i++) {
+        const img = this.add
+          .image(i * dispW, -map.cropTop * map.scale, key)
+          .setOrigin(0, 0)
+          .setScale(map.scale)
+          .setDepth(-30);
+        this.bgObjects.push(img);
+      }
+    } else {
+      for (const layer of map.layers) {
+        const ts = this.add
+          .tileSprite(0, 0, VIEW_W, VIEW_H, layer.key)
+          .setOrigin(0, 0)
+          .setDepth(layer.depth);
+        ts.setTileScale(map.scale);
+        ts.tilePositionY = map.cropTop;
+        ts.spd = layer.spd;
+        this.bgLayers.push(ts);
+        this.bgObjects.push(ts);
+      }
     }
   }
 
@@ -435,6 +456,7 @@ class BattleScene extends Phaser.Scene {
 
   update(time, deltaMs) {
     const dt = Math.min(deltaMs / 1000, 0.05); // clamp big stalls
+    this.bgTime += dt * 30; // ~0.5 per 60fps frame, matching the source animation
 
     if (this.state === 'advancing') {
       this.stepAdvance(dt); // run forward to the waiting foe
@@ -755,11 +777,17 @@ class BattleScene extends Phaser.Scene {
   }
 
   draw() {
-    // parallax: scroll by camera*speed; divide by scale since tilePosition is in
-    // (unscaled) source pixels while the visible shift is scaled by tileScale.
-    const sc = this.currentMap.scale;
-    for (const ts of this.bgLayers) {
-      ts.tilePositionX = (this.cameraX * ts.spd) / sc;
+    if (this.animCompose) {
+      // animated maps: composite all layers + live lava/ocean into the canvas
+      this.animCompose(this.animCanvas.context, this.cameraX, this.bgTime);
+      this.animCanvas.refresh();
+    } else {
+      // static parallax: scroll by camera*speed (tilePosition is unscaled source
+      // px, so divide by tileScale to get the right visible shift).
+      const sc = this.currentMap.scale;
+      for (const ts of this.bgLayers) {
+        ts.tilePositionX = (this.cameraX * ts.spd) / sc;
+      }
     }
     this.drawUnit(this.player);
     if (this.enemy) this.drawUnit(this.enemy);

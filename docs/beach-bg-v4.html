@@ -1,0 +1,250 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>海とビーチ / Beach BG</title>
+<style>
+  body{margin:0;background:#0e1c24;color:#dfeef2;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px}
+  h1{font-size:15px;font-weight:600;margin:2px 0 0}small{opacity:.6;font-weight:400}
+  canvas{image-rendering:pixelated;display:block}
+  #main{width:768px;max-width:96vw;aspect-ratio:256/128;border:1px solid #2b4654;background:#000}
+  #strip{width:768px;max-width:96vw;aspect-ratio:256/78;border:1px solid #2b4654;background:#000;margin-top:-4px}
+  .lab{font-size:11px;opacity:.6;align-self:flex-start;margin-left:max(0px,calc((100vw - 768px)/2))}
+  .row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:96vw}
+  button{background:#143240;color:#dfeef2;border:1px solid #2f5566;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer}
+  button:hover{background:#1b4150}button.off{opacity:.4}
+</style></head>
+<body>
+  <h1>海とビーチ <small>v4 / 256×128 / ヤシ（葉改善）＋ゴージャスなフレア＋帆船＋入道雲（モコモコ）</small></h1>
+  <canvas id="main" width="256" height="128"></canvas>
+  <div class="lab">タスクバー帯プレビュー（波打ち際が見える高さ）</div>
+  <canvas id="strip" width="256" height="78"></canvas>
+  <div class="row" id="layers"></div>
+  <div class="row" id="dls"></div>
+  <div class="row"><button id="pp">⏸ 停止</button></div>
+<script>
+const W=256,H=128,SEA=60,SHORE=92;   // SEA=water/sky line, SHORE≈ waterline on the beach
+// ---------- helpers ----------
+const hx=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const hs=a=>'#'+a.map(v=>Math.max(0,Math.min(255,v|0)).toString(16).padStart(2,'0')).join('');
+function mix(a,b,t){const A=hx(a),B=hx(b);return hs([A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,A[2]+(B[2]-A[2])*t]);}
+const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c;};
+const R=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x|0,y|0,w,h);};
+const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const bay=(x,y)=>BAY[((y&3)<<2)+(x&3)]/16;
+const dp=(g,x,y,a,b,f)=>{R(g,x,y,1,1, bay(x|0,y|0)<f? b:a);};
+function ell(g,cx,cy,rx,ry,c){for(let y=-ry;y<=ry;y++)for(let x=-rx;x<=rx;x++){if((x*x)/(rx*rx||1)+(y*y)/(ry*ry||1)<=1)R(g,cx+x,cy+y,1,1,c);}}
+const ss=(a,b,x)=>{let t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+function mul(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const wrap=(x,fn)=>{x=((x%W)+W)%W;fn(x-W);fn(x);fn(x+W);};
+const depth=y=>Math.pow(ss(SHORE,H,y),0.85);
+const SUNX=72, SUNY=26;
+// ---------- palette ----------
+const P={
+  sky:[{p:0,c:'#1f8ae0'},{p:0.5,c:'#54b6ee'},{p:0.8,c:'#a3e2f4'},{p:1,c:'#e2f7f4'}],
+  sun:'#ffffff', sunGlow:'#ffe79a', sunRay:'#fff3c4', cloud:'#ffffff', cloudSh:'#cfe6f4',
+  island:'#7fb4d2', islandSh:'#6a9cbb', islandHz:'#a6cfe0',
+  wFar:'#1f86c6', wMid:'#1aa8d6', wShallow:'#2ed9bf', wShallow2:'#69e8cf', wDeep:'#166a9e', wHi:'#c6f0fc', foam:'#f4ffff', foamSh:'#bfeaf2', glit:'#fff6c8',
+  wet:'#c6a06a', wetHi:'#d8b888',
+  sand:'#f0d79a', sandSh:'#d2b478', sandHi:'#fcecc0', ripple:'#c6a874', sandFar:'#e6d6aa',
+  shell:'#fbeee8', shellP:'#f6c6c6', pebble:'#9f968e', pebbleHi:'#c4bcb2', weed:'#5f8240', weed2:'#3f6030', grass:'#7faa4c', grassHi:'#a8cc6c',
+  gull:'#fbfdff', gullDk:'#536676', haze:'#bcdcea'
+};
+
+// ================= SKY =================
+const skyC=mk();(function(){
+  const g=skyC.getContext('2d');
+  const ramp=(()=>{const S=P.sky,N=22,r=[];for(let k=0;k<N;k++){const t=k/(N-1);let i=0;while(i<S.length-1&&t>S[i+1].p)i++;const f=(t-S[i].p)/((S[i+1].p-S[i].p)||1);r.push(mix(S[i].c,S[i+1].c,f));}return r;})();
+  for(let y=0;y<H;y++){const tt=y/(H-1)*(ramp.length-1);const i=Math.floor(tt),f=tt-i;const c0=ramp[i],c1=ramp[Math.min(i+1,ramp.length-1)];for(let x=0;x<W;x++)dp(g,x,y,c0,c1,f);}
+  // ---- gorgeous sun: bloom + 16-point starburst + lens-flare chain ----
+  for(let r=20;r>=0;r--){const al=ss(20,0,r);ell(g,SUNX,SUNY,r,r,mix(P.sky[0].c,P.sunGlow,al*0.55));}
+  ell(g,SUNX,SUNY,6,6,P.sun); ell(g,SUNX,SUNY,3,3,'#ffffff');
+  for(let i=0;i<16;i++){ const a2=i/16*6.283, dx=Math.cos(a2), dy=Math.sin(a2), len=(i%4===0)?23:(i%2===0)?15:9;
+    for(let k=6;k<len;k++){ const al=ss(len,6,k); R(g,(SUNX+dx*k)|0,(SUNY+dy*k)|0,1,1,mix(P.sky[0].c,P.sunRay,al*0.85)); if(k<len*0.5)R(g,(SUNX+dx*k)|0,(SUNY+dy*k)|0,1,1,mix(P.sun,P.sunRay,0.4)); } }
+  // lens-flare chain toward the horizon (beads + rings)
+  const FDX=0.66,FDY=1.0;
+  for(const [d,r,col] of [[15,1,P.sunGlow],[25,2,mix(P.sunGlow,P.sky[1].c,0.4)],[35,1,P.foam],[47,3,mix(P.sunGlow,P.sky[1].c,0.6)],[60,2,P.sunRay],[72,4,mix(P.sunGlow,P.sky[1].c,0.7)]]){
+    const bx=SUNX+Math.round(d*FDX), by=SUNY+Math.round(d*FDY);
+    if(r>1){ for(let aa=0;aa<6.283;aa+=0.45) R(g,(bx+Math.cos(aa)*r)|0,(by+Math.sin(aa)*r)|0,1,1,col); }
+    else ell(g,bx,by,r,r,col); }
+  // clouds — fluffy rounded puff clusters with a shadowed underside + flat base
+  function cloud(cx,cy,n){ const rr=mul((cx*13+7)|0); const parts=[]; let xx=cx-n*2;
+    for(let i=0;i<n;i++){ const mid=Math.abs(i-(n-1)/2); const r=1+Math.round(rr()*1.4)+(mid<1?2:mid<2?1:0); const py=cy-Math.round((1-mid/(n/2))*2); parts.push([xx,py,r]); xx+=r+1+Math.round(rr()*1.2); }
+    for(const[px,py,r]of parts) wrap(px,b=>ell(g,b|0,py+1,r,r,P.cloudSh));
+    for(const[px,py,r]of parts) wrap(px,b=>ell(g,b|0,py,r,Math.max(1,r),P.cloud));
+    for(const[px,py,r]of parts) wrap(px,b=>R(g,(b-r)|0,py+r,2*r,1,P.cloud)); }
+  cloud(44,16,5); cloud(120,14,4); cloud(108,30,3);
+  // towering summer cumulus (入道雲): stacked rounded billows, shadowed underside, flat base
+  function cumulus(cx,baseY,sc){
+    const bil=[[cx,baseY-2,sc+2],[cx-sc,baseY-1,sc-1],[cx+sc,baseY-1,sc-1],
+      [cx-sc*0.5,baseY-sc-1,sc],[cx+sc*0.6,baseY-sc,sc-1],[cx,baseY-sc*2,sc-1],
+      [cx-sc*0.4,baseY-sc*2.6,sc-2],[cx+sc*0.3,baseY-sc*3.1,sc-3],[cx,baseY-sc*3.6,sc-4]];
+    for(const[bx,by,r]of bil) if(r>0) wrap(bx,b=>ell(g,b|0,(by+1)|0,r,r,P.cloudSh));      // shadowed underside
+    for(const[bx,by,r]of bil) if(r>0) wrap(bx,b=>ell(g,b|0,by|0,r,r,P.cloud));            // white billows
+    for(const[bx,by,r]of bil) if(r>1&&by<baseY-sc) wrap(bx,b=>ell(g,b|0,(by-1)|0,Math.max(1,r-2),Math.max(1,r-2),'#ffffff'));  // sunlit tops
+    wrap(cx,b=>R(g,(b-sc-1)|0,baseY+1,sc*2+3,1,mix(P.cloud,P.cloudSh,0.5))); }            // flat base
+  cumulus(210,44,5);
+})();
+
+// ================= FAR: distant islands at the horizon =================
+const farC=mk();(function(){
+  const g=farC.getContext('2d');
+  function island(cx,w,h,hz){ const B=mix(P.island,P.haze,hz), S=mix(P.islandSh,P.haze,hz), Hi=mix(P.islandHz,P.haze,hz*0.6);
+    for(let i=0;i<h;i++){ const y=SEA-i, ww=Math.round(w*(1-i/h*0.85)); // rounded hill
+      wrap(cx,ox=>{ for(let x=-ww;x<=ww;x++){ const u=(x+ww)/(2*ww||1); R(g,ox+x,y,1,1, u<0.4?Hi:u>0.7?S:B); } }); }
+  }
+  island(44,16,7,0.35); island(46,9,4,0.2); island(204,20,9,0.45); island(176,8,3,0.3);
+  // distant sailboat (yacht) sitting on the horizon
+  (function(){ const cx=132, y=SEA-2, HULL='#eef3f6', HD='#a7b7c2', SA='#fffefb', SS='#dde9ef', MAST='#7a6a58';
+    R(g,cx-3,y,7,1,HULL); R(g,cx-2,y+1,5,1,HD); R(g,cx,y-7,1,7,MAST);                      // hull + mast
+    for(let i=0;i<6;i++){ const w=1+Math.round(i*0.7); R(g,cx-w,y-2-i,w,1, i%2?SA:SS); }    // mainsail
+    for(let i=0;i<4;i++){ R(g,cx+1,y-2-i,Math.max(1,3-i),1,SA); }                            // jib
+    R(g,cx-4,y+1,9,1,mix(HD,P.haze,0.4)); })();                                              // faint reflection hint
+})();
+
+// ================= MID (empty: ocean drawn live) =================
+const midC=mk();
+// ================= NEAR (empty for v1) =================
+const nearC=mk();
+
+// ================= GROUND: golden sand beach (perspective; grouped details) =================
+let WET=[];
+const gndC=mk();(function(){
+  const g=gndC.getContext('2d'); const BOT=H, SEED=4;
+  function hash(x,y){ x|=0;y|=0; let h=Math.imul(x,374761393)^Math.imul(y,668265263)^SEED; h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967296; }
+  function vn(x,y){ const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi; const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+    const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1); return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v; }
+  // perspective y-warp (features bigger near)
+  const Ymap=new Float32Array(BOT+2);{let acc=0;for(let y=0;y<=BOT+1;y++){const dpy=depth(Math.max(SHORE-2,y));Ymap[y]=acc;acc+=0.5+(1-dpy)*1.6;}}
+  const YY=y=>{y=Math.max(0,Math.min(BOT,y));const i=y|0,f=y-i;return Ymap[i]+(Ymap[i+1]-Ymap[i])*f;};
+  const topY=new Array(W); for(let x=0;x<W;x++) topY[x]=SHORE-3+Math.round(1.4*Math.sin(x*0.05)+0.8*Math.sin(x*0.13+1));
+  // sand base with subtle ripples + perspective shading
+  for(let y=SHORE-4;y<BOT;y++){ const d=depth(y), wet=ss(SHORE+6,SHORE-3,y);   // wetness near the water
+    let base=mix(P.sandFar,P.sand,ss(0.05,1,d)); base=mix(base,P.wet,wet*0.5);
+    for(let x=0;x<W;x++){ if(y<topY[x])continue; const Y=YY(y), d2=depth(y);
+      const rip=Math.sin(x*0.18+Y*0.5)+0.5*Math.sin(x*0.4-Y*0.3);   // ripple relief
+      const con=0.4+d2*0.8;
+      let c= rip>0.8?mix(base,P.sandHi,0.5*con+0.1): rip<-0.8?mix(base,P.sandSh,0.5*con+0.1): base;
+      dp(g,x,y,mix(c,P.sandSh,0.05),mix(c,P.sandHi,0.05),0.5+0.06*Math.sin(x*1.3+y)); }
+  }
+  // store wet-edge x's for foam later (unused placeholder)
+  // ---- grouped beach details (beds with rest areas), perspective sizes ----
+  const rp=mul(77);
+  function shell(cx,cy){ const d=depth(cy); wrap(cx,ox=>{ R(g,ox,cy,1,1,P.shell); R(g,ox-1,cy,1,1,P.shellP); R(g,ox+1,cy,1,1,P.shellP); R(g,ox,cy-1,1,1,P.shell); R(g,ox,cy+1,1,1,P.sandSh); if(d>0.6){R(g,ox,cy,1,1,P.shell);R(g,ox-1,cy+1,1,1,P.shellP);} }); }
+  function pebble(cx,cy,big){ wrap(cx,ox=>{ if(big){ell(g,ox,cy,2,1,P.pebble);R(g,ox-1,cy-1,2,1,P.pebbleHi);R(g,ox,cy+1,1,1,P.sandSh);} else {R(g,ox,cy,1,1,P.pebble);R(g,ox,cy-1,1,1,P.pebbleHi);} }); }
+  function weed(cx,cy){ wrap(cx,ox=>{ R(g,ox,cy,2,1,P.weed); R(g,ox+1,cy-1,2,1,P.weed2); R(g,ox-1,cy+1,2,1,P.weed); R(g,ox+2,cy,1,1,P.weed2); R(g,ox,cy,1,1,P.weed2); }); }
+  function grass(cx,cy){ const d=depth(cy),hh=2+Math.round(d*3); wrap(cx,ox=>{ for(let b=-1;b<=1;b++){ for(let k=0;k<hh;k++){ const xx=ox+b+Math.round(k*0.3*b), yy=cy-k; R(g,xx,yy,1,1, k>hh-2?P.grassHi:P.grass);} } R(g,ox,cy+1,2,1,P.sandSh); }); }
+  // beds: shells near water (wet zone), pebbles mid, grass/weed higher & front
+  const shellBeds=[[60,SHORE+5],[150,SHORE+8],[205,SHORE+4]];
+  for(const [bx,by] of shellBeds){ for(let i=0;i<3;i++) if(rp()<0.8) shell(bx+(rp()*14-7), by+(rp()*4-2)); if(rp()<0.6)pebble(bx+9,by+1,false); }
+  for(let i=0;i<10;i++){ const cx=rp()*W, cy=SHORE+6+rp()*(BOT-SHORE-8); pebble(cx,cy, depth(cy)>0.55 && rp()<0.5); }
+  for(const [bx,by] of [[30,BOT-7],[110,BOT-5],[238,BOT-9]]){ weed(bx,by); if(rp()<0.7)weed(bx+5,by+2); if(rp()<0.6)shell(bx-4,by-1); }
+  for(const [bx,by] of [[18,BOT-4],[128,BOT-3],[250,BOT-6]]){ grass(bx,by); if(rp()<0.7)grass(bx+3,by+1); if(rp()<0.6)grass(bx-3,by); }
+  // foot-/ripple lines near the wet edge
+  for(let i=0;i<3;i++){ const y=SHORE+2+i*2; for(let x=0;x<W;x++) if(((x+i*5)|0)%9<2) R(g,x,y,1,1,mix(P.wet,P.sandSh,0.4)); }
+})();
+
+// ================= PALM (foreground landmark, left edge) =================
+const palmC=mk();(function(){
+  const g=palmC.getContext('2d');
+  const TR='#6e4a2c',TRS='#4c3220',TRH='#8c6644',FR='#3f7e3c',FRH='#67ab57',FRD='#2a5628',CO='#5a3a22';
+  // curved trunk from bottom-left up to the crown
+  const pts=[]; for(let i=0;i<=42;i++){ const tt=i/42; const x=7+tt*15+Math.sin(tt*1.5)*3.5; const y=H-1-tt*60; pts.push([x,y]); }
+  for(let i=0;i<pts.length;i++){ const [x,y]=pts[i]; const w=2-((i/42*1.2)|0);
+    for(let dx=-w;dx<=w;dx++) R(g,(x+dx)|0,y|0,1,1, dx<0?TRH:dx>0?TRS:TR);
+    if(i%4===0) R(g,x|0,y|0,1,1,TRS); }
+  const [cx,cy]=pts[pts.length-1];
+  R(g,(cx-2)|0,(cy+1)|0,2,2,CO); R(g,(cx)|0,(cy+1)|0,2,2,CO);                  // coconuts
+  // fronds: drooping leaves, each a midrib with leaflets
+  const fronds=[[-2.85,17],[-2.25,19],[-1.65,18],[-3.15,15],[-1.0,17],[-0.25,16],[0.5,15],[1.15,12]];
+  for(const [a0,len] of fronds){ const dir=Math.cos(a0)<0?-1:1;
+    for(let k=1;k<len;k++){ const droop=Math.pow(k/len,1.7)*len*0.62; const xx=(cx+Math.cos(a0)*k)|0, yy=(cy+Math.sin(a0)*k+droop)|0;
+      R(g,xx,yy,1,1, k<len*0.5?FR:FRD);                          // midrib (lighter near base)
+      if(k>=2&&k<len-1){ R(g,xx,yy-1,1,1,FRH); R(g,xx,yy+1,1,1,FRD); }   // leaflets up(lit)/down(shadow)
+      if(k>=3&&k%2===0) R(g,xx+dir,yy-1,1,1,FR);                 // a few wider leaflets
+    }
+    const ex=(cx+Math.cos(a0)*len)|0, ey=(cy+Math.sin(a0)*len+Math.pow(1,1.7)*len*0.62)|0;  // drooping tip
+    R(g,ex,(cy+Math.sin(a0)*len+len*0.62)|0,1,1,FRD);
+  }
+})();
+
+// ================= COMPOSITE})();
+
+// ================= COMPOSITE + live ocean / shore / gulls =================
+const main=document.getElementById('main'), mg=main.getContext('2d');
+const strip=document.getElementById('strip'), sg=strip.getContext('2d');
+const Lz={sky:skyC,far:farC,mid:midC,near:nearC,gnd:gndC};
+const spd={sky:0.05,far:0.16,mid:0.4,near:0.66,gnd:1.0};
+const show={sky:1,far:1,mid:1,near:1,gnd:1};
+let t=0, playing=true;
+function layd(g,c,off){off=((off%W)+W)%W;g.drawImage(c,-off,0);g.drawImage(c,W-off,0);}
+
+// perspective comb for wave-highlight lines (denser far, sparser near)
+const PHA=new Float32Array(SHORE+2);{let a=0;for(let y=SEA;y<=SHORE;y++){const ty=ss(SEA,SHORE,y);a+=6.283/(2.2+4.6*ty);PHA[y]=a;}}
+function drawWater(g,t,scroll){
+  for(let y=SEA;y<SHORE;y++){ const ty=ss(SEA,SHORE,y);
+    let base= ty<0.55? mix(P.wFar,P.wMid,ty/0.55) : mix(P.wMid,P.wShallow,(ty-0.55)/0.45);
+    base=mix(base,P.haze, ss(SEA+16,SEA,y)*0.55);                    // atmospheric perspective: far hazier
+    for(let x=0;x<W;x++) R(g,x,y,1,1,base);
+  }
+  for(let x=0;x<W;x++){ R(g,x,SEA,1,1,mix(P.haze,P.foam,0.45)); R(g,x,SEA-1,1,1,mix(P.sky[3].c,P.foam,0.3)); }   // hazy horizon
+  function swell(wx){ return Math.sin(wx*0.013+t*0.03)+0.5*Math.sin(wx*0.027-t*0.024+1); }
+  for(let y=SEA+2;y<SHORE;y++){ const ty=ss(SEA,SHORE,y); const fade=1-ss(SEA+18,SEA,y)*0.72;   // far highlights fainter
+    for(let x=0;x<W;x++){ const wx=x+scroll; const sw=swell(wx);
+      const ph=PHA[y]+0.9*Math.sin(wx*0.07+t*0.05)+0.4*Math.sin(wx*0.17-t*0.04+y)+sw*0.85;       // swells bend the wave lines
+      const v=Math.sin(ph);
+      const hl=mix(mix(P.wHi,P.foam,ty*0.55), base_at(ty), 1-fade);
+      if(v>0.84){ let c= v>0.95?mix(hl,P.foam,0.6):hl; if(sw>1.05&&v>0.9&&ty>0.2)c=P.foam;        // foam caps on swell crests
+        R(g,x,y,1,1,c); }
+      else if(v<-0.93 && fade>0.5){ R(g,x,y,1,1,mix(P.wDeep,base_at(ty),0.4)); }
+    }
+  }
+  for(let y=SHORE-7;y<SHORE;y++){ const ty=ss(SHORE-7,SHORE,y); for(let x=0;x<W;x++){ const wx=x+scroll;
+    const fz=Math.sin(wx*0.18+t*0.1+y*0.6)+0.4*Math.sin(wx*0.4-t*0.08);
+    if(fz>1.3-ty*0.8) R(g,x,y,1,1, ty>0.6?P.foam:mix(P.wShallow2,P.foam,0.4)); } }
+  for(let y=SEA+1;y<SHORE;y++){ const ty=ss(SEA,SHORE,y); const spread=1+Math.round(ty*4); const fl=Math.sin(y*1.6+t*0.32)+Math.sin(y*0.5+t*0.2);
+    if(fl>0.7){ const gx=SUNX+Math.round(Math.sin(y*0.5+t*0.1)*spread); R(g,gx,y,1,1,P.glit); if(fl>1.2)R(g,gx+1,y,1,1,mix(P.glit,P.foam,0.4)); if(ty>0.45&&fl>1.0)R(g,gx-1,y,1,1,P.glit); } }
+}
+function base_at(ty){ return ty<0.55? mix(P.wFar,P.wMid,ty/0.55) : mix(P.wMid,P.wShallow,(ty-0.55)/0.45); }
+function drawShore(g,t,scroll){
+  const adv=Math.sin(t*0.045)*3.0;                            // wash advance / recede
+  for(let x=0;x<W;x++){ const wx=x+scroll;
+    const baseE=SHORE-2+Math.round(2*Math.sin(wx*0.06)+1.2*Math.sin(wx*0.15+1));
+    const edge=Math.round(baseE+adv+1.4*Math.sin(wx*0.3+t*0.12));
+    // receding-wave wet sand: glossy darkening that dries downward + a bright sheen line
+    for(let y=edge+1;y<edge+6;y++){ R(g,x,y,1,1,mix(P.wet,P.sand,(y-edge)/6)); }
+    R(g,x,edge+1,1,1,mix(P.wetHi,P.foam,0.3));                                  // sheen just behind the foam
+    // thin sheet of water sliding up the sand (faint bright line ahead)
+    if(((wx*2)|0)%3) R(g,x,edge-2,1,1,mix(P.wShallow2,P.foam,0.5));
+    // main foam: lacy/broken line + bubbles (not a solid bar)
+    if(((wx*7+edge*3)|0)%4!==0) R(g,x,edge,1,1,P.foam);
+    R(g,x,edge-1,1,1, ((wx*5)|0)%3? P.foam: P.foamSh);
+    if(((wx*3+edge)|0)%5===0) R(g,x,edge-3,1,1,P.foamSh);                       // scattered bubbles ahead
+    if(((wx*11)|0)%7===0) R(g,x,edge,1,1,P.foamSh);                             // bubble texture in the foam
+  }
+}
+const GULLS=[]; const rg=mul(9);
+for(let i=0;i<4;i++) GULLS.push({x:rg()*W,y:14+rg()*26,sp:0.15+rg()*0.2,ph:rg()*6.28,sz:rg()<0.5?1:0});
+function drawGulls(g,t){
+  for(const b of GULLS){ const x=((b.x+t*b.sp)%W+W)%W; const y=b.y+Math.sin(t*0.06+b.ph)*2; const up=(Math.floor(t*0.18+b.ph)&1)===0;
+    wrap(x,ox=>{ const X=ox|0,Y=y|0; R(g,X,Y,1,1,P.gullDk);
+      if(up){R(g,X-1,Y-1,1,1,P.gullDk);R(g,X+1,Y-1,1,1,P.gullDk); if(b.sz){R(g,X-2,Y-1,1,1,P.gullDk);R(g,X+2,Y-1,1,1,P.gullDk);}}
+      else {R(g,X-1,Y,1,1,P.gullDk);R(g,X+1,Y,1,1,P.gullDk); R(g,X-2,Y+1,1,1,P.gullDk);R(g,X+2,Y+1,1,1,P.gullDk);} });
+  }
+}
+function compose(g){ g.clearRect(0,0,W,H);
+  if(show.sky)layd(g,Lz.sky,t*spd.sky);
+  if(show.far)layd(g,Lz.far,t*spd.far);
+  if(show.mid)drawWater(g,t,t*spd.mid);
+  if(show.near)layd(g,Lz.near,t*spd.near);
+  if(show.gnd)layd(g,Lz.gnd,t*spd.gnd);
+  if(show.mid)drawShore(g,t,t*spd.gnd);
+  drawGulls(g,t);
+  if(show.gnd)layd(g,palmC,t*spd.gnd);
+}
+function frame(){ compose(mg); sg.clearRect(0,0,W,78); sg.drawImage(main,0,50,W,78,0,0,W,78); if(playing)t+=0.5; requestAnimationFrame(frame); }
+const layEl=document.getElementById('layers');
+Object.keys(Lz).forEach(k=>{const b=document.createElement('button');b.textContent=k==='mid'?'ocean':k;b.onclick=()=>{show[k]=!show[k];b.classList.toggle('off',!show[k]);};layEl.appendChild(b);});
+const dlEl=document.getElementById('dls');
+Object.entries(Lz).forEach(([k,c])=>{const b=document.createElement('button');b.textContent='⬇ '+k+'.png';b.onclick=()=>{const a=document.createElement('a');a.download='beach-'+k+'.png';a.href=c.toDataURL();a.click();};dlEl.appendChild(b);});
+document.getElementById('pp').onclick=function(){playing=!playing;this.textContent=playing?'⏸ 停止':'▶ 再生';};
+requestAnimationFrame(frame);
+</script></body></html>

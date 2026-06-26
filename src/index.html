@@ -246,7 +246,8 @@
         color: #6fd3a0;
       }
 
-      /* ============ coarse pixel skin (chunky low-res frames, 3x upscaled) ============ */
+      /* ============ premium pixel skin — deep plum base, gold ornate frames,
+         pink corner gems (chunky low-res, 2x upscaled) ============ */
       #inventory,
       #stageselect {
         background: none;
@@ -254,11 +255,11 @@
         border-radius: 0;
         box-shadow: none;
         border-image-source: url("../assets/ui/cpanel.png");
-        border-image-slice: 4 fill;
+        border-image-slice: 6 fill;
         border-image-width: 12px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
-        color: #7a3a55;
+        color: #f3e3c0;
         padding: 6px;
         box-sizing: border-box;
       }
@@ -266,56 +267,56 @@
       #ssHeader {
         background: none;
         border-style: solid;
-        border-width: 9px;
+        border-width: 8px;
         border-color: transparent;
         border-image-source: url("../assets/ui/cbar.png");
-        border-image-slice: 3 fill;
-        border-image-width: 9px;
+        border-image-slice: 4 fill;
+        border-image-width: 8px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
-        color: #fff;
+        color: #ffe7a8;
         font-weight: 800;
         letter-spacing: 1px;
-        text-shadow: 2px 2px 0 #b5286e;
+        text-shadow: 2px 2px 0 #190f2c;
         margin-bottom: 8px;
       }
-      #invClose, #ssClose { color: #fff; text-shadow: 1px 1px 0 #b5286e; }
+      #invClose, #ssClose { color: #ffe7a8; text-shadow: 1px 1px 0 #190f2c; }
       .invRelease, #invToggle, #stageToggle {
         background: none;
         border-style: solid;
-        border-width: 9px;
+        border-width: 8px;
         border-color: transparent;
         border-radius: 0;
         border-image-source: url("../assets/ui/cbtn.png");
-        border-image-slice: 3 fill;
-        border-image-width: 9px;
+        border-image-slice: 4 fill;
+        border-image-width: 8px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
-        color: #8a3a5e;
+        color: #6a3a12;
         font-weight: 800;
-        text-shadow: 1px 1px 0 rgba(255,255,255,0.55);
+        text-shadow: 1px 1px 0 rgba(255,255,255,0.5);
       }
       .invRelease:hover, #invToggle:hover, #stageToggle:hover, button.ssStage:hover { filter: brightness(1.05); }
       .invRelease:active, #invToggle:active, #stageToggle:active, button.ssStage:active { filter: brightness(0.93); transform: translateY(1px); }
-      button.ssStage { width: 38px; height: 30px; padding: 0; color: #3f8a6a; }
-      button.ssStage.cur { color: #c23a6e; box-shadow: inset 0 0 0 2px #ffba3f; filter: saturate(1.1); }
-      .ssStage.locked { background: rgba(122,58,85,0.12); border: 2px dashed rgba(122,58,85,0.3); color: rgba(122,58,85,0.5); box-shadow: none; border-radius: 0; }
-      .ssBiome { color: #c23a6e; }
-      .invRow { background: rgba(255,252,240,0.6); border: 2px solid #e69bbd; border-radius: 4px; box-shadow: inset 0 1px 0 #fffaf0; }
+      button.ssStage { width: 38px; height: 30px; padding: 0; color: #f3e3c0; }
+      button.ssStage.cur { color: #ffe7a8; box-shadow: inset 0 0 0 2px #ffba3f; filter: saturate(1.1); }
+      .ssStage.locked { background: rgba(25,15,44,0.35); border: 2px dashed rgba(243,227,192,0.25); color: rgba(243,227,192,0.4); box-shadow: none; border-radius: 0; }
+      .ssBiome { color: #ffd98a; }
+      .invRow { background: rgba(47,35,80,0.6); border: 2px solid #c98f3c; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255,231,168,0.3); }
       .invRow.ready { border-color: #ffba3f; box-shadow: 0 0 0 1px rgba(255,186,63,0.5); }
-      .invName { color: #7a3a55; }
-      .invCount { color: #3f8a6a; }
+      .invName { color: #f3e3c0; }
+      .invCount { color: #ffd98a; }
 
       /* ---- tabs ---- */
       #invTabs { display: flex; gap: 6px; margin: 0 2px 8px; }
       .invTab {
-        flex: 1; padding: 5px 0; font-size: 13px; font-weight: 800; color: #b07a92;
-        background: none; border-style: solid; border-width: 9px; border-color: transparent;
-        border-image-source: url("../assets/ui/cbtn.png"); border-image-slice: 3 fill;
-        border-image-width: 9px; border-image-repeat: stretch; image-rendering: pixelated;
-        text-shadow: 1px 1px 0 rgba(255,255,255,0.5); filter: saturate(0.5) brightness(0.97);
+        flex: 1; padding: 5px 0; font-size: 13px; font-weight: 800; color: #8a5a22;
+        background: none; border-style: solid; border-width: 8px; border-color: transparent;
+        border-image-source: url("../assets/ui/cbtn.png"); border-image-slice: 4 fill;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
+        text-shadow: 1px 1px 0 rgba(255,255,255,0.4); filter: saturate(0.45) brightness(0.9);
       }
-      .invTab.on { color: #c23a6e; filter: none; }
+      .invTab.on { color: #6a3a12; filter: none; }
       /* ---- slot grid ---- */
       #invList.grid {
         display: flex; flex-wrap: wrap; align-content: flex-start; gap: 7px;
@@ -324,9 +325,9 @@
       .invSlot {
         position: relative; width: 50px; height: 50px; box-sizing: border-box;
         display: flex; align-items: center; justify-content: center;
-        background: none; border-style: solid; border-width: 9px; border-color: transparent;
-        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 3 fill;
-        border-image-width: 9px; border-image-repeat: stretch; image-rendering: pixelated;
+        background: none; border-style: solid; border-width: 8px; border-color: transparent;
+        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 4 fill;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
       }
       .invSlot.empty { filter: saturate(0.35) brightness(0.96); opacity: 0.7; }
       .invSlot.ready { cursor: pointer; box-shadow: 0 0 0 2px #ffba3f, 0 0 8px rgba(255,186,63,0.7); }
@@ -345,9 +346,9 @@
       button.ssStage {
         background: none; border-style: solid; border-width: 9px; border-color: transparent;
         border-radius: 0; image-rendering: pixelated; font-weight: 800;
-        text-shadow: 1px 1px 0 rgba(255,255,255,0.55);
-        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 3 fill;
-        border-image-width: 9px;
+        text-shadow: 1px 1px 0 rgba(25,15,44,0.6);
+        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 4 fill;
+        border-image-width: 8px;
       }
     </style>
   </head>

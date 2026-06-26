@@ -277,7 +277,7 @@ class BattleScene extends Phaser.Scene {
 
     // --- UI ---
     this.stageText = this.add.text(8, 6, '', {
-      fontFamily: 'Segoe UI, system-ui, sans-serif',
+      fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
       fontSize: '12px',
       color: '#eaf6f2',
       stroke: '#0d2229',
@@ -285,7 +285,7 @@ class BattleScene extends Phaser.Scene {
     });
     this.statusText = this.add
       .text(VIEW_W / 2, VIEW_H / 2, '', {
-        fontFamily: 'Segoe UI, system-ui, sans-serif',
+        fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
         fontSize: '20px',
         color: '#ff8080',
         fontStyle: 'bold',
@@ -294,10 +294,10 @@ class BattleScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setVisible(false);
-    // brief banner shown when a new stage / map begins
+    // brief banner shown when a new stage / map begins (display-accent font)
     this.bannerText = this.add
       .text(VIEW_W / 2, VIEW_H / 2 - 6, '', {
-        fontFamily: 'Segoe UI, system-ui, sans-serif',
+        fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
         fontSize: '18px',
         color: '#ffe08a',
         fontStyle: 'bold',
@@ -677,7 +677,7 @@ class BattleScene extends Phaser.Scene {
   spawnShardPopup(x, y, amount) {
     const t = this.add
       .text(x, y, '+' + amount + ' カケラ', {
-        fontFamily: 'Segoe UI, system-ui, sans-serif',
+        fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
         fontSize: '14px',
         color: '#ffd24b',
         fontStyle: 'bold',
@@ -983,5 +983,20 @@ const config = {
   scene: [BattleScene],
 };
 
-// eslint-disable-next-line no-new
-new Phaser.Game(config);
+// Start Phaser only after the custom fonts are loaded, so the first text it
+// renders uses them (Phaser caches text textures; a fallback would otherwise
+// stick until each text changes). Falls back to starting anyway on error.
+function startGame() {
+  // eslint-disable-next-line no-new
+  new Phaser.Game(config);
+}
+if (document.fonts && document.fonts.load) {
+  Promise.all([
+    document.fonts.load('700 16px "MPLUSRounded1c"'),
+    document.fonts.load('16px "Melonano"'),
+  ])
+    .then(startGame)
+    .catch(startGame);
+} else {
+  startGame();
+}

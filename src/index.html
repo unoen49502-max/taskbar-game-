@@ -4,10 +4,23 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:"
+      content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'"
     />
     <title>TBH proto</title>
     <style>
+      /* custom fonts (relative to src/index.html) */
+      @font-face {
+        font-family: "MPLUSRounded1c";
+        src: url("../assets/fonts/MPLUSRounded1c-Bold.ttf") format("truetype");
+        font-weight: 700;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Melonano";
+        src: url("../assets/fonts/Melonano_Ver.1.31.ttf") format("truetype");
+        font-display: swap;
+      }
+
       /* The page is a transparent overlay: only the band, the panel and the
          button paint anything; everything else is see-through + click-through. */
       html,
@@ -19,7 +32,7 @@
         overflow: hidden;
         background: transparent;
         color: #d8f0ea;
-        font-family: "Segoe UI", system-ui, sans-serif;
+        font-family: "MPLUSRounded1c", "Segoe UI", system-ui, sans-serif;
         -webkit-user-select: none;
         user-select: none;
       }

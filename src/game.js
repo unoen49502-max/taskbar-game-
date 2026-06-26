@@ -38,11 +38,10 @@ const SPRITES = {
     bottomPad: 2,
     headHeight: 35,
     faceRight: true,
-    // a light silhouette outline behind the sprite for visibility (dark char)
-    outline: { color: 0xfdf6e3, thickness: 2, alpha: 1 },
+    // combined sheet (640x64 = 10 frames): idle 0-3, run 4-9
     anims: {
-      idle: { file: '../assets/hagumay_idle_fix.png', start: 0, end: 3, fps: 6 },
-      run: { file: '../assets/hagumay_run_fix.png', start: 0, end: 5, fps: 10 },
+      idle: { file: '../assets/hagumay_full_fix.png', start: 0, end: 3, fps: 6 },
+      run: { file: '../assets/hagumay_full_fix.png', start: 4, end: 9, fps: 10 },
     },
   },
   accmarl: {

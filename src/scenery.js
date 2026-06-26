@@ -112,7 +112,10 @@
     return function (g, camX, t) {
       g.clearRect(0, 0, W, H);
       if (imgs.far) layd(g, imgs.far, camX * 0.16);
-      drawLake(g, t, camX * 0.4);
+      // The lava lake is contiguous with the rocky ground (same lava field), so
+      // scroll it at the GROUND speed (1.0) — not the distant mid speed — to
+      // avoid it shearing/"flowing" relative to the ground the character walks on.
+      drawLake(g, t, camX * 1.0);
       if (imgs.gnd) layd(g, imgs.gnd, camX * 1.0);
       drawEmbers(g, t);
     };

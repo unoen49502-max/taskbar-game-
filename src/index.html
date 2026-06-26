@@ -269,7 +269,7 @@
         border-width: 9px;
         border-color: transparent;
         border-image-source: url("../assets/ui/cbar.png");
-        border-image-slice: 4 fill;
+        border-image-slice: 3 fill;
         border-image-width: 9px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
@@ -280,13 +280,13 @@
         margin-bottom: 8px;
       }
       #invClose, #ssClose { color: #fff; text-shadow: 1px 1px 0 #b5286e; }
-      .invRelease, #invToggle, #stageToggle, button.ssStage {
+      .invRelease, #invToggle, #stageToggle {
         background: none;
         border-style: solid;
         border-width: 9px;
         border-color: transparent;
         border-radius: 0;
-        border-image-source: url("../assets/ui/cslot.png");
+        border-image-source: url("../assets/ui/cbtn.png");
         border-image-slice: 3 fill;
         border-image-width: 9px;
         border-image-repeat: stretch;
@@ -311,7 +311,7 @@
       .invTab {
         flex: 1; padding: 5px 0; font-size: 13px; font-weight: 800; color: #b07a92;
         background: none; border-style: solid; border-width: 9px; border-color: transparent;
-        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 3 fill;
+        border-image-source: url("../assets/ui/cbtn.png"); border-image-slice: 3 fill;
         border-image-width: 9px; border-image-repeat: stretch; image-rendering: pixelated;
         text-shadow: 1px 1px 0 rgba(255,255,255,0.5); filter: saturate(0.5) brightness(0.97);
       }
@@ -341,9 +341,13 @@
       .slotTag.ready { background: #ffba3f; color: #6a3a00; }
       .slotTag.done { background: #6fd3a0; color: #11402c; }
       /* stage tiles use the square slot frame (no pill end-caps -> no "「 」" artefacts) */
+      /* stage tiles = recessed slot */
       button.ssStage {
+        background: none; border-style: solid; border-width: 9px; border-color: transparent;
+        border-radius: 0; image-rendering: pixelated; font-weight: 800;
+        text-shadow: 1px 1px 0 rgba(255,255,255,0.55);
         border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 3 fill;
-        border-image-width: 9px; border-width: 9px;
+        border-image-width: 9px;
       }
     </style>
   </head>

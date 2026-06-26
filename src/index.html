@@ -246,49 +246,49 @@
         color: #6fd3a0;
       }
 
-      /* ============ UI_A skin (9-slice pixel art: cream panels, pink borders) ============ */
+      /* ============ coarse pixel skin (chunky low-res frames, 3x upscaled) ============ */
       #inventory,
       #stageselect {
         background: none;
-        border: 13px solid transparent;
+        border: 12px solid transparent;
         border-radius: 0;
         box-shadow: none;
-        border-image-source: url("../assets/ui/panel.png");
-        border-image-slice: 13 fill;
-        border-image-width: 13px;
+        border-image-source: url("../assets/ui/cpanel.png");
+        border-image-slice: 4 fill;
+        border-image-width: 12px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
         color: #7a3a55;
-        padding: 4px;
+        padding: 6px;
         box-sizing: border-box;
       }
       #invHeader,
       #ssHeader {
         background: none;
         border-style: solid;
-        border-width: 5px 14px;
+        border-width: 9px;
         border-color: transparent;
-        border-image-source: url("../assets/ui/titlebar.png");
-        border-image-slice: 5 14 fill;
-        border-image-width: 5px 14px;
+        border-image-source: url("../assets/ui/cbar.png");
+        border-image-slice: 4 fill;
+        border-image-width: 9px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
-        color: #c23a6e;
+        color: #fff;
         font-weight: 800;
         letter-spacing: 1px;
-        text-shadow: 1px 1px 0 rgba(255,255,255,0.6);
+        text-shadow: 2px 2px 0 #b5286e;
         margin-bottom: 8px;
       }
-      #invClose, #ssClose { color: #c23a6e; }
+      #invClose, #ssClose { color: #fff; text-shadow: 1px 1px 0 #b5286e; }
       .invRelease, #invToggle, #stageToggle, button.ssStage {
         background: none;
         border-style: solid;
-        border-width: 7px;
+        border-width: 9px;
         border-color: transparent;
         border-radius: 0;
-        border-image-source: url("../assets/ui/slot.png");
-        border-image-slice: 7 fill;
-        border-image-width: 7px;
+        border-image-source: url("../assets/ui/cslot.png");
+        border-image-slice: 3 fill;
+        border-image-width: 9px;
         border-image-repeat: stretch;
         image-rendering: pixelated;
         color: #8a3a5e;
@@ -310,9 +310,9 @@
       #invTabs { display: flex; gap: 6px; margin: 0 2px 8px; }
       .invTab {
         flex: 1; padding: 5px 0; font-size: 13px; font-weight: 800; color: #b07a92;
-        background: none; border-style: solid; border-width: 7px; border-color: transparent;
-        border-image-source: url("../assets/ui/slot.png"); border-image-slice: 7 fill;
-        border-image-width: 7px; border-image-repeat: stretch; image-rendering: pixelated;
+        background: none; border-style: solid; border-width: 9px; border-color: transparent;
+        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 3 fill;
+        border-image-width: 9px; border-image-repeat: stretch; image-rendering: pixelated;
         text-shadow: 1px 1px 0 rgba(255,255,255,0.5); filter: saturate(0.5) brightness(0.97);
       }
       .invTab.on { color: #c23a6e; filter: none; }
@@ -324,9 +324,9 @@
       .invSlot {
         position: relative; width: 50px; height: 50px; box-sizing: border-box;
         display: flex; align-items: center; justify-content: center;
-        background: none; border-style: solid; border-width: 7px; border-color: transparent;
-        border-image-source: url("../assets/ui/slot.png"); border-image-slice: 7 fill;
-        border-image-width: 7px; border-image-repeat: stretch; image-rendering: pixelated;
+        background: none; border-style: solid; border-width: 9px; border-color: transparent;
+        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 3 fill;
+        border-image-width: 9px; border-image-repeat: stretch; image-rendering: pixelated;
       }
       .invSlot.empty { filter: saturate(0.35) brightness(0.96); opacity: 0.7; }
       .invSlot.ready { cursor: pointer; box-shadow: 0 0 0 2px #ffba3f, 0 0 8px rgba(255,186,63,0.7); }
@@ -342,8 +342,8 @@
       .slotTag.done { background: #6fd3a0; color: #11402c; }
       /* stage tiles use the square slot frame (no pill end-caps -> no "「 」" artefacts) */
       button.ssStage {
-        border-image-source: url("../assets/ui/slot.png"); border-image-slice: 7 fill;
-        border-image-width: 7px; border-width: 7px;
+        border-image-source: url("../assets/ui/cslot.png"); border-image-slice: 3 fill;
+        border-image-width: 9px; border-width: 9px;
       }
     </style>
   </head>

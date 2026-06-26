@@ -245,6 +245,84 @@
         font-weight: bold;
         color: #6fd3a0;
       }
+
+      /* ============ TBH-style pixel UI skin (9-slice from UI_sample) ============ */
+      #inventory,
+      #stageselect {
+        background: none;
+        border-style: solid;
+        border-width: 18px;
+        border-color: transparent;
+        border-radius: 0;
+        border-image-source: url("../assets/ui/panel.png");
+        border-image-slice: 16 fill;
+        border-image-width: 18px;
+        border-image-repeat: round;
+        image-rendering: pixelated;
+        color: #f2e3c4;
+      }
+      /* header = wood title bar */
+      #invHeader,
+      #ssHeader {
+        background: none;
+        border-style: solid;
+        border-width: 6px 12px;
+        border-color: transparent;
+        border-image-source: url("../assets/ui/titlebar.png");
+        border-image-slice: 6 12 fill;
+        border-image-width: 6px 12px;
+        border-image-repeat: round;
+        image-rendering: pixelated;
+        color: #ffe7b0;
+        text-shadow: 1px 1px 0 #3a230f;
+        letter-spacing: 1px;
+        margin-bottom: 6px;
+      }
+      /* wood buttons */
+      .invRelease,
+      #invToggle,
+      #stageToggle,
+      button.ssStage {
+        background: none;
+        border-style: solid;
+        border-width: 6px 12px;
+        border-color: transparent;
+        border-radius: 0;
+        border-image-source: url("../assets/ui/button.png");
+        border-image-slice: 6 12 fill;
+        border-image-width: 6px 12px;
+        border-image-repeat: round;
+        image-rendering: pixelated;
+        color: #ffe7b0;
+        text-shadow: 1px 1px 0 #3a230f;
+      }
+      .invRelease:hover,
+      #invToggle:hover,
+      #stageToggle:hover,
+      button.ssStage:hover {
+        background: none;
+        filter: brightness(1.14);
+      }
+      button.ssStage {
+        width: 38px;
+        height: 30px;
+        padding: 0;
+      }
+      button.ssStage.cur {
+        color: #ffd24b;
+        filter: brightness(1.2) saturate(1.2);
+      }
+      /* item / shard rows: a sunken dark slot look */
+      .invRow {
+        background: rgba(0, 0, 0, 0.34);
+        border: 1px solid #1a0e08;
+        box-shadow: inset 0 0 0 1px rgba(120, 80, 40, 0.35);
+        border-radius: 2px;
+      }
+      .invRow.ready {
+        border-color: #ffd24b;
+        box-shadow: inset 0 0 0 1px rgba(255, 210, 75, 0.5);
+      }
     </style>
   </head>
   <body>

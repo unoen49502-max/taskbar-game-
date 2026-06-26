@@ -40,10 +40,14 @@ const SPRITES = {
     faceRight: true,
     // thin dark outline, slightly faint (lower alpha) for subtle separation
     outline: { color: 0x100a16, thickness: 1, alpha: 0.5 },
-    // combined sheet (640x64 = 10 frames): idle 0-3, run 4-9
+    // combined sheet (640x64 = 10 frames): idle 0-3, run 4-9. walk/damage/down
+    // are separate sheets. damage/down are one-shot (loop:false).
     anims: {
       idle: { file: '../assets/hagumay_full_fix.png', start: 0, end: 3, fps: 6 },
       run: { file: '../assets/hagumay_full_fix.png', start: 4, end: 9, fps: 10 },
+      walk: { file: '../assets/hagumay_walk_fix.png', start: 0, end: 6, fps: 9 },
+      damage: { file: '../assets/hagumay_damage_fix.png', start: 0, end: 4, fps: 16, loop: false },
+      down: { file: '../assets/hagumay_down_fix.png', start: 0, end: 6, fps: 11, loop: false },
     },
   },
   accmarl: {
@@ -70,6 +74,7 @@ const HURT = {
   lean: 6, // px of render-only recoil offset, in the knockback direction
 };
 const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above ground)
+const DAMAGE_ANIM_TIME = 0.32; // how long the damage animation holds before returning
 
 // soft elliptical shadow under each unit's feet (render-only)
 const SHADOW = {
@@ -472,7 +477,7 @@ class BattleScene extends Phaser.Scene {
           key: animKey,
           frames: this.anims.generateFrameNumbers(texKey, { start, end }),
           frameRate: a.fps,
-          repeat: -1,
+          repeat: a.loop === false ? 0 : -1, // one-shot for damage/down
         });
       }
     }
@@ -529,9 +534,10 @@ class BattleScene extends Phaser.Scene {
       cooldownMax: stats.cooldown, // current full length (grows with hit-stun)
       vx: 0, // knockback velocity (world units/sec), decays via friction
       hopTime: 0, // remaining seconds of the visual hop arc
-      loop: 'idle', // which frame loop is currently playing ('idle' | 'run')
-      hurtTime: 0, // remaining seconds of the hit reaction (0 = none)
+      loop: 'idle', // which animation is currently playing
+      hurtTime: 0, // remaining seconds of the squash hit reaction (0 = none)
       hurtDir: 0, // recoil direction of the current reaction
+      damageTime: 0, // remaining seconds of the damage animation (units that have one)
       sprite,
     };
     unit.bars = this.makeBars(cfg.headHeight * cfg.scale);
@@ -657,7 +663,9 @@ class BattleScene extends Phaser.Scene {
   // Count down the hit-reaction timer for both units (render-only).
   tickReactions(dt) {
     for (const unit of [this.player, this.enemy]) {
-      if (unit && unit.hurtTime > 0) unit.hurtTime = Math.max(0, unit.hurtTime - dt);
+      if (!unit) continue;
+      if (unit.hurtTime > 0) unit.hurtTime = Math.max(0, unit.hurtTime - dt);
+      if (unit.damageTime > 0) unit.damageTime = Math.max(0, unit.damageTime - dt);
     }
   }
 
@@ -732,6 +740,11 @@ class BattleScene extends Phaser.Scene {
     this.flash(victim.sprite, 0xff6666);
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
+    // units with a damage animation play it (and skip the squash); others squash
+    if (victim.cfg.anims.damage) {
+      victim.damageTime = DAMAGE_ANIM_TIME;
+      victim.loop = null; // force the damage anim to (re)start this frame
+    }
 
     // attack effects, synced to the strike landing (enemy's is subdued)
     this.spawnAttackFx(attacker, victim);
@@ -978,12 +991,12 @@ class BattleScene extends Phaser.Scene {
     if (this.enemy) this.drawUnit(this.enemy);
   }
 
-  // Pick the base frame loop (idle/run) from game state and face the right way.
-  // Priority: the squash reaction (被弾) is layered on in drawUnit and does not
-  // change which loop plays, so the loop only ever switches idle<->run cleanly
-  // (guarded so it never restarts every frame and flickers).
+  // Pick the animation by priority and face the right way. Switching is guarded
+  // (unit.loop) so a loop never restarts every frame. Priority:
+  //   down (defeated) > damage (just hit) > run (long advance) > walk (re-close)
+  //   > idle. Falls back gracefully when a unit lacks an animation.
   updateUnitAnim(unit) {
-    const want = unit === this.player && this.playerIsRunning() ? 'run' : 'idle';
+    const want = this.desiredAnim(unit);
     if (unit.loop !== want) {
       unit.loop = want;
       unit.sprite.play(unit.cfg.key + '_' + want, true);
@@ -996,12 +1009,23 @@ class BattleScene extends Phaser.Scene {
     for (const s of unit.outline) s.setFlipX(flip);
   }
 
-  // The player plays its run loop whenever it's actually moving forward: while
-  // advancing to the next foe, and while re-closing the gap mid-fight (e.g.
-  // after a knockback). It's idle only when standing in range trading blows.
+  desiredAnim(unit) {
+    const a = unit.cfg.anims;
+    if (unit === this.player && this.state === 'down' && a.down) return 'down';
+    if (unit.damageTime > 0 && a.damage) return 'damage';
+    if (unit === this.player) {
+      if (a.run && this.playerIsRunning()) return 'run';
+      if (a.walk && this.playerIsWalking()) return 'walk';
+    }
+    return 'idle';
+  }
+
+  // run = long exploration move (advancing to the next foe / exiting the stage)
   playerIsRunning() {
-    if (!this.player.cfg.anims.run) return false;
-    if (this.state === 'advancing' || this.state === 'exiting') return true;
+    return this.state === 'advancing' || this.state === 'exiting';
+  }
+  // walk = short in-combat move, re-closing the gap (e.g. after a knockback)
+  playerIsWalking() {
     if (this.state === 'fighting' && this.enemy) {
       const gap = this.enemy.worldX - this.player.worldX;
       return gap > MOVE.ATTACK_RANGE + 1 && !this.isRecoiling(this.player);
@@ -1024,7 +1048,9 @@ class BattleScene extends Phaser.Scene {
     const sx = this.worldToScreenX(unit.worldX);
     // hit reaction (render-only): instant squash that eases back, plus a small
     // recoil lean in the knockback direction. Never affects worldX/combat.
-    const e = unit.hurtTime > 0 ? unit.hurtTime / HURT.duration : 0; // 1 -> 0
+    // squash/lean reaction only for units WITHOUT a damage animation (the player
+    // has one, so its damage anim conveys the hit instead of the squash)
+    const e = unit.hurtTime > 0 && !unit.cfg.anims.damage ? unit.hurtTime / HURT.duration : 0;
     unit.sprite.x = sx + unit.hurtDir * HURT.lean * e;
     unit.sprite.scaleX = unit.cfg.scale * (1 + HURT.squashX * e);
     unit.sprite.scaleY = unit.cfg.scale * (1 - HURT.squashY * e);

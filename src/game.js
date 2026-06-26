@@ -79,37 +79,62 @@ const SPRITES = {
 // frame meta: f=frames, bp=bottomPad(empty rows below feet), hh=headHeight
 // ----------------------------------------------------------------------------
 const ENEMY_ART = {
+  lizard: { f: 13, bp: 12, hh: 44 }, turtle: { f: 13, bp: 8, hh: 50 }, bat: { f: 11, bp: 11, hh: 44 },
+  cactus: { f: 11, bp: 7, hh: 51 }, beninoko: { f: 11, bp: 11, hh: 43 }, skeleton: { f: 13, bp: 9, hh: 47 },
+  beetle: { f: 13, bp: 16, hh: 32 }, flyeye: { f: 13, bp: 14, hh: 39 }, piranha: { f: 13, bp: 9, hh: 45 },
+  obake: { f: 13, bp: 10, hh: 44 }, bull: { f: 13, bp: 11, hh: 46 }, koakuma: { f: 13, bp: 14, hh: 37 },
+  kogoblin: { f: 9, bp: 11, hh: 45 }, necromancer: { f: 11, bp: 3, hh: 58 }, crystalem: { f: 9, bp: 6, hh: 53 },
+  darkknight: { f: 7, bp: 8, hh: 47 }, slimeg: { f: 13, bp: 9, hh: 45 }, slimec: { f: 13, bp: 10, hh: 43 },
+  gearorb: { f: 13, bp: 7, hh: 51 }, boltorb: { f: 13, bp: 10, hh: 45 }, fireorb: { f: 13, bp: 9, hh: 46 },
   crow_black: { f: 13, bp: 5, hh: 55 }, crow_gold: { f: 13, bp: 6, hh: 53 }, crow_silver: { f: 13, bp: 5, hh: 55 },
-  beninoko: { f: 11, bp: 11, hh: 43 }, kogoblin: { f: 9, bp: 11, hh: 45 }, fishman: { f: 7, bp: 9, hh: 47 },
-  donutmon: { f: 9, bp: 10, hh: 45 }, peromon: { f: 9, bp: 6, hh: 52 }, gumimon: { f: 9, bp: 4, hh: 55 },
-  crystalem: { f: 9, bp: 6, hh: 53 }, obake: { f: 13, bp: 10, hh: 44 }, anubis: { f: 7, bp: 6, hh: 54 },
-  sphinx: { f: 11, bp: 8, hh: 49 }, phoenix: { f: 11, bp: 3, hh: 57 }, akadevi: { f: 7, bp: 7, hh: 51 },
-  tenshi: { f: 12, bp: 8, hh: 50 }, datten: { f: 13, bp: 4, hh: 56 }, yamidra: { f: 13, bp: 8, hh: 49 },
-  micmon: { f: 7, bp: 13, hh: 43 }, mixmon: { f: 7, bp: 18, hh: 30 }, cammon: { f: 7, bp: 17, hh: 32 }, panmon: { f: 5, bp: 12, hh: 44 },
+  crow_purple: { f: 13, bp: 5, hh: 54 }, crow_blue: { f: 13, bp: 5, hh: 55 }, crow_red: { f: 12, bp: 6, hh: 54 },
+  clapper: { f: 9, bp: 16, hh: 37 }, onair: { f: 7, bp: 20, hh: 27 }, mixmon: { f: 7, bp: 18, hh: 30 },
+  gamepad: { f: 7, bp: 15, hh: 34 }, cammon: { f: 7, bp: 17, hh: 32 }, webcam: { f: 7, bp: 15, hh: 36 },
+  headphone: { f: 7, bp: 11, hh: 45 }, micmon: { f: 7, bp: 13, hh: 43 }, stapler: { f: 7, bp: 18, hh: 30 },
+  scissors: { f: 7, bp: 11, hh: 42 }, cutter: { f: 4, bp: 13, hh: 41 }, pen: { f: 5, bp: 10, hh: 46 },
+  mug: { f: 7, bp: 16, hh: 40 }, panmon: { f: 5, bp: 12, hh: 44 }, akadevi: { f: 7, bp: 7, hh: 51 },
+  spikeye: { f: 5, bp: 11, hh: 45 }, pmush: { f: 7, bp: 11, hh: 44 }, skelsword: { f: 7, bp: 12, hh: 41 },
+  mimic: { f: 7, bp: 10, hh: 44 }, metalgolem: { f: 9, bp: 12, hh: 43 }, pghost: { f: 9, bp: 6, hh: 53 },
+  yamidra: { f: 13, bp: 8, hh: 49 }, griffin: { f: 13, bp: 11, hh: 44 }, tenshi: { f: 12, bp: 8, hh: 50 },
+  demon: { f: 12, bp: 11, hh: 44 }, tentacle: { f: 7, bp: 9, hh: 50 }, beholder: { f: 7, bp: 6, hh: 55 },
+  manyeye: { f: 7, bp: 12, hh: 41 }, moth: { f: 7, bp: 9, hh: 47 }, fishman: { f: 7, bp: 9, hh: 47 },
+  lich: { f: 11, bp: 3, hh: 60 }, phoenix: { f: 11, bp: 3, hh: 57 }, cerberus: { f: 11, bp: 7, hh: 51 },
+  sphinx: { f: 11, bp: 8, hh: 49 }, hydra: { f: 13, bp: 3, hh: 57 }, unicorn: { f: 7, bp: 5, hh: 56 },
+  harpy: { f: 7, bp: 2, hh: 59 }, minotaur: { f: 7, bp: 3, hh: 57 }, medusa: { f: 7, bp: 6, hh: 52 },
+  naga: { f: 7, bp: 3, hh: 59 }, anubis: { f: 7, bp: 6, hh: 54 }, cyclops: { f: 7, bp: 6, hh: 53 },
+  candydevil: { f: 9, bp: 8, hh: 49 }, donutmon: { f: 9, bp: 10, hh: 45 }, cupcake: { f: 9, bp: 4, hh: 56 },
+  rockgolem: { f: 9, bp: 8, hh: 48 }, peromon: { f: 9, bp: 6, hh: 52 }, gumimon: { f: 9, bp: 4, hh: 55 },
+  datten: { f: 13, bp: 4, hh: 56 }, ankoku: { f: 12, bp: 4, hh: 57 }, shito: { f: 13, bp: 6, hh: 58 },
+  vampire: { f: 13, bp: 8, hh: 51 },
 };
 const ENEMY_DEF = [
-  ['crow_black', 'クロガラス', 0.85, 58],
-  ['crow_gold', 'コガネガラス', 0.9, 60],
-  ['crow_silver', 'シロガネガラス', 0.9, 60],
-  ['beninoko', 'ベニノコ', 0.85, 50],
-  ['kogoblin', 'コゴブリン', 0.85, 56],
-  ['fishman', 'サカナビト', 0.85, 60],
-  ['donutmon', 'ドーナツン', 0.8, 54],
-  ['peromon', 'ペロキャンディ', 0.8, 50],
-  ['gumimon', 'グミベア', 0.85, 56],
-  ['crystalem', 'クリスタルゴーレム', 0.95, 72],
-  ['obake', 'おばけちゃん', 0.85, 56],
-  ['anubis', 'アヌビス兵', 0.95, 72],
-  ['sphinx', 'スフィンクス', 1.0, 82],
-  ['phoenix', 'フェニックス', 0.95, 74],
-  ['akadevi', 'レッドデビル', 0.85, 58],
-  ['tenshi', '守護天使', 0.95, 72],
-  ['datten', '堕天使', 0.95, 74],
-  ['yamidra', 'ダークドラゴン', 1.0, 84],
-  ['micmon', 'ハウリンマイク', 0.8, 50],
-  ['mixmon', 'サウンドミキサー', 0.85, 56],
-  ['cammon', 'のぞきカメラ', 0.85, 54],
-  ['panmon', '呪いのフライパン', 0.8, 52],
+  ['lizard', 'リザード', 0.85, 58], ['turtle', 'カメよろい', 0.85, 56], ['bat', 'むらさきコウモリ', 0.8, 50],
+  ['cactus', 'サボテンマン', 0.9, 64], ['beninoko', 'ベニノコ', 0.85, 50], ['skeleton', 'スケルトン', 0.85, 58],
+  ['beetle', 'カブトン', 0.8, 52], ['flyeye', 'とびめだま', 0.8, 52], ['piranha', 'パックンソウ', 0.85, 56],
+  ['obake', 'おばけちゃん', 0.85, 56], ['bull', 'あばれうし', 0.9, 64], ['koakuma', 'こあくま', 0.85, 56],
+  ['kogoblin', 'コゴブリン', 0.85, 56], ['necromancer', 'ネクロマンサー', 0.95, 70], ['crystalem', 'クリスタルゴーレム', 0.95, 72],
+  ['darkknight', 'やみの騎士', 0.95, 70], ['slimeg', 'みどりスライム', 0.85, 50], ['slimec', 'クリスタルスライム', 0.85, 52],
+  ['gearorb', 'ハグルマだま', 0.85, 56], ['boltorb', 'いかずちだま', 0.85, 56], ['fireorb', 'ほのおだま', 0.85, 56],
+  ['crow_black', 'クロガラス', 0.85, 58], ['crow_gold', 'コガネガラス', 0.9, 60], ['crow_silver', 'シロガネガラス', 0.9, 60],
+  ['crow_purple', 'ムラサキガラス', 0.9, 60], ['crow_blue', 'アオガラス', 0.9, 60], ['crow_red', 'アカガラス', 0.9, 60],
+  ['clapper', 'カチンコ', 0.8, 50], ['onair', 'オンエア', 0.8, 54], ['mixmon', 'サウンドミキサー', 0.85, 56],
+  ['gamepad', 'コントローラ', 0.8, 52], ['cammon', 'のぞきカメラ', 0.85, 54], ['webcam', 'ウェブカメラ', 0.8, 50],
+  ['headphone', 'ヘッドホン', 0.8, 52], ['micmon', 'ハウリンマイク', 0.8, 50], ['stapler', 'ホッチキス魔', 0.8, 52],
+  ['scissors', 'ハサミ魔', 0.8, 50], ['cutter', 'カッター魔', 0.8, 50], ['pen', 'ペン魔', 0.8, 48],
+  ['mug', 'のろいのマグ', 0.8, 50], ['panmon', '呪いのフライパン', 0.8, 52], ['akadevi', 'レッドデビル', 0.85, 58],
+  ['spikeye', 'トゲめだま', 0.85, 56], ['pmush', 'どくキノコ', 0.85, 56], ['skelsword', 'ガイコツ剣士', 0.85, 60],
+  ['mimic', 'ミミック', 0.85, 58], ['metalgolem', 'メタルゴーレム', 0.95, 72], ['pghost', 'むらさきゆうれい', 0.85, 56],
+  ['yamidra', 'ダークドラゴン', 1.0, 84], ['griffin', 'グリフォン', 0.95, 74], ['tenshi', '守護天使', 0.95, 72],
+  ['demon', 'デーモン', 0.95, 72], ['tentacle', 'しょくしゅかい', 0.9, 66], ['beholder', 'ひとつめだま', 0.9, 64],
+  ['manyeye', 'マルチアイ', 0.9, 64], ['moth', 'どくガ', 0.85, 60], ['fishman', 'サカナビト', 0.85, 60],
+  ['lich', 'リッチ', 0.95, 72], ['phoenix', 'フェニックス', 0.95, 74], ['cerberus', 'ケルベロス', 1.0, 82],
+  ['sphinx', 'スフィンクス', 1.0, 82], ['hydra', 'ヒュドラ', 1.0, 84], ['unicorn', 'やみユニコーン', 0.95, 74],
+  ['harpy', 'ハーピー', 0.9, 64], ['minotaur', 'ミノタウロス', 0.95, 72], ['medusa', 'メデューサ', 0.9, 64],
+  ['naga', 'ナーガ', 0.95, 72], ['anubis', 'アヌビス兵', 0.95, 72], ['cyclops', 'サイクロプス', 1.0, 80],
+  ['candydevil', 'キャンディデビル', 0.85, 58], ['donutmon', 'ドーナツン', 0.8, 54], ['cupcake', 'カップケーキ魔', 0.8, 54],
+  ['rockgolem', 'いわゴーレム', 0.95, 74], ['peromon', 'ペロキャンディ', 0.8, 50], ['gumimon', 'グミベア', 0.85, 56],
+  ['datten', '堕天使', 0.95, 74], ['ankoku', 'あんこく天使', 0.95, 74], ['shito', 'やみの使徒', 0.95, 74],
+  ['vampire', 'ヴァンパイア', 1.0, 84],
 ];
 for (const [id, name, scale, range] of ENEMY_DEF) {
   const a = ENEMY_ART[id];
@@ -124,19 +149,19 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
 // (appears from stage 1 onward); gold/silver crows are rare global spawns. accmarl
 // (the collectible) is kept in every pool so カケラ collection keeps flowing.
 const ENEMY_POOLS = [
-  ['accmarl', 'beninoko', 'kogoblin'], // 0 花畑
-  ['accmarl', 'donutmon', 'peromon'], // 1 キャンディの森
-  ['accmarl', 'fishman', 'beninoko'], // 2 ビーチ
-  ['accmarl', 'crystalem'], // 3 クリスタルの洞窟
-  ['accmarl', 'obake', 'beninoko'], // 4 おもちゃの町
-  ['accmarl', 'obake'], // 5 星空のビーチ
-  ['accmarl', 'anubis', 'sphinx'], // 6 砂漠
-  ['accmarl', 'phoenix', 'akadevi'], // 7 火山
-  ['accmarl', 'tenshi', 'crystalem'], // 8 凍てついた聖域
-  ['accmarl', 'donutmon', 'gumimon', 'akadevi'], // 9 デビルキャンディ工場
-  ['accmarl', 'datten', 'yamidra'], // 10 堕ちた天国
-  ['accmarl', 'micmon', 'mixmon'], // 11 レコーディングスタジオ
-  ['accmarl', 'cammon', 'panmon'], // 12 自宅
+  ['accmarl', 'lizard', 'turtle', 'cactus', 'beninoko', 'beetle', 'kogoblin', 'piranha', 'bull', 'skeleton', 'pmush'], // 0 花畑
+  ['accmarl', 'donutmon', 'peromon', 'candydevil', 'cupcake', 'gumimon'], // 1 キャンディの森
+  ['accmarl', 'fishman', 'piranha', 'turtle', 'bat', 'crow_blue', 'tentacle'], // 2 ビーチ
+  ['accmarl', 'crystalem', 'slimeg', 'slimec', 'gearorb', 'beholder', 'mimic', 'rockgolem'], // 3 クリスタルの洞窟
+  ['accmarl', 'beetle', 'flyeye', 'spikeye', 'mimic', 'gamepad', 'koakuma'], // 4 おもちゃの町
+  ['accmarl', 'obake', 'pghost', 'flyeye', 'manyeye', 'crow_purple', 'harpy', 'moth'], // 5 星空のビーチ
+  ['accmarl', 'anubis', 'sphinx', 'naga', 'medusa', 'cactus', 'cyclops', 'skelsword', 'minotaur'], // 6 砂漠
+  ['accmarl', 'phoenix', 'akadevi', 'koakuma', 'demon', 'fireorb', 'crow_red', 'cerberus', 'hydra'], // 7 火山
+  ['accmarl', 'tenshi', 'crystalem', 'boltorb', 'griffin', 'harpy', 'unicorn'], // 8 凍てついた聖域
+  ['accmarl', 'candydevil', 'cupcake', 'gumimon', 'mug', 'koakuma', 'metalgolem'], // 9 デビルキャンディ工場
+  ['accmarl', 'datten', 'ankoku', 'shito', 'vampire', 'yamidra', 'lich', 'necromancer', 'demon', 'darkknight', 'skeleton'], // 10 堕ちた天国
+  ['accmarl', 'micmon', 'mixmon', 'clapper', 'onair', 'webcam', 'headphone'], // 11 レコーディングスタジオ
+  ['accmarl', 'cammon', 'panmon', 'gamepad', 'stapler', 'scissors', 'cutter', 'pen', 'mug'], // 12 自宅
 ];
 const RARE_CROW = { gold: 0.02, silver: 0.04 }; // 金=2% / 銀=4% (どのステージでも低確率)
 

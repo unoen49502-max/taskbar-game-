@@ -91,6 +91,13 @@ const SHADOW = {
 // loops back to stage 1. killsToClear = foes to defeat to clear a stage.
 const STAGE = { perMap: 5, total: 15, killsToClear: 5 };
 
+// --- stage-clear sequence ---
+const CLEAR = {
+  bannerTime: 1.4, // seconds the "STAGE CLEAR!" celebration holds before exit
+  exitSpeed: 380, // run speed (world u/s) while the party leaves the screen
+  offMargin: 90, // px past the right edge before the transition fires
+};
+
 // --- tentative level system ---
 // Defeating foes grants XP; leveling raises the player's HP/ATK. Enemies scale
 // up per stage so leveling is needed to keep clearing. All placeholder numbers.
@@ -306,6 +313,19 @@ class BattleScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(45)
+      .setVisible(false);
+    // "STAGE CLEAR!" celebration banner (separate object so it can pop/animate)
+    this.clearText = this.add
+      .text(VIEW_W / 2, VIEW_H / 2 - 8, 'STAGE CLEAR!', {
+        fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+        fontSize: '24px',
+        color: '#ffe08a',
+        fontStyle: 'bold',
+        stroke: '#5a3a10',
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5)
+      .setDepth(46)
       .setVisible(false);
 
     this.maxStageReached = this.stage; // highest stage reached (for stage select)
@@ -550,15 +570,88 @@ class BattleScene extends Phaser.Scene {
       this.stepKnockback(dt); // integrate launch velocity + hop first
       this.stepMovement(dt);
       this.stepCombat(dt);
+    } else if (this.state === 'clear') {
+      this.timer -= dt; // hold on the STAGE CLEAR celebration, then walk off
+      if (this.timer <= 0) this.state = 'exiting';
+    } else if (this.state === 'exiting') {
+      this.stepExit(dt);
     } else if (this.state === 'down') {
       this.timer -= dt;
       if (this.timer <= 0) this.resetStage();
     }
 
     this.tickReactions(dt); // let hit reactions resolve in every state
-    this.stepCamera(dt);
+    // camera is frozen during the clear celebration + exit (the party walks out
+    // of the held frame); it follows again from the next stage's entrance.
+    if (this.state !== 'clear' && this.state !== 'exiting') this.stepCamera(dt);
     this.draw();
     this.drawDebug();
+  }
+
+  // Stage cleared: celebrate, then the player (and future allies) run off-screen.
+  startStageClear() {
+    this.state = 'clear';
+    this.timer = CLEAR.bannerTime;
+    this.showClearBanner();
+  }
+
+  // Run the party to the right, off the (frozen) screen, then go to next stage.
+  stepExit(dt) {
+    this.player.worldX += CLEAR.exitSpeed * dt;
+    if (this.worldToScreenX(this.player.worldX) > VIEW_W + CLEAR.offMargin) {
+      this.doStageTransition();
+    }
+  }
+
+  doStageTransition() {
+    this.advanceStage(); // bump stage/map (+ swap background), show stage banner
+    this.player.hp = this.player.maxHp; // refreshed for the new stage
+    this.player.cooldown = this.player.interval;
+    this.player.cooldownMax = this.player.interval;
+    this.player.vx = 0;
+    this.player.hopTime = 0;
+    this.player.worldX = MOVE.PLAYER_START_X;
+    this.cameraX = this.player.worldX - CAM.START_BEHIND; // enter from the left
+    this.beginAdvance();
+  }
+
+  showClearBanner() {
+    const b = this.clearText;
+    this.tweens.killTweensOf(b);
+    b.setVisible(true).setAlpha(1).setScale(0.5);
+    this.tweens.add({ targets: b, scale: 1.1, duration: 260, ease: 'Back.Out' });
+    this.tweens.add({
+      targets: b,
+      alpha: 0,
+      delay: 950,
+      duration: 450,
+      onComplete: () => b.setVisible(false),
+    });
+    this.spawnClearSparkles();
+  }
+
+  // a few gold sparkles rising around the player for the clear celebration
+  spawnClearSparkles() {
+    const cx = this.worldToScreenX(this.player.worldX);
+    const cy = SPRITE_BASELINE_Y - 26;
+    for (let i = 0; i < 8; i++) {
+      const t = this.add
+        .text(cx + (Math.random() * 70 - 35), cy + (Math.random() * 24 - 12), '✦', {
+          fontFamily: 'Segoe UI, system-ui, sans-serif',
+          fontSize: 8 + Math.floor(Math.random() * 8) + 'px',
+          color: i % 2 ? '#ffe08a' : '#fff4c8',
+        })
+        .setOrigin(0.5)
+        .setDepth(44);
+      this.tweens.add({
+        targets: t,
+        y: t.y - 24 - Math.random() * 16,
+        alpha: 0,
+        duration: 700 + Math.random() * 400,
+        ease: 'Quad.Out',
+        onComplete: () => t.destroy(),
+      });
+    }
   }
 
   // Count down the hit-reaction timer for both units (render-only).
@@ -708,10 +801,10 @@ class BattleScene extends Phaser.Scene {
         if (got > 0) this.spawnShardPopup(dropX, dropY, got);
       }
       this.gainXp(LEVEL.xpPerKill); // XP -> level up (raises HP/ATK)
-      if (this.stageKills >= STAGE.killsToClear) this.advanceStage();
       this.destroyUnit(this.enemy);
       this.enemy = null;
-      this.beginAdvance();
+      if (this.stageKills >= STAGE.killsToClear) this.startStageClear();
+      else this.beginAdvance();
     } else {
       // player down — pause, then revive
       this.state = 'down';
@@ -908,7 +1001,7 @@ class BattleScene extends Phaser.Scene {
   // after a knockback). It's idle only when standing in range trading blows.
   playerIsRunning() {
     if (!this.player.cfg.anims.run) return false;
-    if (this.state === 'advancing') return true;
+    if (this.state === 'advancing' || this.state === 'exiting') return true;
     if (this.state === 'fighting' && this.enemy) {
       const gap = this.enemy.worldX - this.player.worldX;
       return gap > MOVE.ATTACK_RANGE + 1 && !this.isRecoiling(this.player);

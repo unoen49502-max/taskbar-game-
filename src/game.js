@@ -38,6 +38,8 @@ const SPRITES = {
     bottomPad: 2,
     headHeight: 35,
     faceRight: true,
+    // a light silhouette outline behind the sprite for visibility (dark char)
+    outline: { color: 0xfdf6e3, thickness: 2, alpha: 1 },
     anims: {
       idle: { file: '../assets/hagumay_idle_fix.png', start: 0, end: 3, fps: 6 },
       run: { file: '../assets/hagumay_run_fix.png', start: 0, end: 5, fps: 10 },
@@ -363,6 +365,26 @@ class BattleScene extends Phaser.Scene {
     // Feet rest on the baseline; origin bottom-centre so the knockback hop and
     // ground alignment are simple. Source art assumed to face RIGHT, so a unit
     // that attacks toward -X is mirrored to face its target.
+    // optional outline: offset solid-tint silhouettes drawn behind the sprite
+    const outline = [];
+    if (cfg.outline) {
+      const t = cfg.outline.thickness || 2;
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+      for (const [dx, dy] of dirs) {
+        const s = this.add
+          .sprite(0, SPRITE_BASELINE_Y, cfg.key + '_idle_tex')
+          .setOrigin(0.5, 1)
+          .setScale(cfg.scale)
+          .setDepth(-1) // behind the unit, in front of the background
+          .setTintFill(cfg.outline.color)
+          .setAlpha(cfg.outline.alpha == null ? 1 : cfg.outline.alpha);
+        s.play(cfg.key + '_idle');
+        s.ox = dx * t;
+        s.oy = dy * t;
+        outline.push(s);
+      }
+    }
+
     const sprite = this.add
       .sprite(0, SPRITE_BASELINE_Y, cfg.key + '_idle_tex')
       .setOrigin(0.5, 1)
@@ -370,6 +392,7 @@ class BattleScene extends Phaser.Scene {
     sprite.play(cfg.key + '_idle');
 
     const unit = {
+      outline,
       worldX,
       speed,
       facing,
@@ -704,6 +727,7 @@ class BattleScene extends Phaser.Scene {
   }
 
   destroyUnit(unit) {
+    for (const s of unit.outline) s.destroy();
     unit.sprite.destroy();
     unit.bars.hpBg.destroy();
     unit.bars.hpFill.destroy();
@@ -751,10 +775,13 @@ class BattleScene extends Phaser.Scene {
     if (unit.loop !== want) {
       unit.loop = want;
       unit.sprite.play(unit.cfg.key + '_' + want, true);
+      for (const s of unit.outline) s.play(unit.cfg.key + '_' + want, true);
     }
     // facing: flip only if the source's default direction disagrees
     const dir = this.visualFacing(unit);
-    unit.sprite.setFlipX(unit.cfg.faceRight ? dir < 0 : dir > 0);
+    const flip = unit.cfg.faceRight ? dir < 0 : dir > 0;
+    unit.sprite.setFlipX(flip);
+    for (const s of unit.outline) s.setFlipX(flip);
   }
 
   // The player plays its run loop whenever it's actually moving forward: while
@@ -794,6 +821,13 @@ class BattleScene extends Phaser.Scene {
     const restY = SPRITE_BASELINE_Y + unit.cfg.bottomPad * unit.cfg.scale;
     const hopP = unit.hopTime > 0 ? 1 - unit.hopTime / KNOCK.hopDuration : 0;
     unit.sprite.y = restY - KNOCK.hopHeight * Math.sin(Math.PI * hopP);
+    // outline silhouettes follow the sprite, offset by their thickness
+    for (const s of unit.outline) {
+      s.x = unit.sprite.x + s.ox;
+      s.y = unit.sprite.y + s.oy;
+      s.scaleX = unit.sprite.scaleX;
+      s.scaleY = unit.sprite.scaleY;
+    }
     const b = unit.bars;
     // HP
     const hpRatio = Phaser.Math.Clamp(unit.hp / unit.maxHp, 0, 1);

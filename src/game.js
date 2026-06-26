@@ -48,6 +48,10 @@ const SPRITES = {
       walk: { file: '../assets/hagumay_walk_fix.png', start: 0, end: 6, fps: 9 },
       damage: { file: '../assets/hagumay_damage_fix.png', start: 0, end: 4, fps: 16, loop: false },
       down: { file: '../assets/hagumay_down_fix.png', start: 0, end: 6, fps: 11, loop: false },
+      // two attack motions (7 frames each); one is picked at random per swing and
+      // its playback is time-stretched to the attack pace (see ATTACK_ANIM).
+      attack: { file: '../assets/hagumay_attack_fix.png', start: 0, end: 6, fps: 14, loop: false },
+      attack2: { file: '../assets/hagumay_hornattack_fix.png', start: 0, end: 6, fps: 14, loop: false },
     },
   },
   accmarl: {
@@ -75,6 +79,10 @@ const HURT = {
 };
 const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above ground)
 const DAMAGE_ANIM_TIME = 0.32; // how long the damage animation holds before returning
+// Player attack motion: pick one of two sheets at random and stretch its
+// playback to the attack pace (a fraction of the cooldown interval), clamped so
+// it stays snappy regardless of how fast/slow the current interval is.
+const ATTACK_ANIM = { fraction: 0.62, minMs: 300, maxMs: 600 };
 
 // soft elliptical shadow under each unit's feet (render-only)
 const SHADOW = {
@@ -544,6 +552,9 @@ class BattleScene extends Phaser.Scene {
       hurtTime: 0, // remaining seconds of the squash hit reaction (0 = none)
       hurtDir: 0, // recoil direction of the current reaction
       damageTime: 0, // remaining seconds of the damage animation (units that have one)
+      attackTime: 0, // remaining seconds of the current attack motion (player)
+      attackAnim: null, // which of the two attack sheets is playing this swing
+      attackDurationMs: 0, // playback length of that swing (matched to attack pace)
       sprite,
     };
     unit.bars = this.makeBars(cfg.headHeight * cfg.scale);
@@ -689,6 +700,7 @@ class BattleScene extends Phaser.Scene {
       if (!unit) continue;
       if (unit.hurtTime > 0) unit.hurtTime = Math.max(0, unit.hurtTime - dt);
       if (unit.damageTime > 0) unit.damageTime = Math.max(0, unit.damageTime - dt);
+      if (unit.attackTime > 0) unit.attackTime = Math.max(0, unit.attackTime - dt);
     }
   }
 
@@ -758,6 +770,10 @@ class BattleScene extends Phaser.Scene {
     attacker.cooldown = attacker.interval;
     attacker.cooldownMax = attacker.interval;
 
+    // attacker's swing motion: pick one of the available attack sheets at random
+    // and stretch its playback to the attack pace. (Only the player has these.)
+    this.triggerAttackMotion(attacker);
+
     // damage (brief red tint + squash/recoil reaction on the victim)
     victim.hp -= attacker.atk;
     this.flash(victim.sprite, 0xff6666);
@@ -785,6 +801,26 @@ class BattleScene extends Phaser.Scene {
     victim.cooldownMax += KNOCK.stunExtend;
 
     if (victim.hp <= 0) this.onDefeated(victim);
+  }
+
+  // Choose a random attack motion for the attacker and time it to the attack
+  // pace. desiredAnim() then shows it for attackTime seconds; updateUnitAnim()
+  // plays it stretched to attackDurationMs. No-op for units without attack art.
+  triggerAttackMotion(attacker) {
+    const a = attacker.cfg.anims;
+    const opts = [];
+    if (a.attack) opts.push('attack');
+    if (a.attack2) opts.push('attack2');
+    if (!opts.length) return;
+    const ms = Phaser.Math.Clamp(
+      attacker.interval * 1000 * ATTACK_ANIM.fraction,
+      ATTACK_ANIM.minMs,
+      ATTACK_ANIM.maxMs
+    );
+    attacker.attackAnim = opts[(Math.random() * opts.length) | 0];
+    attacker.attackDurationMs = ms;
+    attacker.attackTime = ms / 1000;
+    attacker.loop = null; // force the swing to (re)start this frame
   }
 
   // Spawn the hit effect at the contact point on the victim's near side (the
@@ -1023,8 +1059,17 @@ class BattleScene extends Phaser.Scene {
     const want = this.desiredAnim(unit);
     if (unit.loop !== want) {
       unit.loop = want;
-      unit.sprite.play(unit.cfg.key + '_' + want, true);
-      for (const s of unit.outline) s.play(unit.cfg.key + '_' + want, true);
+      const key = unit.cfg.key + '_' + want;
+      // attack motions play stretched to the attack pace (duration override);
+      // every other animation plays at its authored frame rate.
+      if ((want === 'attack' || want === 'attack2') && unit.attackDurationMs > 0) {
+        const cfg = { key, duration: unit.attackDurationMs };
+        unit.sprite.play(cfg);
+        for (const s of unit.outline) s.play(cfg);
+      } else {
+        unit.sprite.play(key, true);
+        for (const s of unit.outline) s.play(key, true);
+      }
     }
     // facing: flip only if the source's default direction disagrees
     const dir = this.visualFacing(unit);
@@ -1037,6 +1082,15 @@ class BattleScene extends Phaser.Scene {
     const a = unit.cfg.anims;
     if (unit === this.player && this.state === 'down' && a.down) return 'down';
     if (unit.damageTime > 0 && a.damage) return 'damage';
+    // mid-combat swing (one of two motions, picked per attack)
+    if (
+      unit === this.player &&
+      this.state === 'fighting' &&
+      unit.attackTime > 0 &&
+      unit.attackAnim &&
+      a[unit.attackAnim]
+    )
+      return unit.attackAnim;
     if (unit === this.player) {
       if (a.run && this.playerIsRunning()) return 'run';
       if (a.walk && this.playerIsWalking()) return 'walk';

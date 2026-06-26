@@ -6,6 +6,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('tbh', {
   // dev override: start at a given stage (for verifying each biome)
   startStage: Number(process.env.TBH_STAGE) || 1,
+  // dev: render only the background (hide units/HUD) to snapshot each biome
+  bgOnly: !!process.env.TBH_BGSHOT,
   setIgnore: (ignore) => ipcRenderer.send('tbh:set-ignore', !!ignore),
   // drag the overlay by the band: main reads the real cursor, renderer ticks
   dragStart: () => ipcRenderer.send('tbh:drag-start'),

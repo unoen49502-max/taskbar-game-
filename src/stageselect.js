@@ -40,7 +40,7 @@
       const reached = first <= inf.maxReached;
       const cleared = Math.max(0, Math.min(perMap, inf.maxReached - bi * perMap));
       const hasCur = inf.current >= first && inf.current < first + perMap;
-      const tile = "url('../assets/ui/maptile_" + bi + ".png')";
+      const tile = "url('../assets/ui/mapbg_" + bi + ".png')";
       if (reached) {
         html +=
           '<button class="ssArea' + (hasCur ? ' cur' : '') + '" data-bi="' + bi + '">' +
@@ -124,7 +124,7 @@
       html +=
         '<div class="ssBand" style="top:' + top + 'px;height:' + (bot - top) + 'px;' +
         "background-image:linear-gradient(rgba(8,16,14,.36),rgba(8,16,14,.36))," +
-        "url('../assets/ui/maptile_" + bi + ".png')\"></div>";
+        "url('../assets/ui/mapbg_" + bi + ".png')\"></div>";
     }
 
     // dashed trail through every node centre

@@ -32,6 +32,7 @@
     toggleBtn.textContent = '☰';
     toggleBtn.title = 'メニュー';
     toggleBtn.addEventListener('click', () => setExpanded(!expanded));
+    if (tbh.bgOnly) toggleBtn.style.display = 'none'; // background-snapshot mode
     document.body.appendChild(toggleBtn);
 
     // one panel above the band: header, tabs (items / 図鑑 / ステージ), then the list

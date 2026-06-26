@@ -349,6 +349,26 @@ class BattleScene extends Phaser.Scene {
     this.maxStageReached = this.stage; // highest stage reached (for stage select)
     window.TBHGame = this; // expose to the DOM UI (inventory / stage select)
 
+    // dev background-snapshot mode: hide every sprite/HUD so only the biome
+    // background paints (used to grab each biome's battle backdrop for the map).
+    if (window.tbh && window.tbh.bgOnly) {
+      this.bgOnly = true;
+      const hide = (u) => {
+        if (!u) return;
+        u.sprite.setVisible(false);
+        u.outline.forEach((s) => s.setVisible(false));
+        u.shadow.setVisible(false);
+        const b = u.bars;
+        [b.hpBg, b.hpFill, b.cdBg, b.cdFill].forEach((r) => r.setVisible(false));
+      };
+      hide(this.player);
+      hide(this.enemy);
+      this.stageText.setVisible(false);
+      this.statusText.setVisible(false);
+      this.bannerText.setVisible(false);
+      this.clearText.setVisible(false);
+    }
+
     this.draw();
     this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
   }
@@ -585,6 +605,11 @@ class BattleScene extends Phaser.Scene {
     const dt = Math.min(deltaMs / 1000, 0.05); // clamp big stalls
     this.bgTime += dt * 30; // ~0.5 per 60fps frame, matching the source animation
     this.elapsedSec = (this.elapsedSec || 0) + dt; // real-time clock for map_2 anims
+
+    if (this.bgOnly) {
+      this.draw(); // snapshot mode: animate + paint the background only
+      return;
+    }
 
     if (this.state === 'entering') {
       this.stepEnter(dt); // walk in from the left edge (camera held)

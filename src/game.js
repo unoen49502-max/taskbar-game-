@@ -144,7 +144,14 @@ const MAPS = [
       { key: 'beach_palm', file: '../assets/beach/beach-layer-palm.png', role: 'palm' },
     ],
   },
+  // map_2 biomes: self-contained procedural HTMLs run via the Maps2 sandbox
+  // loader (animated2 = factory name). They draw their own 5 layers internally.
+  { name: 'キャンディの森', scale: 1.25, cropTop: 50, animated2: 'candyForest' },
+  { name: '星空ビーチ', scale: 1.25, cropTop: 50, animated2: 'starryBeach' },
+  { name: 'クリスタル洞窟', scale: 1.25, cropTop: 50, animated2: 'crystalCave' },
+  { name: 'おもちゃの町', scale: 1.25, cropTop: 50, animated2: 'toyTown' },
 ];
+STAGE.total = MAPS.length * STAGE.perMap; // 7 biomes x 5 = 35 stages
 
 // ----------------------------------------------------------------------------
 // Tunables (all gathered here for easy adjustment later)
@@ -213,6 +220,7 @@ class BattleScene extends Phaser.Scene {
       }
     }
     for (const map of MAPS) {
+      if (!map.layers) continue; // map_2 biomes draw their own layers internally
       for (const layer of map.layers) this.load.image(layer.key, layer.file);
     }
     // Don't crash silently if an asset is missing — log and continue.
@@ -317,10 +325,29 @@ class BattleScene extends Phaser.Scene {
     }
     this.animCompose = null;
     this.animCanvas = null;
+    this.animMap2 = null;
     const map = MAPS[idx];
     this.currentMap = map;
 
-    if (map.animated) {
+    if (map.animated2) {
+      // self-contained map_2 biome: the sandboxed factory draws straight into
+      // the CanvasTexture's canvas; we just feed it camera + time and display it.
+      const key = 'anim2_' + map.animated2;
+      const cv = this.textures.createCanvas(key, Scenery.W, Scenery.H);
+      this.animTexKey = key;
+      this.animCanvas = cv;
+      this.animMap2 = Maps2.create(map.animated2, cv.canvas);
+      const dispW = Scenery.W * map.scale;
+      const copies = Math.ceil(VIEW_W / dispW) + 1;
+      for (let i = 0; i < copies; i++) {
+        const img = this.add
+          .image(i * dispW, -map.cropTop * map.scale, key)
+          .setOrigin(0, 0)
+          .setScale(map.scale)
+          .setDepth(-30);
+        this.bgObjects.push(img);
+      }
+    } else if (map.animated) {
       // gather the static layer PNGs as source images for the compositor
       const imgs = {};
       for (const layer of map.layers) imgs[layer.role] = this.textures.get(layer.key).getSourceImage();
@@ -474,6 +501,7 @@ class BattleScene extends Phaser.Scene {
   update(time, deltaMs) {
     const dt = Math.min(deltaMs / 1000, 0.05); // clamp big stalls
     this.bgTime += dt * 30; // ~0.5 per 60fps frame, matching the source animation
+    this.elapsedSec = (this.elapsedSec || 0) + dt; // real-time clock for map_2 anims
 
     if (this.state === 'advancing') {
       this.stepAdvance(dt); // run forward to the waiting foe
@@ -795,7 +823,12 @@ class BattleScene extends Phaser.Scene {
   }
 
   draw() {
-    if (this.animCompose) {
+    if (this.animMap2) {
+      // map_2 biome: feed camera (scroll) + real time (animation), then refresh.
+      this.animMap2.__CAM = this.cameraX * 0.75; // match the ground feed factor
+      this.animMap2.frame(this.elapsedSec * 1000);
+      this.animCanvas.refresh();
+    } else if (this.animCompose) {
       // animated maps: composite all layers + live lava/ocean into the canvas
       this.animCompose(this.animCanvas.context, this.cameraX, this.bgTime);
       this.animCanvas.refresh();

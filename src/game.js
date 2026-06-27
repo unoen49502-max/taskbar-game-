@@ -486,16 +486,18 @@ const MOVE = {
   ENEMY_SPEED: 70, // enemy in-combat closing speed (側ごとの基準。個体で倍率がかかる)
   ATTACK_RANGE: 64, // attack/stop when the gap between centers reaches this
   accel: 2200, // 接近の加速度(px/s^2)。急発進は避けつつ素早く最高速へ(詰め直しが遅すぎない)
-  startFrac: 0.55, // 詰め直しの初速 = 最高速 × これ (0から這わず、最初からそれなりに動く)
+  startFrac: 0.45, // 詰め直しの初速 = 最高速 × これ (0から這わず、最初からそれなりに動く)
 };
 
 // 移動の個体差: 種族タグ(family/box/role)から「重さ」を推定し、移動速度とノックバック
 // 受け量に倍率をかける。重い(golem/tank/heavy)=遅い・吹っ飛びにくい / 軽い(slime/bird等)=
 // 速い・吹っ飛びやすい。値は仮(調整可)。同種でも個体値/ジッターでさらに散らす。
+// speedMul=移動速度倍率, kbMul=被ノックバック倍率(受け), kbPower=与ノックバック倍率(攻め)。
+// 重い=遅い・吹っ飛びにくい・よく飛ばす / 軽い=速い・吹っ飛びやすい・飛ばす力は弱い。
 const MOVE_PROFILE = {
-  heavy: { speedMul: 0.78, kbMul: 0.5 },
-  mid: { speedMul: 1.0, kbMul: 1.0 },
-  light: { speedMul: 1.25, kbMul: 1.35 },
+  heavy: { speedMul: 0.78, kbMul: 0.5, kbPower: 1.35 },
+  mid: { speedMul: 1.0, kbMul: 1.0, kbPower: 1.0 },
+  light: { speedMul: 1.25, kbMul: 1.35, kbPower: 0.75 },
 };
 const SPEED_IV_STRENGTH = 1.0; // 個体値(spd 0.8〜1.2)が移動速度に効く強さ (1=±20%そのまま)
 const ENEMY_SPEED_JITTER = 0.12; // 敵は個体値が無いので±この割合のランダム差で個体差を出す
@@ -546,13 +548,15 @@ const BOSS_OVERRIDE = {};
 // 固有技(skillType)ごとの攻撃挙動。range=立ち距離(小=前/大=後ろ), cdMul=攻撃間隔倍率。
 // charge=踏み込み近接 / flurry=その場連打(高頻度) / orb=遠隔の弾 / field・ult=今は暫定近接。
 // field/ult の本来の挙動(設置・大技)は後STEPで差し替える前提のプレースホルダ。
+// kb=この技が与えるノックバックの倍率 (技ごとの吹き飛ばし幅。最終量は攻撃側の kbPower と
+// 被弾側の kbMul も掛かる)。重い一撃ほど大きく、連打や弾は小さめ。
 const SKILLS = {
-  charge: { range: 66, cdMul: 1.0, lunge: 22 }, // 前衛物理: ターゲットへ踏み込んで殴り戻る
-  flurry: { range: 58, cdMul: 0.5, lunge: 8 }, // 物理DPS: その場で高頻度(=連打)、小さい踏み込み
-  field: { range: 70, cdMul: 1.0, lunge: 18 }, // 設置(STEP7-b): support=回復 / ailment=鈍足。それ以外のroleは暫定近接
-  ult: { range: 72, cdMul: 1.2, lunge: 24 }, // 暫定近接 (本来は大技: STEP7-c)
+  charge: { range: 66, cdMul: 1.0, lunge: 22, kb: 1.25 }, // 前衛物理: 踏み込んで殴り、しっかり飛ばす
+  flurry: { range: 58, cdMul: 0.5, lunge: 8, kb: 0.4 }, // 物理DPS: 高頻度・小さい踏み込み・吹き飛ばし少
+  field: { range: 70, cdMul: 1.0, lunge: 18, kb: 0.9 }, // 設置(STEP7-b)。非setterは暫定近接
+  ult: { range: 72, cdMul: 1.2, lunge: 24, kb: 1.8 }, // 大技: 大きく吹き飛ばす
   orb: {
-    range: 240, cdMul: 1.15, projSpeed: 360, hitR: 16, bulletScale: 0.5, life: 2.0,
+    range: 240, cdMul: 1.15, projSpeed: 360, hitR: 16, bulletScale: 0.5, life: 2.0, kb: 0.7,
     allyTex: 'fx_starlight', allyFx: 'starlight', enemyTex: 'fx_galaxy', enemyFx: 'galaxy',
   }, // 後衛遠隔: 後方から前方の敵へ弾(weapon-fx)を撃つ
 };
@@ -1078,6 +1082,7 @@ class BattleScene extends Phaser.Scene {
       ultCdMax: 0, // 大技CTの満タン値
       ultWindup: 0, // 大技の溜め残り秒 (>0=溜め中。通常攻撃を止める)
       kbMul: 1, // 被ノックバック倍率 (重い=小, 軽い=大)。種族で差別化
+      kbPower: 1, // 与ノックバック倍率 (重いキャラほど飛ばす)。種族で差別化
       lungeMul: 1, // 踏み込み量の倍率 (種族で差別化)
       moveVel: 0, // 現在の接近速度 (加速して詰めるためのイージング用)
       vx: 0, // knockback velocity (world units/sec), decays via friction
@@ -1429,7 +1434,8 @@ class BattleScene extends Phaser.Scene {
     if (ivSpd != null) f = 1 + (ivSpd - 1) * SPEED_IV_STRENGTH; // 入手個体の個体値
     else f = 1 + (Math.random() * 2 - 1) * ENEMY_SPEED_JITTER; // 敵のランダム個体差
     unit.speed = base * prof.speedMul * f;
-    unit.kbMul = prof.kbMul; // 被ノックバック倍率
+    unit.kbMul = prof.kbMul; // 被ノックバック倍率 (受け)
+    unit.kbPower = prof.kbPower; // 与ノックバック倍率 (攻め; 重いキャラほど飛ばす)
     unit.lungeMul = prof.speedMul; // 踏み込み量も重さに連動
   }
 
@@ -1839,8 +1845,11 @@ class BattleScene extends Phaser.Scene {
     }
     this.spawnAttackFx(attacker, victim);
     // ボスは重いのでノックバックを弱める。複数同時ヒットでも上限でクランプ。
-    // 被ノックバックは個体の kbMul で差別化 (重い=小さく/軽い=大きく)。ボスは最優先で弱める。
-    const imp = KNOCK.impulse * (victim.isBoss ? BOSS.knockMul : (victim.kbMul || 1));
+    // ノックバック幅 = 基準 × 技の kb(技ごと) × 攻め手の kbPower(キャラごと) × 受け手の補正
+    // (重い=受けにくい/ボスは最優先で弱める)。上限でクランプして吹っ飛びすぎを防ぐ。
+    const skillKb = SKILLS[attacker.skill] && SKILLS[attacker.skill].kb != null ? SKILLS[attacker.skill].kb : 1;
+    const recvMul = victim.isBoss ? BOSS.knockMul : (victim.kbMul || 1);
+    const imp = KNOCK.impulse * skillKb * (attacker.kbPower || 1) * recvMul;
     victim.vx = Phaser.Math.Clamp(victim.vx + attacker.facing * imp, -KNOCK.maxVel, KNOCK.maxVel);
     victim.hopTime = KNOCK.hopDuration;
     victim.cooldown += KNOCK.stunExtend;

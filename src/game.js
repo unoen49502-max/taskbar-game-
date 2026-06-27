@@ -1701,6 +1701,13 @@ class BattleScene extends Phaser.Scene {
     return Math.abs(unit.vx) > KNOCK.recoilCutoff;
   }
 
+  // そのユニットが描画範囲(小窓)内にいるか。画面外の敵設置型が勝手にフィールドを
+  // 出さないよう、設置の発動条件に使う。
+  isOnScreen(unit) {
+    const sx = this.worldToScreenX(unit.worldX);
+    return sx >= -8 && sx <= VIEW_W + 8;
+  }
+
   // Group melee: every unit independently chases its assigned target and strikes
   // on its own clock. Each stops at its own reach (range), so different types
   // stand at different distances and the swings desync naturally.
@@ -1713,7 +1720,7 @@ class BattleScene extends Phaser.Scene {
       if (h.setter) {
         if (h !== this.player) this.holdFormation(h, dt);
         h.cooldown -= dt * h.slowMul;
-        if (h.cooldown <= 0 && (!h.activeField || h.activeField.life <= 0)) this.performAttack(h, h.target);
+        if (h.cooldown <= 0 && (!h.activeField || h.activeField.life <= 0) && this.isOnScreen(h)) this.performAttack(h, h.target);
         continue;
       }
       // noDirectAttack (金銀メイ友) で setter でないもの: 攻撃せず待機
@@ -1776,9 +1783,10 @@ class BattleScene extends Phaser.Scene {
       if (this.enemies.indexOf(e) < 0) continue;
       if (e.noAttack) continue; // 直接攻撃しない敵 (現状プールには居ない)
       e.cooldown -= dt * e.slowMul; // 鈍足エリア内は攻撃も遅く
-      // 設置型の敵(field support/ailment): 前に出ず、その場でエリアを置く
+      // 設置型の敵(field support/ailment): 前に出ず、その場でエリアを置く。ただし画面外
+      // からは発動させず、カメラ内に入ってから (= プレイヤーが近づいてから) 設置する。
       if (e.setter) {
-        if (e.cooldown <= 0 && (!e.activeField || e.activeField.life <= 0)) this.performAttack(e, e.target);
+        if (e.cooldown <= 0 && (!e.activeField || e.activeField.life <= 0) && this.isOnScreen(e)) this.performAttack(e, e.target);
         continue;
       }
       // ult(大技)の敵(ボス含む): 長CT明けに溜め→範囲大技。溜め中は通常攻撃しない。

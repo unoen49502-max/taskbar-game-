@@ -168,8 +168,12 @@
     let html =
       '<div class="tipName">' + sp.name + '</div>' +
       '<div class="tipStars">' + stars + '</div>' +
-      '<div class="tipDesc">' + (sp.desc || '') + '</div>' +
-      '<div class="tipMeta">ロール: ' + (ROLE_JP[sp.role] || sp.role) + ' ・ ' + sp.family + '</div>';
+      '<div class="tipDesc">' + (sp.desc || '') + '</div>';
+    // 設計書タグ (family/role) は未割り当て(null)なら表示しない
+    const tags = [];
+    if (sp.role) tags.push('ロール: ' + (ROLE_JP[sp.role] || sp.role));
+    if (sp.family) tags.push(sp.family);
+    if (tags.length) html += '<div class="tipMeta">' + tags.join(' ・ ') + '</div>';
     if (Collection.canRelease(sp.id)) {
       html += '<div class="tipMeta gold">カケラ ' + have + '/' + sp.shardsNeeded + ' ・ クリックで仲間に！</div>';
     } else {

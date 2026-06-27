@@ -20,12 +20,13 @@
       name: '黒スライム',
       silhouette: 'slime',
       sprite: 'accmarl',
-      family: 'slime_family',
-      role: 'physical',
-      personality: 'assault',
+      // 設計書タグ (後から割り振る器)。値は将来差し替え予定。
+      family: 'slime', // 系統: slime/tentacle/eye/golem/crystal/undead/beast/modern/sweets/angel ...
+      role: 'physical', // ロール: wall/physical/ailment/tank/support/magic/allround
+      box: 'assault', // 箱・性格: heavy/assault/curse/bombard/decisive/support/allround
+      skillType: 'charge', // 固有技: orb/charge/flurry/ult/field
       rarity: 2,
       base: { hp: 44, atk: 8, def: 3, spd: 10 },
-      activeSkill: 'charge',
       shardsNeeded: 10,
       thumb: '../assets/thumbs/accmarl.png',
       desc: '夜にうまれた小さなスライム。カケラを集めると仲間になる。ぷにぷに。',
@@ -40,12 +41,13 @@
       name: spec.name || spec.id,
       silhouette: spec.silhouette || 'misc',
       sprite: spec.sprite || spec.id,
-      family: spec.family || 'unknown',
-      role: spec.role || 'allround',
-      personality: spec.personality || 'allround',
+      // 設計書タグ (器のみ)。渡されなければ null。挙動には一切使わない。
+      family: spec.family || null, // 系統 (slime / tentacle / eye / golem / crystal ...)
+      role: spec.role || null, // wall / physical / ailment / tank / support / magic / allround
+      box: spec.box || null, // 箱・性格 (heavy / assault / curse / bombard / decisive / support / allround)
+      skillType: spec.skillType || null, // 固有技 (orb / charge / flurry / ult / field)
       rarity: spec.rarity || 1,
       base: spec.base || { hp: 40, atk: 8, def: 3, spd: 10 },
-      activeSkill: spec.activeSkill || 'charge',
       shardsNeeded: spec.shardsNeeded || 10,
       thumb: spec.thumb || '../assets/thumbs/' + spec.id + '.png',
       desc: spec.desc || '',
@@ -197,12 +199,24 @@
     return best;
   }
 
+  // デバッグ: 登録済み species の設計書タグ (family/role/box/skillType) を一覧表示。
+  // コンソールで window.Collection.dumpSpecies() を実行して確認できる。
+  function dumpSpecies() {
+    const rows = SPECIES.map((s) => ({
+      id: s.id, name: s.name, family: s.family, role: s.role, box: s.box, skillType: s.skillType,
+    }));
+    if (console.table) console.table(rows);
+    else console.log(rows);
+    return rows;
+  }
+
   global.Collection = {
     SPECIES,
     DROP,
     PARTY_MAX,
     speciesById,
     registerSpecies,
+    dumpSpecies, // デバッグ: 設計書タグ一覧
     makeIndividual,
     statsOf,
     recordDefeat,

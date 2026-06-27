@@ -220,6 +220,21 @@ const SPECIES_TAGS = {
   lich: { family: 'undead', role: 'magic', box: 'decisive', skillType: 'ult' },
   necromancer: { family: 'undead', role: 'magic', box: 'bombard', skillType: 'orb' },
   darkknight: { family: 'undead', role: 'physical', box: 'heavy', skillType: 'charge' },
+  // --- レコーディングスタジオ (バイオーム11) の7体 ---
+  micmon: { family: 'object', role: 'magic', box: 'bombard', skillType: 'orb' },
+  mixmon: { family: 'object', role: 'support', box: 'support', skillType: 'field' },
+  clapper: { family: 'object', role: 'physical', box: 'assault', skillType: 'charge' },
+  onair: { family: 'object', role: 'magic', box: 'bombard', skillType: 'orb' },
+  webcam: { family: 'object', role: 'magic', box: 'bombard', skillType: 'orb' },
+  headphone: { family: 'object', role: 'physical', box: 'assault', skillType: 'flurry' },
+  gamepad: { family: 'object', role: 'physical', box: 'assault', skillType: 'flurry' }, // スタジオ/自宅 両方に出るが species は1つ
+  // --- 自宅 (バイオーム12) の新規6体 (gamepad/mug は別所で設定済み) ---
+  cammon: { family: 'object', role: 'ailment', box: 'curse', skillType: 'field' },
+  panmon: { family: 'object', role: 'physical', box: 'assault', skillType: 'charge' },
+  stapler: { family: 'object', role: 'physical', box: 'assault', skillType: 'flurry' },
+  scissors: { family: 'object', role: 'physical', box: 'assault', skillType: 'flurry' },
+  cutter: { family: 'object', role: 'physical', box: 'assault', skillType: 'charge' },
+  pen: { family: 'object', role: 'physical', box: 'assault', skillType: 'flurry' },
 };
 
 // レアリティの手動上書き。基本は range からの自動算出だが、ここに id があれば

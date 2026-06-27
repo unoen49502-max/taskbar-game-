@@ -1302,16 +1302,15 @@ class BattleScene extends Phaser.Scene {
     return e;
   }
 
-  // この地域のボスのベース敵 id: 手動指定があればそれ、無ければプール中の最高レア。
+  // この地域のボスのベース敵 id: 手動指定があればそれ。無ければプールをレア順に並べ、
+  // 上位3体の中からランダムに1体を選ぶ (毎回同じボスにならず変化をつける)。
   bossBaseId(bi) {
     if (BOSS_OVERRIDE[bi]) return BOSS_OVERRIDE[bi];
     const pool = ENEMY_POOLS[bi] || [];
-    let best = null, br = -1;
-    for (const id of pool) {
-      const r = window.Collection && window.Collection.rarityOf ? window.Collection.rarityOf(id) : 0;
-      if (r > br) { br = r; best = id; }
-    }
-    return best || pool[0] || 'accmarl';
+    if (!pool.length) return 'accmarl';
+    const rarity = (id) => (window.Collection && window.Collection.rarityOf ? window.Collection.rarityOf(id) : 0);
+    const top = pool.slice().sort((a, b) => rarity(b) - rarity(a)).slice(0, 3); // レア高い順 上位3
+    return top[(Math.random() * top.length) | 0];
   }
 
   // ステージ終端ボスを出現させる。地域最高レア敵の強化版インスタンス (family/role/

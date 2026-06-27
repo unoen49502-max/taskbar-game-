@@ -517,6 +517,8 @@ const ENEMY_STATS = { maxHp: 44, atk: 8, cooldown: 1.1 };
 // chases to re-close.
 const KNOCK = {
   impulse: 560, // initial knockback speed (world units/sec); higher = flies further
+  maxVel: 620, // 吹っ飛び速度の上限。複数の味方が同じ敵を同時に殴っても衝撃が累積して
+  // 吹っ飛ばないよう、1発ぶん強度あたりで頭打ちにする
   friction: 8.5, // velocity decay per second; lower = flies further / lingers
   follow: 10, // attacker's small instant step forward to chase
   hopHeight: 13, // visual vertical pop, px
@@ -1520,8 +1522,9 @@ class BattleScene extends Phaser.Scene {
 
     // knockback in world space: LAUNCH the victim along the attacker's facing
     // (it decelerates via friction in stepKnockback), with a little vertical
-    // hop. The attacker takes a small instant step forward to chase.
-    victim.vx += attacker.facing * KNOCK.impulse;
+    // hop. The attacker takes a small instant step forward to chase. Cap the
+    // launch speed so multiple allies hitting one foe don't stack it into orbit.
+    victim.vx = Phaser.Math.Clamp(victim.vx + attacker.facing * KNOCK.impulse, -KNOCK.maxVel, KNOCK.maxVel);
     victim.hopTime = KNOCK.hopDuration;
     attacker.worldX += attacker.facing * KNOCK.follow;
 

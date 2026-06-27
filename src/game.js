@@ -530,7 +530,7 @@ const BOSS_OVERRIDE = {};
 const SKILLS = {
   charge: { range: 66, cdMul: 1.0, lunge: 22 }, // 前衛物理: ターゲットへ踏み込んで殴り戻る
   flurry: { range: 58, cdMul: 0.5, lunge: 8 }, // 物理DPS: その場で高頻度(=連打)、小さい踏み込み
-  field: { range: 70, cdMul: 1.1, lunge: 18 }, // 暫定近接 (本来は設置: STEP7-b)
+  field: { range: 70, cdMul: 1.0, lunge: 18 }, // 設置(STEP7-b): support=回復 / ailment=鈍足。それ以外のroleは暫定近接
   ult: { range: 72, cdMul: 1.2, lunge: 24 }, // 暫定近接 (本来は大技: STEP7-c)
   orb: {
     range: 240, cdMul: 1.15, projSpeed: 360, hitR: 16, bulletScale: 0.5, life: 2.0,
@@ -539,6 +539,16 @@ const SKILLS = {
 };
 const DEFAULT_SKILL = 'charge'; // 主人公・skillType未設定のフォールバック
 const LUNGE_TIME = 0.18; // 踏み込みの往復にかける秒数
+
+// field(設置): support→回復エリア / ailment→鈍足エリア。効果量・範囲・持続は全部ここ。
+// エリアは一定時間で消え、設置者の前エリアが消えたらCT明けに再設置する。
+const FIELD = {
+  heal: { radius: 92, duration: 4.0, hps: 6, color: 0x66ffc2, alpha: 0.32 }, // hps=毎秒回復量。味方に作用 (草と被らないミント色) // hps=毎秒回復量。味方に作用
+  slow: { radius: 80, duration: 4.0, mul: 0.5, color: 0xb060e0, alpha: 0.32 }, // 移動/攻撃速度 ×mul。敵に作用 // 移動/攻撃速度 ×mul。敵に作用
+  slowAheadX: 90, // ailment がターゲット不在時に前方へ置く距離
+  bandH: 22, // 表示エリアの楕円の縦幅 (地面に薄く敷く帯)
+  depth: 8, // ユニット(10+)より後ろ・前景/地面より前 (帯がキャラの足元に敷かれる)
+};
 
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
@@ -631,6 +641,7 @@ class BattleScene extends Phaser.Scene {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
     this.bullets = []; // 飛翔中の orb 弾 (weapon-fx)
+    this.fields = []; // 設置中の field エリア (回復/鈍足)
     this.ensureWfx(); // weapon-fx の弾テクスチャを生成 (module 読込が遅れたら fireOrb で再試行)
 
     // --- stage / map / level state ---
@@ -1020,8 +1031,10 @@ class BattleScene extends Phaser.Scene {
       cooldownMax: stats.cooldown, // current full length (grows with hit-stun)
       skill: DEFAULT_SKILL, // 固有技アーキタイプ (生成側で species の skillType を入れる)
       ranged: false, // orb など遠隔か
+      setter: false, // field の設置型 (heal/slow) か
       noAttack: false, // 攻撃しない (noDirectAttack)
       lungeTime: 0, // 踏み込み演出の残り秒
+      slowMul: 1, // 鈍足エリアによる速度倍率 (1=通常, <1=鈍足)。毎フレーム再計算
       vx: 0, // knockback velocity (world units/sec), decays via friction
       hopTime: 0, // remaining seconds of the visual hop arc
       loop: 'idle', // which animation is currently playing
@@ -1123,10 +1136,14 @@ class BattleScene extends Phaser.Scene {
       ally.speciesId = ind.speciesId;
       // ロール順の前後配置(段)＋ skillType による攻撃挙動を割り当てる。
       const role = (sp && sp.role) || 'physical';
+      ally.role = role;
       ally.tier = sp && sp.noDirectAttack ? 5 : (ROLE_TIER[role] != null ? ROLE_TIER[role] : PLAYER_TIER);
       ally.skill = (sp && sp.skillType) || DEFAULT_SKILL;
       ally.ranged = ally.skill === 'orb'; // orb=後衛遠隔。後方の持ち場から撃つ
-      ally.noAttack = !!(sp && sp.noDirectAttack); // 金銀メイ友は攻撃しない(後STEP)
+      // field(設置): support→回復 / ailment→鈍足。それ以外のroleの field は暫定近接(setter=false)
+      ally.fieldKind = ally.skill === 'field' ? (role === 'support' ? 'heal' : role === 'ailment' ? 'slow' : null) : null;
+      ally.setter = !!ally.fieldKind; // 設置型は前に出ず持ち場でエリアを置く
+      ally.noAttack = !!(sp && sp.noDirectAttack); // 金銀メイ友は直接攻撃しない(設置=回復は行う)
       ally.num = ind.num; // 取得順 (同段内の並び安定用)
       this.allies.push(ally);
     }
@@ -1333,9 +1350,13 @@ class BattleScene extends Phaser.Scene {
   applySkill(e, id, cfg) {
     const sp = window.Collection && window.Collection.speciesById ? window.Collection.speciesById(id) : null;
     const skill = (sp && sp.skillType) || DEFAULT_SKILL;
+    const role = (sp && sp.role) || 'physical';
     const sk = SKILLS[skill] || SKILLS[DEFAULT_SKILL];
     e.skill = skill;
+    e.role = role;
     e.ranged = skill === 'orb';
+    e.fieldKind = skill === 'field' ? (role === 'support' ? 'heal' : role === 'ailment' ? 'slow' : null) : null;
+    e.setter = !!e.fieldKind;
     e.noAttack = !!(sp && sp.noDirectAttack);
     e.attackRange = e.ranged ? sk.range : (cfg.range || MOVE.ATTACK_RANGE);
     e.interval = e.baseInterval * sk.cdMul;
@@ -1487,6 +1508,7 @@ class BattleScene extends Phaser.Scene {
   startStageClear() {
     this.clearEnemies(); // any leftover foes of the final wave retreat
     this.clearBullets(); // 飛んでいる弾も掃除
+    this.clearFields(); // 設置エリアも掃除
     this.state = 'clear';
     this.timer = CLEAR.bannerTime;
     this.showClearBanner();
@@ -1608,14 +1630,22 @@ class BattleScene extends Phaser.Scene {
   // stand at different distances and the swings desync naturally.
   stepBattle(dt) {
     this.assignTargets();
+    this.updateFields(dt); // エリアの寿命/表示/効果(回復・鈍足) を先に処理し slowMul を確定
     // ally side (player + allies)
     for (const h of this.actors()) {
-      // noDirectAttack (金銀メイ友): 攻撃せず隊列位置へ待機 (特殊挙動は後STEP)
+      // 設置型(field heal/slow): 前に出ず持ち場でエリアを置く。前のエリアが消えたらCT明けに再設置。
+      if (h.setter) {
+        if (h !== this.player) this.holdFormation(h, dt);
+        h.cooldown -= dt * h.slowMul;
+        if (h.cooldown <= 0 && (!h.activeField || h.activeField.life <= 0)) this.performAttack(h, h.target);
+        continue;
+      }
+      // noDirectAttack (金銀メイ友) で setter でないもの: 攻撃せず待機
       if (h !== this.player && h.noAttack) {
         this.holdFormation(h, dt);
         continue;
       }
-      h.cooldown -= dt;
+      h.cooldown -= dt * h.slowMul; // 鈍足エリア内は攻撃も遅くなる
       const t = h.target;
       // orb(遠隔/後衛): 後方の持ち場をキープしたまま、射程内の敵へ弾を撃つ。前に出ない。
       if (h.ranged) {
@@ -1633,7 +1663,7 @@ class BattleScene extends Phaser.Scene {
       const gap = t.worldX - h.worldX;
       if (Math.abs(gap) > h.attackRange) {
         if (!this.isRecoiling(h)) {
-          let step = Math.sign(gap) * Math.min(h.speed * dt, Math.abs(gap) - h.attackRange);
+          let step = Math.sign(gap) * Math.min(h.speed * dt * h.slowMul, Math.abs(gap) - h.attackRange);
           // プレイヤーは後方に敵がいる間は前進しない (置き去り防止)。後退は許可するので、
           // 後ろの敵が最寄りになれば振り向いて倒し、片付いたら再び前進する。
           if (h === this.player && step > 0 && this.hasEnemyBehind()) step = 0;
@@ -1657,13 +1687,19 @@ class BattleScene extends Phaser.Scene {
     // enemy side
     for (const e of this.enemies.slice()) {
       if (this.enemies.indexOf(e) < 0) continue;
-      e.cooldown -= dt;
+      if (e.noAttack) continue; // 直接攻撃しない敵 (現状プールには居ない)
+      e.cooldown -= dt * e.slowMul; // 鈍足エリア内は攻撃も遅く
+      // 設置型の敵(field support/ailment): 前に出ず、その場でエリアを置く
+      if (e.setter) {
+        if (e.cooldown <= 0 && (!e.activeField || e.activeField.life <= 0)) this.performAttack(e, e.target);
+        continue;
+      }
       const t = e.target;
       if (!t) continue;
       const gap = t.worldX - e.worldX;
       if (Math.abs(gap) > e.attackRange) {
         if (!this.isRecoiling(e))
-          e.worldX += Math.sign(gap) * Math.min(e.speed * dt, Math.abs(gap) - e.attackRange);
+          e.worldX += Math.sign(gap) * Math.min(e.speed * dt * e.slowMul, Math.abs(gap) - e.attackRange);
       } else if (e.cooldown <= 0) {
         this.performAttack(e, t); // skillType に応じた攻撃 (eye系は orb で遠隔等)
       }
@@ -1687,7 +1723,11 @@ class BattleScene extends Phaser.Scene {
       this.fireOrb(attacker, victim); // 遠隔: 弾が当たってからダメージ
       return;
     }
-    // 近接 (charge / flurry / 暫定 field / 暫定 ult): その場〜踏み込みで殴る
+    if (skill === 'field' && attacker.fieldKind) {
+      this.placeField(attacker); // 設置: support=回復 / ailment=鈍足エリア
+      return;
+    }
+    // 近接 (charge / flurry / 暫定 field(非setter) / 暫定 ult): その場〜踏み込みで殴る
     this.startLunge(attacker, (SKILLS[skill] && SKILLS[skill].lunge) || 14);
     const dmg = this.attackDamage(attacker, victim);
     if (dmg == null) { this.spawnAttackFx(attacker, victim); return; } // debug無敵プレイヤー
@@ -1796,6 +1836,68 @@ class BattleScene extends Phaser.Scene {
     if (!this.bullets) return;
     for (const o of this.bullets) o.spr.destroy();
     this.bullets = [];
+  }
+
+  // field(設置): 設置者の前エリアを置き換え、効果エリアを1つ生成する。
+  // heal=オーナー側の塊の中心(味方付近)、slow=相手側(前方/ターゲット)に置く。
+  placeField(attacker) {
+    if (!this.fields) this.fields = [];
+    const kind = attacker.fieldKind; // 'heal' | 'slow'
+    const cfg = FIELD[kind];
+    const enemySide = this.enemies.indexOf(attacker) >= 0;
+    let cx;
+    if (kind === 'heal') {
+      // 味方(オーナー側)が乗る位置。味方側は隊列中心(プレイヤー)、敵側は自分の足元。
+      cx = enemySide ? attacker.worldX : this.player.worldX;
+    } else {
+      // 鈍足は相手のいる前方へ。ターゲットがいればその位置、無ければ自分の前方。
+      const t = attacker.target;
+      cx = t && this.fieldTargetAlive(t) ? t.worldX : attacker.worldX + attacker.facing * FIELD.slowAheadX;
+    }
+    // 仮表示: 地面に薄い楕円(回復=緑/鈍足=紫)。worldX基準で毎フレーム画面座標へ。
+    const gfx = this.add
+      .ellipse(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 2, cfg.radius * 2, FIELD.bandH, cfg.color, cfg.alpha)
+      .setDepth(FIELD.depth);
+    const f = { x: cx, kind, enemySide, radius: cfg.radius, life: cfg.duration, maxLife: cfg.duration, gfx };
+    attacker.activeField = f; // 設置者は同時に1つだけ (消えるまで再設置しない)
+    this.fields.push(f);
+  }
+
+  fieldTargetAlive(t) {
+    return t && t.hp > 0 && (t === this.player || this.enemies.indexOf(t) >= 0 || this.allies.indexOf(t) >= 0);
+  }
+
+  // 毎フレーム: エリアの寿命管理・表示更新・効果適用 (回復/鈍足)。鈍足は slowMul に反映。
+  // 先に全ユニットの slowMul を1へリセットしてから、鈍足エリアの範囲内だけ下げる。
+  updateFields(dt) {
+    const units = this.actors().concat(this.enemies);
+    for (const u of units) if (u) u.slowMul = 1; // まず通常速度へ
+    if (!this.fields || !this.fields.length) return;
+    for (let i = this.fields.length - 1; i >= 0; i--) {
+      const f = this.fields[i];
+      f.life -= dt;
+      if (f.life <= 0) { f.gfx.destroy(); this.fields.splice(i, 1); continue; }
+      // 表示: カメラ追従で画面X更新、終了間際はフェード
+      f.gfx.x = this.worldToScreenX(f.x);
+      f.gfx.setAlpha(FIELD[f.kind].alpha * Math.min(1, f.life / 0.6));
+      // 効果対象: heal=オーナー側 / slow=相手側
+      const ownerAllies = !f.enemySide;
+      const heroes = this.actors();
+      let pool;
+      if (f.kind === 'heal') pool = ownerAllies ? heroes : this.enemies;
+      else pool = ownerAllies ? this.enemies : heroes; // slow は相手側
+      for (const u of pool) {
+        if (!u || u.hp <= 0) continue;
+        if (Math.abs(u.worldX - f.x) > f.radius) continue;
+        if (f.kind === 'heal') u.hp = Math.min(u.maxHp, u.hp + FIELD.heal.hps * dt);
+        else u.slowMul = Math.min(u.slowMul, FIELD.slow.mul); // 範囲内は鈍足
+      }
+    }
+  }
+
+  clearFields() {
+    if (this.fields) { for (const f of this.fields) f.gfx.destroy(); this.fields = []; }
+    for (const u of this.actors().concat(this.enemies)) if (u) { u.activeField = null; u.slowMul = 1; }
   }
 
   // Choose a random attack motion for the attacker and time it to the attack
@@ -1982,6 +2084,7 @@ class BattleScene extends Phaser.Scene {
   beginAdvance() {
     this.clearEnemies();
     this.clearBullets(); // 残弾を掃除
+    this.clearFields(); // 残エリアを掃除
     this.spawnTimer = 0; // 即座に補充開始 (maintainSpawns が前方を満たす)
     this.bossDefeated = false; // 新ステージ: ボスを再び出せるように
     this.hideBossBar();

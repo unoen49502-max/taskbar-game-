@@ -147,8 +147,11 @@
       const reached = n <= inf.maxReached;
       const isCur = n === inf.current;
       if (isCur) curY = p.y;
-      if (sub === 1)
-        html += '<div class="ssTag" style="top:' + (p.y - V * 0.5) + 'px">' + (bi + 1) + '. ' + inf.mapNames[bi] + '</div>';
+      if (sub === 1) {
+        // hide the biome name until its first stage has been reached
+        const tagName = reached ? bi + 1 + '. ' + inf.mapNames[bi] : '？？？';
+        html += '<div class="ssTag" style="top:' + (p.y - V * 0.5) + 'px">' + tagName + '</div>';
+      }
       const cls = 'ssNode' + (isCur ? ' cur' : '') + (reached ? '' : ' locked');
       const style = 'left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px';
       if (reached)

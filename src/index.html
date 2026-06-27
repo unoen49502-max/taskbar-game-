@@ -240,6 +240,17 @@
       .tipStars { color: #ffd24a; font-size: 11px; letter-spacing: 1px; margin-bottom: 3px; }
       .tipMeta { font-size: 10px; color: #cfe9da; margin-top: 3px; }
       .tipMeta.gold { color: #ffd24a; }
+      .tipNo { font-size: 10px; color: #9fd9c0; }
+      .tipStatGrid {
+        display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 1px 8px;
+        margin-top: 4px; font-size: 11px; color: #eafaf0;
+      }
+      .tipStatGrid .statK { font-size: 10px; }
+      .invEmpty {
+        grid-column: 1 / -1; padding: 24px 12px; text-align: center;
+        font-size: 12px; color: #cfe9da; line-height: 1.6;
+        font-family: "MPLUSRounded1c", sans-serif;
+      }
       .slotBadge.rarity { background: #ffd24a; color: #5a3a00; border-color: #0e2a20; }
       .slotTag.party {
         left: auto; right: -3px; top: -4px; background: #46d6ff; color: #0e2a33;
@@ -526,8 +537,8 @@
         display: flex; align-items: center; justify-content: center;
         padding: 0; border: none; border-radius: 50%; cursor: pointer;
         white-space: nowrap; line-height: 1; overflow: hidden;
-        font-family: "Melonano", "MPLUSRounded1c", sans-serif;
-        font-size: 12px; color: #fff; letter-spacing: 0;
+        font-family: "MPLUSRounded1c", sans-serif; font-weight: 800;
+        font-size: 13px; color: #fff; letter-spacing: 0;
         background: radial-gradient(circle at 38% 32%, #ffa6d0, #ff5fa0 62%, #d23a78);
         box-shadow: 0 2px 0 #a8316e, 0 0 0 2px #10302a, inset 0 1px 0 rgba(255, 255, 255, 0.55);
         text-shadow: 1px 1px 0 #a8316e;

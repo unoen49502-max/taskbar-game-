@@ -828,42 +828,49 @@ class BattleScene extends Phaser.Scene {
   }
 
   // base combat stats for an ally from its species master (no IV reflection yet)
-  allyStats(sp) {
-    const b = sp.base;
+  // combat stats for a deployed individual (species base × その個体のIV)
+  allyStatsFor(ind) {
+    const s = window.Collection.statsOf(ind);
+    const sp = window.Collection.speciesById(ind.speciesId);
     return {
-      maxHp: b.hp,
-      atk: b.atk,
-      cooldown: Phaser.Math.Clamp(1.4 - b.spd * 0.04, 0.6, 1.6), // faster spd -> quicker swings
+      maxHp: s.hp,
+      atk: s.atk,
+      cooldown: Phaser.Math.Clamp(1.4 - s.spd * 0.04, 0.6, 1.6), // faster spd -> quicker swings
     };
   }
 
-  // Reconcile the live ally units with the deployed species (編成, max PARTY_MAX).
-  // One ally per deployed species; adds/removes as the party changes.
+  // Reconcile the live ally units with the deployed individuals (編成, max
+  // PARTY_MAX, 若い順). One ally per deployed individual (uid).
   syncParty() {
     if (!window.Collection || !this.player) return;
-    const list = window.Collection.partySpecies(); // species ids, in party order
+    const list = window.Collection.partyUids(); // individual uids, 若い順
     const want = new Set(list);
     for (let k = this.allies.length - 1; k >= 0; k--) {
-      if (!want.has(this.allies[k].speciesId)) {
+      if (!want.has(this.allies[k].uid)) {
         this.destroyUnit(this.allies[k]);
         this.allies.splice(k, 1);
       }
     }
-    const have = new Set(this.allies.map((a) => a.speciesId));
-    for (const id of list) {
-      if (have.has(id)) continue;
-      const sp = window.Collection.speciesById(id);
+    const have = new Set(this.allies.map((a) => a.uid));
+    for (const uid of list) {
+      if (have.has(uid)) continue;
+      const ind = window.Collection.indByUid(uid);
+      if (!ind) continue;
+      const sp = window.Collection.speciesById(ind.speciesId);
       const cfg = (sp && SPRITES[sp.sprite]) || SPRITES.accmarl;
       const ally = this.makeUnit({
         worldX: this.player.worldX - FORMATION.gap * (this.allies.length + 1),
         speed: MOVE.PLAYER_SPEED,
-        stats: this.allyStats(sp),
+        stats: this.allyStatsFor(ind),
         sprite: cfg,
         facing: +1, // allies face the enemy (+X), opposite the foe
       });
-      ally.speciesId = id; // reach (attackRange) is positional via allyReach(index)
+      ally.uid = uid;
+      ally.speciesId = ind.speciesId; // reach (attackRange) is positional via allyReach(index)
       this.allies.push(ally);
     }
+    // keep allies ordered 若い順 (front first) to match deployment order
+    this.allies.sort((a, b) => list.indexOf(a.uid) - list.indexOf(b.uid));
   }
 
   // snap the whole column back behind the player (used on stage start/reset)
@@ -959,6 +966,7 @@ class BattleScene extends Phaser.Scene {
   spawnEnemyAt(worldX) {
     const id = this.pickEnemyId();
     const cfg = SPRITES[id] || SPRITES.accmarl;
+    if (window.Collection && window.Collection.markSeen) window.Collection.markSeen(id); // 図鑑解禁
     // メイ友 are 1.3x larger in the 自宅 map only
     const scaleMul = id.indexOf('crow_') === 0 && this.mapIndex === 12 ? MEIYU_HOME_SCALE : 1;
     const e = this.makeUnit({
@@ -1618,14 +1626,9 @@ class BattleScene extends Phaser.Scene {
   }
 
   drawDebug() {
-    const foe = this.enemies.length
-      ? '  敵 ' + this.enemies[0].cfg.displayName + (this.enemies.length > 1 ? ' ×' + this.enemies.length : '')
-      : '';
-    const dbg = this.debugMode ? '  [DEBUG]' : '';
-    this.stageText.setText(
-      `STAGE ${this.stage}/${STAGE.total}  ${this.currentMap.name}   撃破 ${this.stageKills}/${STAGE.killsToClear}${foe}${dbg}\n` +
-        `Lv ${this.level}  XP ${this.xp}/${this.xpToNext()}  ATK ${this.player.atk}  HP ${Math.max(0, Math.ceil(this.player.hp))}/${this.player.maxHp}`
-    );
+    // battle screen carries no persistent text readout now (stats live in the menu);
+    // only the debug indicator shows when debug mode is on.
+    this.stageText.setText(this.debugMode ? '[DEBUG] 無敵 / 3HIT / 全開放' : '');
     this.statusText.setVisible(this.state === 'down');
   }
 }

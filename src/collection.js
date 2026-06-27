@@ -1,19 +1,18 @@
-/* TBH - STEP: collection data layer (every enemy is collectible)
+/* TBH - collection / party data layer
  *
- *  - 種族マスター (species master): one row per species. accmarl is defined here;
- *    every combat enemy is registered from game.js via registerSpecies() so the
- *    whole roster is collectible with one source of truth for the sprites.
- *  - 入手個体 (owned individual): generated on recruit (IV/rank/level/passive slots).
- *  - 仲間/編成: recruited species can be deployed to the party (max PARTY_MAX).
- *  - ドロップ: defeating a foe drops a カケラ for that species; very rarely it drops
- *    a "〇〇の玉" that recruits the species in one shot (grantOrb).
+ *  - 種族マスター (species master): one row per species (accmarl here; the rest are
+ *    registered from game.js). Whole roster is collectible.
+ *  - 入手個体 (owned individual): one per recruit, with a sequential No., IVs, rank,
+ *    level and (future) passive slots. Same species can be recruited many times
+ *    (every shardsNeeded カケラ → another individual).
+ *  - 編成: individuals are deployed to the party (max PARTY_MAX); slots are numbered
+ *    and the party renders 若い順 (lowest No. first / front).
+ *  - 遭遇記録: a species only appears in the 図鑑 once it's been encountered.
+ *  - ドロップ: defeating a foe drops a カケラ, or rarely a "〇〇の玉" (instant recruit).
  */
 (function (global) {
   const PARTY_MAX = 3; // 編成枠 (must match game.js)
 
-  // role: wall/physical/ailment/tank/support/magic/allround
-  // personality: heavy/assault/curse/bombard/decisive/support/allround
-  // activeSkill: orb/charge/flurry/ult/field
   const SPECIES = [
     {
       id: 'accmarl',
@@ -33,7 +32,6 @@
   ];
   const speciesById = (id) => SPECIES.find((s) => s.id === id) || null;
 
-  // register a combat enemy as a collectible species (called from game.js)
   function registerSpecies(spec) {
     if (!spec || !spec.id || speciesById(spec.id)) return;
     SPECIES.push({
@@ -66,10 +64,12 @@
     return '並';
   }
   let uidSeq = 0;
+  let numSeq = 0;
   function makeIndividual(speciesId) {
     const ivs = { hp: rollIv(), atk: rollIv(), def: rollIv(), spd: rollIv() };
     return {
       uid: 'ind_' + ++uidSeq,
+      num: ++numSeq, // 取得順の通し番号 (若い順表示に使う)
       speciesId,
       ivs,
       rank: rankFromIvs(ivs),
@@ -78,14 +78,26 @@
       passives: [null, null, null, null],
     };
   }
+  // IV を反映した現在ステータス (レベルは今は1固定; 育成は後STEP)
+  function statsOf(ind) {
+    const sp = speciesById(ind.speciesId);
+    const b = (sp && sp.base) || { hp: 40, atk: 8, def: 3, spd: 10 };
+    return {
+      hp: Math.round(b.hp * ind.ivs.hp),
+      atk: Math.round(b.atk * ind.ivs.atk),
+      def: Math.round(b.def * ind.ivs.def),
+      spd: Math.round(b.spd * ind.ivs.spd),
+    };
+  }
 
   // === acquired state =========================================================
-  const DROP = { rate: 1.0, amount: 1 }; // 撃破→カケラ
-  const ORB_RATE = 0.004; // 〇〇の玉 (一発仲間化) のドロップ率 — 極低
-  const shards = {}; // id -> owned shard count
+  const DROP = { rate: 1.0, amount: 1 };
+  const ORB_RATE = 0.004; // 〇〇の玉 ドロップ率 — 極低
+  const shards = {}; // id -> shard count
   const released = {}; // id -> recruited at least once
+  const seen = {}; // id -> encountered in battle (図鑑に載る条件)
   const individuals = []; // owned individuals
-  const deployed = []; // species ids currently in the party (max PARTY_MAX, ordered)
+  const deployed = []; // deployed individual UIDs (max PARTY_MAX)
   for (const s of SPECIES) {
     shards[s.id] = 0;
     released[s.id] = false;
@@ -93,6 +105,13 @@
 
   const listeners = [];
   const emit = () => listeners.forEach((fn) => fn());
+
+  function markSeen(id) {
+    if (!seen[id]) {
+      seen[id] = true;
+      emit();
+    }
+  }
 
   function needOf(id) {
     const s = speciesById(id);
@@ -105,49 +124,59 @@
     emit();
     return DROP.amount;
   }
+  // 同種を何体でも: 必要数たまるたびに解放できる
   function canRelease(id) {
-    return !released[id] && (shards[id] || 0) >= needOf(id);
+    return (shards[id] || 0) >= needOf(id);
   }
-  function deploy(id) {
-    if (released[id] && deployed.indexOf(id) < 0 && deployed.length < PARTY_MAX) deployed.push(id);
+
+  const indByUid = (uid) => individuals.find((i) => i.uid === uid) || null;
+  function deployUid(uid) {
+    if (deployed.indexOf(uid) < 0 && deployed.length < PARTY_MAX) deployed.push(uid);
   }
-  // recruit by spending カケラ
   function release(id) {
     if (!canRelease(id)) return null;
     shards[id] -= needOf(id);
     const ind = makeIndividual(id);
     individuals.push(ind);
     released[id] = true;
-    deploy(id);
+    deployUid(ind.uid);
     emit();
     return ind;
   }
-  // recruit instantly via a dropped 〇〇の玉 (no カケラ cost)
   function grantOrb(id) {
     if (!(id in shards)) return null;
-    const fresh = !released[id];
     const ind = makeIndividual(id);
     individuals.push(ind);
     released[id] = true;
-    if (fresh) deploy(id);
+    deployUid(ind.uid);
     emit();
     return ind;
   }
   function rollOrb() {
     return Math.random() < ORB_RATE;
   }
-
-  function toggleDeploy(id) {
-    if (!released[id]) return false;
-    const k = deployed.indexOf(id);
+  function toggleDeploy(uid) {
+    const k = deployed.indexOf(uid);
     if (k >= 0) deployed.splice(k, 1);
-    else if (deployed.length < PARTY_MAX) deployed.push(id);
+    else if (deployed.length < PARTY_MAX) deployed.push(uid);
     else return false; // party full
     emit();
     return true;
   }
+  // deployed UIDs, ordered 若い順 (front of the line first)
+  function partyUids() {
+    return deployed.slice().sort((a, b) => {
+      const A = indByUid(a), B = indByUid(b);
+      return (A ? A.num : 0) - (B ? B.num : 0);
+    });
+  }
+  function partySlot(uid) {
+    const k = partyUids().indexOf(uid);
+    return k >= 0 ? k + 1 : 0; // 1-based slot number (0 = not deployed)
+  }
 
   const individualsOf = (id) => individuals.filter((i) => i.speciesId === id);
+  const individualsSorted = () => individuals.slice().sort((a, b) => a.num - b.num);
   const RANK_ORDER = { 並: 1, 良: 2, 優: 3 };
   function bestRankOf(id) {
     let best = null;
@@ -162,25 +191,31 @@
     speciesById,
     registerSpecies,
     makeIndividual,
+    statsOf,
     recordDefeat,
     rollOrb,
     grantOrb,
     needOf,
     shardsOf: (id) => shards[id] || 0,
     isReleased: (id) => !!released[id],
+    markSeen,
+    isSeen: (id) => !!seen[id],
     canRelease,
     release,
     individuals,
     individualsOf,
+    individualsSorted,
     individualCount: (id) => individualsOf(id).length,
+    indByUid,
     bestRankOf,
     rarityOf: (id) => {
       const s = speciesById(id);
       return s ? s.rarity : 0;
     },
-    // 編成
-    partySpecies: () => deployed.slice(),
-    isDeployed: (id) => deployed.indexOf(id) >= 0,
+    // 編成 (individual-based)
+    partyUids,
+    partySlot,
+    isDeployedUid: (uid) => deployed.indexOf(uid) >= 0,
     toggleDeploy,
     deployedCount: () => deployed.length,
     onChange: (fn) => listeners.push(fn),

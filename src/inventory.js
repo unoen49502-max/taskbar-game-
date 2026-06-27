@@ -12,7 +12,7 @@
   let panel = null;
   let listEl = null;
   let toggleBtn = null;
-  let currentTab = 'inv'; // 'inv' (items) | 'dex' (図鑑) | 'stage'
+  let currentTab = 'inv'; // 'inv' (items) | 'party' (仲間) | 'dex' (図鑑) | 'stage'
   let tipEl = null; // hover tooltip for items
   let statTimer = null; // refreshes the stats panel while the menu is open
   const GRID_MIN = 15; // pad the grid out to at least this many slots
@@ -47,6 +47,7 @@
       '<div id="invMain">' +
       '<div id="invTabs">' +
       '<button class="invTab" data-tab="inv">インベントリ</button>' +
+      '<button class="invTab" data-tab="party">仲間</button>' +
       '<button class="invTab" data-tab="dex">図鑑</button>' +
       '<button class="invTab" data-tab="stage">ステージ</button>' +
       '</div>' +
@@ -79,11 +80,16 @@
     tipEl.style.display = 'none';
     document.body.appendChild(tipEl);
     listEl.addEventListener('mouseover', (e) => {
+      const u = e.target.closest && e.target.closest('.invSlot[data-uid]');
+      if (u) {
+        showPartyTip(u.dataset.uid, u.getBoundingClientRect());
+        return;
+      }
       const slot = e.target.closest && e.target.closest('.invSlot[data-sp]');
       if (slot) showTip(slot.dataset.sp, slot.getBoundingClientRect());
     });
     listEl.addEventListener('mouseout', (e) => {
-      const slot = e.target.closest && e.target.closest('.invSlot[data-sp]');
+      const slot = e.target.closest && e.target.closest('.invSlot[data-sp],.invSlot[data-uid]');
       if (slot && !slot.contains(e.relatedTarget)) hideTip();
     });
     panel.querySelector('#invClose').addEventListener('click', () => setExpanded(false));
@@ -163,17 +169,44 @@
       '<div class="tipStars">' + stars + '</div>' +
       '<div class="tipDesc">' + (sp.desc || '') + '</div>' +
       '<div class="tipMeta">ロール: ' + (ROLE_JP[sp.role] || sp.role) + ' ・ ' + sp.family + '</div>';
-    if (released) {
-      const dep = Collection.isDeployed && Collection.isDeployed(sp.id);
-      html += '<div class="tipMeta gold">なかま ×' + Collection.individualCount(sp.id) +
-        ' ・ ランク ' + (Collection.bestRankOf(sp.id) || '-') + (dep ? ' ・ 編成中' : '') + '</div>';
-      html += '<div class="tipMeta">' + (dep ? 'クリックで編成からはずす' : 'クリックで編成する') + '</div>';
-    } else if (Collection.canRelease(sp.id)) {
+    if (Collection.canRelease(sp.id)) {
       html += '<div class="tipMeta gold">カケラ ' + have + '/' + sp.shardsNeeded + ' ・ クリックで仲間に！</div>';
     } else {
       html += '<div class="tipMeta">カケラ ' + have + '/' + sp.shardsNeeded + '</div>';
     }
+    if (released) {
+      html += '<div class="tipMeta gold">なかま ×' + Collection.individualCount(sp.id) +
+        ' ・ ランク ' + (Collection.bestRankOf(sp.id) || '-') + '</div>' +
+        '<div class="tipMeta">編成は「仲間」タブから</div>';
+    }
     tipEl.innerHTML = html;
+    placeTip(rect);
+  }
+  // 仲間タブ: 個体ごとのツールチップ (Lv / ステータス / スキル / 編成状態)
+  function showPartyTip(uid, rect) {
+    if (!tipEl) return;
+    const ind = Collection.indByUid(uid);
+    if (!ind) return;
+    const sp = Collection.speciesById(ind.speciesId);
+    if (!sp) return;
+    const st = Collection.statsOf(ind);
+    const dep = Collection.isDeployedUid(uid);
+    const slot = Collection.partySlot(uid);
+    const html =
+      '<div class="tipName">' + sp.name + ' <span class="tipNo">No.' + ind.num + '</span></div>' +
+      '<div class="tipMeta">Lv ' + ind.level + ' ・ ランク ' + (ind.rank || '-') + '</div>' +
+      '<div class="tipStatGrid">' +
+      '<span class="statK">HP</span><span>' + st.hp + '</span>' +
+      '<span class="statK">ATK</span><span>' + st.atk + '</span>' +
+      '<span class="statK">DEF</span><span>' + st.def + '</span>' +
+      '<span class="statK">SPD</span><span>' + st.spd + '</span>' +
+      '</div>' +
+      '<div class="tipMeta">スキル: （未実装）</div>' +
+      '<div class="tipMeta gold">' + (dep ? '編成 ' + slot + '番 ・ クリックではずす' : 'クリックで編成する') + '</div>';
+    tipEl.innerHTML = html;
+    placeTip(rect);
+  }
+  function placeTip(rect) {
     tipEl.style.display = 'block';
     const tr = tipEl.getBoundingClientRect();
     let left = rect.left + rect.width / 2 - tr.width / 2;
@@ -264,7 +297,8 @@
     const titleEl = panel.querySelector('#invTitle');
     if (titleEl)
       titleEl.textContent =
-        currentTab === 'dex' ? '図鑑' : currentTab === 'stage' ? 'ステージ' : 'インベントリ';
+        currentTab === 'dex' ? '図鑑' : currentTab === 'stage' ? 'ステージ'
+        : currentTab === 'party' ? '仲間' : 'インベントリ';
 
     // ステージ tab: an area picker. Choosing an area closes the menu and opens
     // the tall world-map window (StageSelect owns that window).
@@ -278,39 +312,39 @@
 
     listEl.classList.add('grid');
     if (currentTab === 'dex') renderDex();
+    else if (currentTab === 'party') renderParty();
     else renderInventory();
   }
 
-  // 図鑑: every species. 欠片が貯まったら「解放」(gold glow→click)で仲間化。
-  // 仲間化済みは ★レアリティ＋全体ランク表示、クリックで編成 ON/OFF (最大3)。
+  // 図鑑: 遭遇した種族だけ載る。欠片が貯まったら「解放」(gold glow→click)で仲間化
+  // (同種を何体でも)。編成は「仲間」タブで個体ごとに行う。
   function renderDex() {
     let html = '';
     let n = 0;
     for (const sp of Collection.SPECIES) {
+      if (!Collection.isSeen(sp.id)) continue; // 未遭遇は非表示
       const have = Collection.shardsOf(sp.id);
       const need = sp.shardsNeeded;
       const released = Collection.isReleased(sp.id);
       const ready = Collection.canRelease(sp.id);
-      const deployed = Collection.isDeployed && Collection.isDeployed(sp.id);
+      const count = Collection.individualCount(sp.id);
       const rank = Collection.bestRankOf(sp.id);
-      const cls =
-        'invSlot' + (released ? ' done' : '') + (ready ? ' ready' : '') + (deployed ? ' deployed' : '');
+      const cls = 'invSlot' + (released ? ' done' : '') + (ready ? ' ready' : '');
       const badge = released
         ? '<span class="slotBadge rarity">★' + Collection.rarityOf(sp.id) + '</span>'
         : '<span class="slotBadge">' + Math.min(have, need) + '/' + need + '</span>';
       const rankTag = released && rank ? '<span class="slotTag done">' + rank + '</span>' : '';
       const readyTag = ready ? '<span class="slotTag ready">解放</span>' : '';
-      const partyTag = deployed ? '<span class="slotTag party">編成</span>' : '';
+      const countTag = count > 1 ? '<span class="slotTag party">×' + count + '</span>' : '';
       html += '<div class="' + cls + '" data-sp="' + sp.id + '">' +
-        thumb(sp) + badge + rankTag + readyTag + partyTag + '</div>';
+        thumb(sp) + badge + rankTag + readyTag + countTag + '</div>';
       n++;
     }
     listEl.innerHTML = pad(html, n);
     listEl.querySelectorAll('.invSlot[data-sp]').forEach((el) => {
       el.addEventListener('click', () => {
         const id = el.dataset.sp;
-        if (Collection.canRelease(id)) Collection.release(id); // 欠片で仲間化
-        else if (Collection.isReleased(id)) Collection.toggleDeploy(id); // 編成 ON/OFF
+        if (Collection.canRelease(id)) Collection.release(id); // 欠片で仲間化 (何体でも)
         render();
       });
     });
@@ -328,6 +362,38 @@
       n++;
     }
     listEl.innerHTML = pad(html, n);
+  }
+
+  // 仲間: 入手個体を若い順 (No.昇順) に並べる。各マスに No. と Lv、編成中なら編成枠
+  // 番号を表示。クリックで編成 ON/OFF (最大 PARTY_MAX)。ホバーで Lv/ステータス/スキル。
+  function renderParty() {
+    const list = Collection.individualsSorted();
+    let html = '';
+    let n = 0;
+    for (const ind of list) {
+      const sp = Collection.speciesById(ind.speciesId);
+      if (!sp) continue;
+      const dep = Collection.isDeployedUid(ind.uid);
+      const slot = Collection.partySlot(ind.uid); // 0 if not deployed
+      const cls = 'invSlot' + (dep ? ' deployed' : '');
+      const numBadge = '<span class="slotBadge">No.' + ind.num + '</span>';
+      const lvTag = '<span class="slotTag done">Lv' + ind.level + '</span>';
+      const slotTag = dep ? '<span class="slotTag party">' + slot + '</span>' : '';
+      html += '<div class="' + cls + '" data-uid="' + ind.uid + '">' +
+        thumb(sp) + numBadge + lvTag + slotTag + '</div>';
+      n++;
+    }
+    if (n === 0) {
+      listEl.innerHTML = '<div class="invEmpty">まだ仲間がいません。<br>図鑑でカケラを集めて仲間にしよう。</div>';
+      return;
+    }
+    listEl.innerHTML = pad(html, n);
+    listEl.querySelectorAll('.invSlot[data-uid]').forEach((el) => {
+      el.addEventListener('click', () => {
+        Collection.toggleDeploy(el.dataset.uid);
+        render();
+      });
+    });
   }
 
   if (document.readyState !== 'loading') build();

@@ -39,8 +39,35 @@
   ];
   const speciesById = (id) => SPECIES.find((s) => s.id === id) || null;
 
+  // === 設計書タグの正規語彙 (enum) =============================================
+  // family は全79体ぶんが出揃ったので18系統に固定。role/box/skillType はこれまで
+  // コメントで定義していた語彙を同じ形でコード化 (語彙は不変)。registerSpecies が
+  // 範囲外の値を警告し、表記ゆれ (タイポ等) を検出する。挙動には影響しない。
+  const FAMILIES = [
+    'slime', 'beast', 'plant', 'spore', 'insect', 'undead', 'sweets', 'golem', 'aquatic',
+    'tentacle', 'crystal', 'eye', 'object', 'demon', 'ghost', 'dragon', 'angel', 'bird',
+  ];
+  const ROLES = ['wall', 'physical', 'ailment', 'tank', 'support', 'magic', 'allround'];
+  const BOXES = ['heavy', 'assault', 'curse', 'bombard', 'decisive', 'support', 'allround'];
+  const SKILL_TYPES = ['orb', 'charge', 'flurry', 'ult', 'field'];
+  const TAG_ENUMS = { family: FAMILIES, role: ROLES, box: BOXES, skillType: SKILL_TYPES };
+
+  // null/未設定はスキップ。範囲外の値だけ警告 (エラーで止めず、開発時に気付ける形)。
+  function validateTags(spec) {
+    for (const k of Object.keys(TAG_ENUMS)) {
+      const v = spec[k];
+      if (v != null && TAG_ENUMS[k].indexOf(v) < 0) {
+        console.warn(
+          '[Collection] ' + (spec.id || '?') + ': 範囲外の ' + k + ' "' + v +
+          '" — 許可値: ' + TAG_ENUMS[k].join(' / ')
+        );
+      }
+    }
+  }
+
   function registerSpecies(spec) {
     if (!spec || !spec.id || speciesById(spec.id)) return;
+    validateTags(spec); // 設計書タグの語彙チェック (範囲外なら警告)
     SPECIES.push({
       id: spec.id,
       name: spec.name || spec.id,
@@ -65,6 +92,7 @@
     if (!(spec.id in shards)) shards[spec.id] = 0;
     if (!(spec.id in released)) released[spec.id] = false;
   }
+  for (const s of SPECIES) validateTags(s); // 初期 species (accmarl) も検証
 
   // === owned individuals ======================================================
   function rollIv() {
@@ -230,6 +258,14 @@
     else console.log(rows);
     const set = rows.filter((r) => r.tagged).length;
     console.log('species tags: 設定済み ' + set + ' / 全 ' + rows.length + ' (未設定 ' + (rows.length - set) + ')');
+    // 範囲外 (enum 外) のタグを持つ species を報告
+    const bad = [];
+    for (const s of SPECIES) {
+      for (const k of Object.keys(TAG_ENUMS)) {
+        if (s[k] != null && TAG_ENUMS[k].indexOf(s[k]) < 0) bad.push(s.id + '.' + k + '="' + s[k] + '"');
+      }
+    }
+    console.log(bad.length ? '範囲外タグ: ' + bad.join(', ') : 'タグ語彙チェック: 全て正規 (範囲外0)');
     return rows;
   }
 
@@ -237,6 +273,10 @@
     SPECIES,
     DROP,
     PARTY_MAX,
+    FAMILIES, // family の正規18系統 (enum)
+    ROLES,
+    BOXES,
+    SKILL_TYPES,
     speciesById,
     registerSpecies,
     dumpSpecies, // デバッグ: 設計書タグ一覧

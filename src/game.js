@@ -149,6 +149,24 @@ const ENEMY_DEF = [
 const DEFAULT_OUTLINE = { color: 0x141018, thickness: 1, alpha: 0.35 };
 const THIN_OUTLINE = { color: 0x141018, thickness: 1, alpha: 0.2 };
 const THIN_OUTLINE_IDS = new Set(['skelsword', 'minotaur', 'griffin', 'cyclops', 'sphinx']);
+
+// 設計書タグ (family / role / box / skillType) の確定値。登録時に該当 species へ
+// 流し込むだけで、戦闘・ドロップ・表示の挙動には一切使わない (固有技の実装は後STEP)。
+// 表に無い species は引き続き 4 つとも null。
+const SPECIES_TAGS = {
+  // --- 花畑 (バイオーム0) の10体 ---
+  lizard: { family: 'beast', role: 'physical', box: 'assault', skillType: 'flurry' },
+  turtle: { family: 'beast', role: 'tank', box: 'heavy', skillType: 'field' },
+  cactus: { family: 'plant', role: 'wall', box: 'heavy', skillType: 'charge' },
+  beninoko: { family: 'spore', role: 'ailment', box: 'curse', skillType: 'field' },
+  beetle: { family: 'insect', role: 'physical', box: 'assault', skillType: 'flurry' },
+  kogoblin: { family: 'beast', role: 'physical', box: 'assault', skillType: 'flurry' },
+  piranha: { family: 'plant', role: 'physical', box: 'assault', skillType: 'charge' },
+  bull: { family: 'beast', role: 'physical', box: 'assault', skillType: 'charge' },
+  skeleton: { family: 'undead', role: 'physical', box: 'assault', skillType: 'flurry' },
+  pmush: { family: 'spore', role: 'ailment', box: 'curse', skillType: 'field' },
+};
+
 for (const [id, name, scale, range] of ENEMY_DEF) {
   const a = ENEMY_ART[id];
   SPRITES[id] = {
@@ -169,6 +187,7 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
       shardsNeeded: 8 + rarity * 2,
       base: { hp: 36 + rarity * 6, atk: 6 + rarity * 2, def: rarity, spd: 10 },
       thumb: '../assets/thumbs/' + id + '.png',
+      ...(SPECIES_TAGS[id] || {}), // 設計書タグ (定義済みの species のみ; 他は null)
     });
   }
 }

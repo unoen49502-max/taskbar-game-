@@ -1,73 +1,91 @@
-/* TBH - STEP 5: collection data layer (two distinct structures)
+/* TBH - STEP: collection data layer (every enemy is collectible)
  *
- *  1) 種族マスター (species master) — one fixed definition per species. Holds the
- *     "full vessel" of fields for future 育成/編成/固有技/パッシブ even though most
- *     are not yet wired into combat.
- *  2) 入手個体 (owned individual) — one generated per release. Same species can be
- *     released multiple times -> multiple individuals with their own uid + IVs.
- *
- * Combat only consumes the basics this STEP (base stats / party / auto-attack /
- * rarity). Active skill ids, passive slots and IVs are stored but NOT activated;
- * later STEPs fill those in.
+ *  - 種族マスター (species master): one row per species. accmarl is defined here;
+ *    every combat enemy is registered from game.js via registerSpecies() so the
+ *    whole roster is collectible with one source of truth for the sprites.
+ *  - 入手個体 (owned individual): generated on recruit (IV/rank/level/passive slots).
+ *  - 仲間/編成: recruited species can be deployed to the party (max PARTY_MAX).
+ *  - ドロップ: defeating a foe drops a カケラ for that species; very rarely it drops
+ *    a "〇〇の玉" that recruits the species in one shot (grantOrb).
  */
 (function (global) {
-  // === 種族マスター: add a new creature by adding one row here ===============
+  const PARTY_MAX = 3; // 編成枠 (must match game.js)
+
   // role: wall/physical/ailment/tank/support/magic/allround
-  // personality(箱・性格): heavy/assault/curse/bombard/decisive/support/allround
-  // activeSkill(固有アクティブ技 アーキタイプ): orb/charge/flurry/ult/field
+  // personality: heavy/assault/curse/bombard/decisive/support/allround
+  // activeSkill: orb/charge/flurry/ult/field
   const SPECIES = [
     {
       id: 'accmarl',
       name: '黒スライム',
-      silhouette: 'slime', // ベースシルエット種別
-      sprite: 'accmarl', // 使用スプライト参照 (SPRITES のキー)
-      family: 'slime_family', // 系統タグ
-      role: 'physical', // ロールタグ
-      personality: 'assault', // 箱・性格 (パッシブ親和)
-      rarity: 2, // レアリティ (1..5)
-      base: { hp: 44, atk: 8, def: 3, spd: 10 }, // 基礎ステータスの素 (キャップ漸近前提)
-      activeSkill: 'charge', // 固有アクティブ技ID (体当たり) ※今は値のみ・発動しない
-      shardsNeeded: 10, // 仲間化に必要な欠片数
+      silhouette: 'slime',
+      sprite: 'accmarl',
+      family: 'slime_family',
+      role: 'physical',
+      personality: 'assault',
+      rarity: 2,
+      base: { hp: 44, atk: 8, def: 3, spd: 10 },
+      activeSkill: 'charge',
+      shardsNeeded: 10,
       thumb: '../assets/thumbs/accmarl.png',
-      desc: '夜にうまれた小さな悪魔。カケラを集めると仲間になる。ぷにぷに。',
+      desc: '夜にうまれた小さなスライム。カケラを集めると仲間になる。ぷにぷに。',
     },
-    // { id: 'bat', name: 'バット', silhouette:'...', sprite:'...', ... },  // future row
   ];
   const speciesById = (id) => SPECIES.find((s) => s.id === id) || null;
 
-  // === 入手個体 generation ====================================================
-  // IV = 各ステータス独立の成長率係数 (±20%, 連続値)。今は保持のみ・戦闘へ厳密反映しない。
-  function rollIv() {
-    return 0.8 + Math.random() * 0.4; // 0.8 .. 1.2
+  // register a combat enemy as a collectible species (called from game.js)
+  function registerSpecies(spec) {
+    if (!spec || !spec.id || speciesById(spec.id)) return;
+    SPECIES.push({
+      id: spec.id,
+      name: spec.name || spec.id,
+      silhouette: spec.silhouette || 'misc',
+      sprite: spec.sprite || spec.id,
+      family: spec.family || 'unknown',
+      role: spec.role || 'allround',
+      personality: spec.personality || 'allround',
+      rarity: spec.rarity || 1,
+      base: spec.base || { hp: 40, atk: 8, def: 3, spd: 10 },
+      activeSkill: spec.activeSkill || 'charge',
+      shardsNeeded: spec.shardsNeeded || 10,
+      thumb: spec.thumb || '../assets/thumbs/' + spec.id + '.png',
+      desc: spec.desc || '',
+    });
+    if (!(spec.id in shards)) shards[spec.id] = 0;
+    if (!(spec.id in released)) released[spec.id] = false;
   }
-  // 全体ランク(優/良/並) は個体値から導出 (今は簡易: 平均で判定)
+
+  // === owned individuals ======================================================
+  function rollIv() {
+    return 0.8 + Math.random() * 0.4; // ±20%
+  }
   function rankFromIvs(ivs) {
     const avg = (ivs.hp + ivs.atk + ivs.def + ivs.spd) / 4;
     if (avg >= 1.1) return '優';
     if (avg >= 0.97) return '良';
     return '並';
   }
-
   let uidSeq = 0;
   function makeIndividual(speciesId) {
     const ivs = { hp: rollIv(), atk: rollIv(), def: rollIv(), spd: rollIv() };
     return {
-      uid: 'ind_' + ++uidSeq, // 一意な個体ID
-      speciesId, // 参照する種族ID
-      ivs, // 個体値 (各ステータス 0.8..1.2)
-      rank: rankFromIvs(ivs), // 全体ランク 優/良/並 (個体値から導出)
-      level: 1, // 現在レベル (今は1固定)
-      skillStage: 1, // 固有技の昇華段階 1..4 (初期1, 今は発動しない)
-      passives: [null, null, null, null], // パッシブ4枠 (各: {family, stage} を入れる器, 今は空)
-      inParty: false, // 編成中フラグ (隊列に出ているか)
+      uid: 'ind_' + ++uidSeq,
+      speciesId,
+      ivs,
+      rank: rankFromIvs(ivs),
+      level: 1,
+      skillStage: 1,
+      passives: [null, null, null, null],
     };
   }
 
   // === acquired state =========================================================
-  const DROP = { rate: 1.0, amount: 1 }; // 撃破→欠片 (high for now)
-  const shards = {}; // species id -> owned shard count
-  const released = {}; // species id -> has been released at least once
-  const individuals = []; // 入手個体の配列 (同種を別IDで複数持てる)
+  const DROP = { rate: 1.0, amount: 1 }; // 撃破→カケラ
+  const ORB_RATE = 0.004; // 〇〇の玉 (一発仲間化) のドロップ率 — 極低
+  const shards = {}; // id -> owned shard count
+  const released = {}; // id -> recruited at least once
+  const individuals = []; // owned individuals
+  const deployed = []; // species ids currently in the party (max PARTY_MAX, ordered)
   for (const s of SPECIES) {
     shards[s.id] = 0;
     released[s.id] = false;
@@ -88,17 +106,45 @@
     return DROP.amount;
   }
   function canRelease(id) {
-    return (shards[id] || 0) >= needOf(id); // 複数対応: 充分な欠片があれば再解放も可
+    return !released[id] && (shards[id] || 0) >= needOf(id);
   }
-  // 解放: 欠片を消費して入手個体を1体生成する (同種でも別IDで増える)
+  function deploy(id) {
+    if (released[id] && deployed.indexOf(id) < 0 && deployed.length < PARTY_MAX) deployed.push(id);
+  }
+  // recruit by spending カケラ
   function release(id) {
     if (!canRelease(id)) return null;
     shards[id] -= needOf(id);
     const ind = makeIndividual(id);
     individuals.push(ind);
     released[id] = true;
+    deploy(id);
     emit();
     return ind;
+  }
+  // recruit instantly via a dropped 〇〇の玉 (no カケラ cost)
+  function grantOrb(id) {
+    if (!(id in shards)) return null;
+    const fresh = !released[id];
+    const ind = makeIndividual(id);
+    individuals.push(ind);
+    released[id] = true;
+    if (fresh) deploy(id);
+    emit();
+    return ind;
+  }
+  function rollOrb() {
+    return Math.random() < ORB_RATE;
+  }
+
+  function toggleDeploy(id) {
+    if (!released[id]) return false;
+    const k = deployed.indexOf(id);
+    if (k >= 0) deployed.splice(k, 1);
+    else if (deployed.length < PARTY_MAX) deployed.push(id);
+    else return false; // party full
+    emit();
+    return true;
   }
 
   const individualsOf = (id) => individuals.filter((i) => i.speciesId === id);
@@ -109,20 +155,16 @@
     return best;
   }
 
-  // 編成リスト: 解放済み個体を先頭から最大 max 体。inParty フラグを更新して返す。
-  function partyList(max) {
-    individuals.forEach((i) => (i.inParty = false));
-    const party = individuals.slice(0, Math.max(0, max));
-    party.forEach((i) => (i.inParty = true));
-    return party;
-  }
-
   global.Collection = {
     SPECIES,
     DROP,
+    PARTY_MAX,
     speciesById,
+    registerSpecies,
     makeIndividual,
     recordDefeat,
+    rollOrb,
+    grantOrb,
     needOf,
     shardsOf: (id) => shards[id] || 0,
     isReleased: (id) => !!released[id],
@@ -136,7 +178,11 @@
       const s = speciesById(id);
       return s ? s.rarity : 0;
     },
-    partyList,
+    // 編成
+    partySpecies: () => deployed.slice(),
+    isDeployed: (id) => deployed.indexOf(id) >= 0,
+    toggleDeploy,
+    deployedCount: () => deployed.length,
     onChange: (fn) => listeners.push(fn),
   };
 })(window);

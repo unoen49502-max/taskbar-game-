@@ -143,6 +143,20 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
     faceRight: false, range, displayName: name, // this batch's art faces LEFT (-X)
     anims: { idle: { file: '../assets/enemies/' + id + '.png', start: 0, end: a.f - 1, fps: 8 } },
   };
+  // make every enemy collectible: register it as a species (rarity/stats derived
+  // from its range so bigger foes are rarer + tankier)
+  if (window.Collection && window.Collection.registerSpecies) {
+    const rarity = Phaser.Math.Clamp(Math.round((range - 50) / 8), 1, 5);
+    window.Collection.registerSpecies({
+      id,
+      name,
+      sprite: id,
+      rarity,
+      shardsNeeded: 8 + rarity * 2,
+      base: { hp: 36 + rarity * 6, atk: 6 + rarity * 2, def: rarity, spd: 10 },
+      thumb: '../assets/thumbs/' + id + '.png',
+    });
+  }
 }
 
 // per-biome THEMED foes (index = biome). Slimes + メイ友 are NOT listed here — they
@@ -502,8 +516,7 @@ class BattleScene extends Phaser.Scene {
     this.syncParty();
     // dev: TBH_PARTY=1 force-releases one ally at start (skips the 10-shard grind)
     if (window.tbh && window.tbh.devParty && window.Collection) {
-      for (let i = 0; i < window.Collection.needOf('accmarl'); i++) window.Collection.recordDefeat('accmarl');
-      window.Collection.release('accmarl');
+      window.Collection.grantOrb('accmarl'); // dev: instant-recruit one ally
       this.syncParty();
     }
 
@@ -820,24 +833,22 @@ class BattleScene extends Phaser.Scene {
     };
   }
 
-  // Reconcile the live ally units with Collection's party list (released
-  // individuals, capped at partyMax). Adds/removes units as the roster changes.
+  // Reconcile the live ally units with the deployed species (編成, max PARTY_MAX).
+  // One ally per deployed species; adds/removes as the party changes.
   syncParty() {
     if (!window.Collection || !this.player) return;
-    const list = window.Collection.partyList(this.partyMax || PARTY_MAX);
-    const want = new Set(list.map((i) => i.uid));
-    // drop allies no longer in the party
+    const list = window.Collection.partySpecies(); // species ids, in party order
+    const want = new Set(list);
     for (let k = this.allies.length - 1; k >= 0; k--) {
-      if (!want.has(this.allies[k].individual.uid)) {
+      if (!want.has(this.allies[k].speciesId)) {
         this.destroyUnit(this.allies[k]);
         this.allies.splice(k, 1);
       }
     }
-    // add newly-released individuals at the back of the column
-    const have = new Set(this.allies.map((a) => a.individual.uid));
-    for (const ind of list) {
-      if (have.has(ind.uid)) continue;
-      const sp = window.Collection.speciesById(ind.speciesId);
+    const have = new Set(this.allies.map((a) => a.speciesId));
+    for (const id of list) {
+      if (have.has(id)) continue;
+      const sp = window.Collection.speciesById(id);
       const cfg = (sp && SPRITES[sp.sprite]) || SPRITES.accmarl;
       const ally = this.makeUnit({
         worldX: this.player.worldX - FORMATION.gap * (this.allies.length + 1),
@@ -845,8 +856,8 @@ class BattleScene extends Phaser.Scene {
         stats: this.allyStats(sp),
         sprite: cfg,
         facing: +1, // allies face the enemy (+X), opposite the foe
-        individual: ind, // reach (attackRange) is positional via allyReach(index)
       });
+      ally.speciesId = id; // reach (attackRange) is positional via allyReach(index)
       this.allies.push(ally);
     }
   }
@@ -1216,7 +1227,7 @@ class BattleScene extends Phaser.Scene {
   spawnAttackFx(attacker, victim) {
     const contactWorldX = victim.worldX - attacker.facing * 14; // near side
     const x = this.worldToScreenX(contactWorldX);
-    const y = SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.cfg.scale * 0.5; // chest height
+    const y = SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale * 0.5; // chest height
     if (attacker === this.player) {
       AttackFx.shock(this, x, y, { scale: 2.3 });
       AttackFx.punch(this, x, y);
@@ -1250,16 +1261,52 @@ class BattleScene extends Phaser.Scene {
     });
   }
 
+  // flashy "〇〇の玉! なかまに!" pop for the rare instant-recruit drop
+  spawnOrbPopup(x, y, name) {
+    const t = this.add
+      .text(x, y - 8, '★ ' + name + 'の玉！ なかまに！', {
+        fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+        fontSize: '15px',
+        color: '#fff3a0',
+        fontStyle: 'bold',
+        stroke: '#a8316e',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(47)
+      .setScale(0.6);
+    this.tweens.add({ targets: t, scale: 1.1, duration: 240, ease: 'Back.Out' });
+    this.tweens.add({
+      targets: t,
+      y: t.y - 34,
+      alpha: 0,
+      delay: 900,
+      duration: 600,
+      ease: 'Quad.Out',
+      onComplete: () => t.destroy(),
+    });
+    AttackFx.shock(this, x, SPRITE_BASELINE_Y - 24, { scale: 3 });
+  }
+
   onDefeated(victim) {
     if (victim === this.enemy) {
       // foe down: count it, drop a shard, then run forward toward the next one
       this.defeated += 1;
       this.stageKills += 1;
       const dropX = this.worldToScreenX(this.enemy.worldX);
-      const dropY = SPRITE_BASELINE_Y - this.enemy.cfg.headHeight * this.enemy.cfg.scale;
+      const dropY = SPRITE_BASELINE_Y - this.enemy.cfg.headHeight * this.enemy.scale;
+      const foeId = this.enemySpeciesId;
+      const foeName = this.enemy.cfg.displayName || foeId;
       if (window.Collection) {
-        const got = window.Collection.recordDefeat(this.enemySpeciesId);
-        if (got > 0) this.spawnShardPopup(dropX, dropY, got);
+        // rare: a 〇〇の玉 that recruits the foe in one shot
+        if (window.Collection.rollOrb() && window.Collection.grantOrb) {
+          window.Collection.grantOrb(foeId);
+          this.spawnOrbPopup(dropX, dropY, foeName);
+          this.syncParty();
+        } else {
+          const got = window.Collection.recordDefeat(foeId);
+          if (got > 0) this.spawnShardPopup(dropX, dropY, got);
+        }
       }
       this.gainXp(LEVEL.xpPerKill); // XP -> level up (raises HP/ATK)
       this.destroyUnit(this.enemy);

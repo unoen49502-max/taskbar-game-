@@ -164,8 +164,12 @@
       '<div class="tipDesc">' + (sp.desc || '') + '</div>' +
       '<div class="tipMeta">ロール: ' + (ROLE_JP[sp.role] || sp.role) + ' ・ ' + sp.family + '</div>';
     if (released) {
+      const dep = Collection.isDeployed && Collection.isDeployed(sp.id);
       html += '<div class="tipMeta gold">なかま ×' + Collection.individualCount(sp.id) +
-        ' ・ ランク ' + (Collection.bestRankOf(sp.id) || '-') + '</div>';
+        ' ・ ランク ' + (Collection.bestRankOf(sp.id) || '-') + (dep ? ' ・ 編成中' : '') + '</div>';
+      html += '<div class="tipMeta">' + (dep ? 'クリックで編成からはずす' : 'クリックで編成する') + '</div>';
+    } else if (Collection.canRelease(sp.id)) {
+      html += '<div class="tipMeta gold">カケラ ' + have + '/' + sp.shardsNeeded + ' ・ クリックで仲間に！</div>';
     } else {
       html += '<div class="tipMeta">カケラ ' + have + '/' + sp.shardsNeeded + '</div>';
     }
@@ -277,9 +281,8 @@
     else renderInventory();
   }
 
-  // 図鑑: every species. Released ones show レアリティ(★N) + 全体ランク(優/良/並)
-  // from their generated individual; not-yet-released show 欠片 progress.
-  // ready (enough shards) ones glow gold and recruit (generate another) on click.
+  // 図鑑: every species. 欠片が貯まったら「解放」(gold glow→click)で仲間化。
+  // 仲間化済みは ★レアリティ＋全体ランク表示、クリックで編成 ON/OFF (最大3)。
   function renderDex() {
     let html = '';
     let n = 0;
@@ -288,22 +291,26 @@
       const need = sp.shardsNeeded;
       const released = Collection.isReleased(sp.id);
       const ready = Collection.canRelease(sp.id);
+      const deployed = Collection.isDeployed && Collection.isDeployed(sp.id);
       const rank = Collection.bestRankOf(sp.id);
-      const cls = 'invSlot' + (released ? ' done' : '') + (ready ? ' ready' : '');
+      const cls =
+        'invSlot' + (released ? ' done' : '') + (ready ? ' ready' : '') + (deployed ? ' deployed' : '');
       const badge = released
         ? '<span class="slotBadge rarity">★' + Collection.rarityOf(sp.id) + '</span>'
         : '<span class="slotBadge">' + Math.min(have, need) + '/' + need + '</span>';
       const rankTag = released && rank ? '<span class="slotTag done">' + rank + '</span>' : '';
-      const readyTag = ready && !released ? '<span class="slotTag ready">解放</span>' : '';
-      const action = ready ? ' data-recruit="' + sp.id + '"' : '';
-      html += '<div class="' + cls + '" data-sp="' + sp.id + '"' + action + '>' +
-        thumb(sp) + badge + rankTag + readyTag + '</div>';
+      const readyTag = ready ? '<span class="slotTag ready">解放</span>' : '';
+      const partyTag = deployed ? '<span class="slotTag party">編成</span>' : '';
+      html += '<div class="' + cls + '" data-sp="' + sp.id + '">' +
+        thumb(sp) + badge + rankTag + readyTag + partyTag + '</div>';
       n++;
     }
     listEl.innerHTML = pad(html, n);
-    listEl.querySelectorAll('.invSlot.ready[data-recruit]').forEach((el) => {
+    listEl.querySelectorAll('.invSlot[data-sp]').forEach((el) => {
       el.addEventListener('click', () => {
-        Collection.release(el.dataset.recruit);
+        const id = el.dataset.sp;
+        if (Collection.canRelease(id)) Collection.release(id); // 欠片で仲間化
+        else if (Collection.isReleased(id)) Collection.toggleDeploy(id); // 編成 ON/OFF
         render();
       });
     });

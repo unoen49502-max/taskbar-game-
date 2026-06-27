@@ -184,6 +184,33 @@ const SPECIES_TAGS = {
   flyeye: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
   spikeye: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
   koakuma: { family: 'demon', role: 'magic', box: 'bombard', skillType: 'orb' },
+  // --- 星空のビーチ (バイオーム5) の新規5体 (flyeye は町で設定済み) ---
+  obake: { family: 'ghost', role: 'physical', box: 'assault', skillType: 'flurry' },
+  pghost: { family: 'ghost', role: 'ailment', box: 'curse', skillType: 'field' },
+  manyeye: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
+  harpy: { family: 'beast', role: 'physical', box: 'assault', skillType: 'flurry' },
+  moth: { family: 'insect', role: 'ailment', box: 'curse', skillType: 'field' },
+  // --- 砂漠 (バイオーム6) の新規7体 (cactus は花畑で設定済み) ---
+  anubis: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'charge' },
+  sphinx: { family: 'beast', role: 'magic', box: 'bombard', skillType: 'orb' },
+  naga: { family: 'beast', role: 'magic', box: 'bombard', skillType: 'orb' },
+  medusa: { family: 'beast', role: 'ailment', box: 'curse', skillType: 'charge' },
+  cyclops: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'ult' },
+  skelsword: { family: 'undead', role: 'physical', box: 'assault', skillType: 'flurry' },
+  minotaur: { family: 'beast', role: 'physical', box: 'assault', skillType: 'charge' },
+  // --- 火山 (バイオーム7) の新規5体 (koakuma は町で設定済み) ---
+  phoenix: { family: 'beast', role: 'magic', box: 'bombard', skillType: 'orb' },
+  akadevi: { family: 'demon', role: 'physical', box: 'assault', skillType: 'charge' },
+  demon: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult' },
+  cerberus: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'flurry' },
+  hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult' },
+};
+
+// レアリティの手動上書き。基本は range からの自動算出だが、ここに id があれば
+// その値を優先する (看板級などを個別に底上げ/調整するため)。base/shardsNeeded は
+// rarity から算出されるので、上書きした rarity が自動的にそれらへ波及する。
+const RARITY_OVERRIDE = {
+  hydra: 5, // 看板レア: 自動算出は4だが手動で5に固定
 };
 
 for (const [id, name, scale, range] of ENEMY_DEF) {
@@ -197,7 +224,10 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
   // make every enemy collectible: register it as a species (rarity/stats derived
   // from its range so bigger foes are rarer + tankier)
   if (window.Collection && window.Collection.registerSpecies) {
-    const rarity = Phaser.Math.Clamp(Math.round((range - 50) / 8), 1, 5);
+    // 基本は range から自動算出、RARITY_OVERRIDE に指定があればそれを優先
+    const rarity = RARITY_OVERRIDE[id] != null
+      ? RARITY_OVERRIDE[id]
+      : Phaser.Math.Clamp(Math.round((range - 50) / 8), 1, 5);
     window.Collection.registerSpecies({
       id,
       name,

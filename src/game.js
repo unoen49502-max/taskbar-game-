@@ -483,9 +483,27 @@ const MOVE = {
   NEXT_ENEMY_DISTANCE: 520, // how far ahead (+X) the next foe spawns
   ADVANCE_SPEED: 340, // player run speed while advancing to the next foe
   PLAYER_SPEED: 220, // in-combat closing speed (re-closing after knockback)
-  ENEMY_SPEED: 70, // enemy in-combat closing speed
+  ENEMY_SPEED: 70, // enemy in-combat closing speed (側ごとの基準。個体で倍率がかかる)
   ATTACK_RANGE: 64, // attack/stop when the gap between centers reaches this
+  accel: 950, // 接近の加速度(px/s^2)。急発進せず加速して詰める → 一斉「ギュンッ」を緩和
 };
+
+// 移動の個体差: 種族タグ(family/box/role)から「重さ」を推定し、移動速度とノックバック
+// 受け量に倍率をかける。重い(golem/tank/heavy)=遅い・吹っ飛びにくい / 軽い(slime/bird等)=
+// 速い・吹っ飛びやすい。値は仮(調整可)。同種でも個体値/ジッターでさらに散らす。
+const MOVE_PROFILE = {
+  heavy: { speedMul: 0.78, kbMul: 0.5 },
+  mid: { speedMul: 1.0, kbMul: 1.0 },
+  light: { speedMul: 1.25, kbMul: 1.35 },
+};
+const SPEED_IV_STRENGTH = 1.0; // 個体値(spd 0.8〜1.2)が移動速度に効く強さ (1=±20%そのまま)
+const ENEMY_SPEED_JITTER = 0.12; // 敵は個体値が無いので±この割合のランダム差で個体差を出す
+function moveArchetype(sp) {
+  if (!sp) return 'mid';
+  if (sp.box === 'heavy' || sp.family === 'golem' || sp.role === 'tank' || sp.role === 'wall') return 'heavy';
+  if (['slime', 'bird', 'insect', 'spore', 'object'].indexOf(sp.family) >= 0) return 'light';
+  return 'mid';
+}
 
 // 途切れない乱戦 (B方式): 前方に常に一定数の敵がいるよう、減ったら前方から随時補充
 // する。閾値・間隔は全部ここで調整できる。
@@ -617,6 +635,10 @@ const FORMATION = {
   tierGap: 46, // 段ごとの前後間隔 (combat formation; tweakable)
   sameTierGap: 30, // 同じ段に複数いる時の前後微差 (overlap avoidance)
   holdSlack: 24, // 待機段の許容ズレ。この範囲内は位置を直さない (厳密に揃えず独立して見せる)
+  // サポート(設置型)は後方でどっしり構える: 許容ズレを大きく・追従を鈍くして、前線の
+  // 小刻みなアンカー移動には連動せず、隊列が大きく動いた時だけついてくる。
+  supportSlack: 58, // サポートのアンカー追従の許容ズレ (大きいほど動かない)
+  supportFollow: 4, // サポートのアンカー追従レート (小さいほど鈍く反応)
 };
 // ロール順の前後配置: role -> 段 (1=最前/敵に最も近い … 5=最後尾)。隊列スロット
 // (allyHoldX) の前後位置に使う。攻撃挙動・射程は skillType(SKILLS) 側で決まる。
@@ -1054,6 +1076,9 @@ class BattleScene extends Phaser.Scene {
       ultCd: 0, // 大技の残りクールタイム (ult持ちのみ使用)
       ultCdMax: 0, // 大技CTの満タン値
       ultWindup: 0, // 大技の溜め残り秒 (>0=溜め中。通常攻撃を止める)
+      kbMul: 1, // 被ノックバック倍率 (重い=小, 軽い=大)。種族で差別化
+      lungeMul: 1, // 踏み込み量の倍率 (種族で差別化)
+      moveVel: 0, // 現在の接近速度 (加速して詰めるためのイージング用)
       vx: 0, // knockback velocity (world units/sec), decays via friction
       hopTime: 0, // remaining seconds of the visual hop arc
       loop: 'idle', // which animation is currently playing
@@ -1181,6 +1206,10 @@ class BattleScene extends Phaser.Scene {
       a.cooldown = Math.min(a.cooldown, a.interval);
       a.cooldownMax = a.interval;
       if (a.skill === 'ult') { a.ultCdMax = a.baseInterval * ULT.cdMul; if (!a.ultCd) a.ultCd = a.ultCdMax; }
+      // 移動速度を種族の重さ＋個体値(spd)で差別化 (同種でも個体ごとに微妙に違う)
+      const sp2 = window.Collection.speciesById(a.speciesId);
+      const ind = window.Collection.indByUid(a.uid);
+      this.applyMoveProfile(a, sp2, MOVE.PLAYER_SPEED, ind && ind.ivs ? ind.ivs.spd : null);
     }
   }
 
@@ -1201,12 +1230,16 @@ class BattleScene extends Phaser.Scene {
 
   // 待機中の仲間を隊列位置へゆるく寄せる。ただし:
   //  - プレイヤーや自分がノックバック中は寄せない (主人公の被弾に合わせて下がらない)
-  //  - 許容ズレ(holdSlack)内は動かさない (厳密に揃えず独立して動いて見せる)
+  //  - 許容ズレ(slack)内は動かさない (厳密に揃えず独立して動いて見せる)
+  //  - サポート(設置型)は slack を大きく・follow を鈍くして、前線の小刻みなアンカー移動に
+  //    連動せず後方でどっしり構える (隊列が大きく動いた時だけついてくる)
   holdFormation(h, dt) {
     if (this.isRecoiling(h) || this.isRecoiling(this.player)) return;
+    const slack = h.setter ? FORMATION.supportSlack : FORMATION.holdSlack;
+    const follow = h.setter ? FORMATION.supportFollow : FORMATION.follow;
     const d = this.allyHoldX(h) - h.worldX;
-    if (Math.abs(d) <= FORMATION.holdSlack) return;
-    h.worldX += d * (1 - Math.exp(-FORMATION.follow * dt));
+    if (Math.abs(d) <= slack) return;
+    h.worldX += d * (1 - Math.exp(-follow * dt));
   }
 
   // snap the whole column back behind the player (used on stage start/reset)
@@ -1383,6 +1416,20 @@ class BattleScene extends Phaser.Scene {
     e.cooldown = e.interval;
     e.cooldownMax = e.interval;
     if (e.skill === 'ult') { e.ultCdMax = e.baseInterval * ULT.cdMul; e.ultCd = e.ultCdMax; }
+    // 敵は個体値が無いので、移動速度に±ジッターをかけて同種でも動きを散らす。
+    this.applyMoveProfile(e, sp, MOVE.ENEMY_SPEED, null);
+  }
+
+  // 種族の「重さ」(family/box/role)から移動速度・被ノックバック・踏み込みを個体ごとに決める。
+  // base=側の基準速度。ivSpd を渡せば個体値(±20%)を反映、無ければ敵用ジッターで散らす。
+  applyMoveProfile(unit, sp, base, ivSpd) {
+    const prof = MOVE_PROFILE[moveArchetype(sp)] || MOVE_PROFILE.mid;
+    let f;
+    if (ivSpd != null) f = 1 + (ivSpd - 1) * SPEED_IV_STRENGTH; // 入手個体の個体値
+    else f = 1 + (Math.random() * 2 - 1) * ENEMY_SPEED_JITTER; // 敵のランダム個体差
+    unit.speed = base * prof.speedMul * f;
+    unit.kbMul = prof.kbMul; // 被ノックバック倍率
+    unit.lungeMul = prof.speedMul; // 踏み込み量も重さに連動
   }
 
   // この地域のボスのベース敵 id: 手動指定があればそれ。無ければプールをレア順に並べ、
@@ -1636,6 +1683,7 @@ class BattleScene extends Phaser.Scene {
         unit.worldX += unit.vx * dt;
         unit.vx *= Math.exp(-KNOCK.friction * dt); // smooth ease-out
         if (Math.abs(unit.vx) < 1) unit.vx = 0;
+        unit.moveVel = 0; // 吹っ飛び中は接近速度をリセット → 復帰時に0から加速(急発進しない)
       }
       if (unit.hopTime > 0) unit.hopTime = Math.max(0, unit.hopTime - dt);
     }
@@ -1690,7 +1738,9 @@ class BattleScene extends Phaser.Scene {
       const gap = t.worldX - h.worldX;
       if (Math.abs(gap) > h.attackRange) {
         if (!this.isRecoiling(h)) {
-          let step = Math.sign(gap) * Math.min(h.speed * dt * h.slowMul, Math.abs(gap) - h.attackRange);
+          // 0から加速して詰める(イージング)。個体ごとに speed が違うので同期しない。
+          h.moveVel = Math.min(h.speed, (h.moveVel || 0) + MOVE.accel * dt);
+          let step = Math.sign(gap) * Math.min(h.moveVel * dt * h.slowMul, Math.abs(gap) - h.attackRange);
           // プレイヤーは後方に敵がいる間は前進しない (置き去り防止)。後退は許可するので、
           // 後ろの敵が最寄りになれば振り向いて倒し、片付いたら再び前進する。
           if (h === this.player && step > 0 && this.hasEnemyBehind()) step = 0;
@@ -1706,9 +1756,12 @@ class BattleScene extends Phaser.Scene {
           }
           h.worldX = nx;
         }
-      } else if (h.cooldown <= 0) {
-        this.performAttack(h, t);
-        if (this.state !== 'fighting') return; // a defeat may have cleared the stage
+      } else {
+        h.moveVel = 0; // 射程内に到達: 接近速度をリセット (次の詰め直しはまた0から加速)
+        if (h.cooldown <= 0) {
+          this.performAttack(h, t);
+          if (this.state !== 'fighting') return; // a defeat may have cleared the stage
+        }
       }
     }
     // enemy side
@@ -1727,10 +1780,13 @@ class BattleScene extends Phaser.Scene {
       if (!t) continue;
       const gap = t.worldX - e.worldX;
       if (Math.abs(gap) > e.attackRange) {
-        if (!this.isRecoiling(e))
-          e.worldX += Math.sign(gap) * Math.min(e.speed * dt * e.slowMul, Math.abs(gap) - e.attackRange);
-      } else if (e.cooldown <= 0) {
-        this.performAttack(e, t); // skillType に応じた攻撃 (eye系は orb で遠隔等)
+        if (!this.isRecoiling(e)) {
+          e.moveVel = Math.min(e.speed, (e.moveVel || 0) + MOVE.accel * dt); // 0から加速
+          e.worldX += Math.sign(gap) * Math.min(e.moveVel * dt * e.slowMul, Math.abs(gap) - e.attackRange);
+        }
+      } else {
+        e.moveVel = 0;
+        if (e.cooldown <= 0) this.performAttack(e, t); // skillType に応じた攻撃 (eye系は orb で遠隔等)
       }
     }
     this.separateUnits(); // 接敵時のすり抜け補正 (敵を近接陣の前へ保つ)
@@ -1757,7 +1813,7 @@ class BattleScene extends Phaser.Scene {
       return;
     }
     // 近接 (charge / flurry / 暫定 field(非setter) / 暫定 ult): その場〜踏み込みで殴る
-    this.startLunge(attacker, (SKILLS[skill] && SKILLS[skill].lunge) || 14);
+    this.startLunge(attacker, ((SKILLS[skill] && SKILLS[skill].lunge) || 14) * (attacker.lungeMul || 1));
     const dmg = this.attackDamage(attacker, victim);
     if (dmg == null) { this.spawnAttackFx(attacker, victim); return; } // debug無敵プレイヤー
     this.applyHit(attacker, victim, dmg);
@@ -1782,7 +1838,8 @@ class BattleScene extends Phaser.Scene {
     }
     this.spawnAttackFx(attacker, victim);
     // ボスは重いのでノックバックを弱める。複数同時ヒットでも上限でクランプ。
-    const imp = KNOCK.impulse * (victim.isBoss ? BOSS.knockMul : 1);
+    // 被ノックバックは個体の kbMul で差別化 (重い=小さく/軽い=大きく)。ボスは最優先で弱める。
+    const imp = KNOCK.impulse * (victim.isBoss ? BOSS.knockMul : (victim.kbMul || 1));
     victim.vx = Phaser.Math.Clamp(victim.vx + attacker.facing * imp, -KNOCK.maxVel, KNOCK.maxVel);
     victim.hopTime = KNOCK.hopDuration;
     victim.cooldown += KNOCK.stunExtend;

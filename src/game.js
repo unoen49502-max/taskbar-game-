@@ -235,6 +235,26 @@ const SPECIES_TAGS = {
   scissors: { family: 'object', role: 'physical', box: 'assault', skillType: 'flurry' },
   cutter: { family: 'object', role: 'physical', box: 'assault', skillType: 'charge' },
   pen: { family: 'object', role: 'physical', box: 'assault', skillType: 'flurry' },
+  // --- ユニバーサル: スライム各色 (accmarl は collection.js 側で設定済み) ---
+  slimeg: { family: 'slime', role: 'ailment', box: 'curse', skillType: 'charge' },
+  slimec: { family: 'slime', role: 'wall', box: 'heavy', skillType: 'charge' },
+  gearorb: { family: 'slime', role: 'physical', box: 'assault', skillType: 'flurry' },
+  fireorb: { family: 'slime', role: 'physical', box: 'assault', skillType: 'charge' },
+  boltorb: { family: 'slime', role: 'magic', box: 'bombard', skillType: 'orb' },
+  // --- ユニバーサル: メイ友 (カラス) 各色 ---
+  crow_black: { family: 'bird', role: 'physical', box: 'assault', skillType: 'flurry' },
+  crow_blue: { family: 'bird', role: 'ailment', box: 'curse', skillType: 'orb' },
+  crow_purple: { family: 'bird', role: 'magic', box: 'bombard', skillType: 'orb' },
+  crow_red: { family: 'bird', role: 'physical', box: 'assault', skillType: 'flurry' },
+  crow_gold: { family: 'bird', role: 'support', box: 'support', skillType: 'field' },
+  crow_silver: { family: 'bird', role: 'support', box: 'support', skillType: 'field' },
+};
+
+// 特殊ボーナス敵のフラグ器 (金銀メイ友のみ)。器だけで、逃走/後方配置/格上ドロップ/
+// 経験値ボーナスの実挙動は次STEP。registerSpecies がそのまま保持する。
+const BONUS_ENEMY = {
+  crow_gold: { isBonusEnemy: true, bonusType: 'loot', fleeing: true, noDirectAttack: true },
+  crow_silver: { isBonusEnemy: true, bonusType: 'exp', fleeing: true, noDirectAttack: true },
 };
 
 // レアリティの手動上書き。基本は range からの自動算出だが、ここに id があれば
@@ -244,6 +264,8 @@ const RARITY_OVERRIDE = {
   hydra: 5, // 看板レア: 自動算出は4だが手動で5に固定
   datten: 5, // 看板レア: 自動算出は3だが手動で5に固定
   yamidra: 5, // 看板レア: 自動算出は4だが手動で5に固定
+  crow_gold: 4, // ゴールデンメイ友: ボーナスレア
+  crow_silver: 3, // シルバーメイ友: ボーナスレア
 };
 
 // 攻撃モーションを持つ敵 (id -> 攻撃シートのフレーム数)。攻撃シートは idle と同じ
@@ -287,6 +309,7 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
       base: { hp: 36 + rarity * 6, atk: 6 + rarity * 2, def: rarity, spd: 10 },
       thumb: '../assets/thumbs/' + id + '.png',
       ...(SPECIES_TAGS[id] || {}), // 設計書タグ (定義済みの species のみ; 他は null)
+      ...(BONUS_ENEMY[id] || {}), // 特殊ボーナス敵フラグ (金銀メイ友のみ)
     });
   }
 }

@@ -28,6 +28,11 @@
       rarity: 2,
       base: { hp: 44, atk: 8, def: 3, spd: 10 },
       shardsNeeded: 10,
+      // 特殊ボーナス敵フラグ (金銀メイ友のみ true。実挙動は後STEP)
+      isBonusEnemy: false,
+      bonusType: null,
+      fleeing: false,
+      noDirectAttack: false,
       thumb: '../assets/thumbs/accmarl.png',
       desc: '夜にうまれた小さなスライム。カケラを集めると仲間になる。ぷにぷに。',
     },
@@ -49,6 +54,11 @@
       rarity: spec.rarity || 1,
       base: spec.base || { hp: 40, atk: 8, def: 3, spd: 10 },
       shardsNeeded: spec.shardsNeeded || 10,
+      // 特殊ボーナス敵フラグ (器のみ; 渡されなければ false/null)。挙動は後STEPで実装。
+      isBonusEnemy: !!spec.isBonusEnemy, // 特殊ボーナス敵か
+      bonusType: spec.bonusType || null, // 'loot' (格上装備) / 'exp' (経験値ボーナス)
+      fleeing: !!spec.fleeing, // 一定時間で逃走する
+      noDirectAttack: !!spec.noDirectAttack, // 直接攻撃せず後方に陣取る
       thumb: spec.thumb || '../assets/thumbs/' + spec.id + '.png',
       desc: spec.desc || '',
     });

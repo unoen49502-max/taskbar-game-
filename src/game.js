@@ -501,6 +501,7 @@ const COMBAT = {
   allyLeashFront: 100, // プレイヤーより前へ出られる上限
   allyLeashBack: 90, // プレイヤーより後ろへ下がれる上限
   rearMargin: 40, // これより後方に敵がいる間はプレイヤーは前進しない (置き去り防止)
+  bodyGap: 40, // 接敵時に敵と近接陣が保つ最小の前後間隔 (すり抜け防止; <最小reach)
 };
 
 // --- combat stats (hard-coded for now; tuning expected) ---
@@ -1171,18 +1172,25 @@ class BattleScene extends Phaser.Scene {
     return best;
   }
 
-  // 各アクターのターゲットを保つ: 現在のターゲットが居なくなったら、最も近い相手へ
-  // 自動で切り替える (同じ敵を複数の味方が狙うのは自然なので許容)。攻撃に参加する
-  // ユニット(player + 近接段)だけが敵を狙い、敵も攻撃側だけを狙う(後列は安全)。
+  // 毎フレーム「最も近い相手」を狙い直す。こうすると各ユニットは常に最寄りの相手の
+  // 手前で止まり、より近い相手を素通りして相手の後ろに回り込むことが無くなる
+  // (旧: ターゲット固定だと遠くの相手を追って近い相手をすり抜けていた)。攻撃側
+  // (player + 近接段)だけが敵を狙い、敵も攻撃側だけを狙う(後列は安全)。
   assignTargets() {
     const heroes = this.attackers();
-    for (const h of heroes) {
-      if (!h.target || this.enemies.indexOf(h.target) < 0) h.target = this.pickTarget(h, this.enemies);
-    }
-    for (const e of this.enemies) {
-      if (!e.target || heroes.indexOf(e.target) < 0) e.target = this.pickTarget(e, heroes);
-    }
+    for (const h of heroes) h.target = this.pickTarget(h, this.enemies);
+    for (const e of this.enemies) e.target = this.pickTarget(e, heroes);
     for (const a of this.allies) if (!a.canAttack) a.target = null; // 棒立ち段はターゲット無し
+  }
+
+  // 接敵時のすり抜け防止: 敵は常に近接陣の最前列より前(+X)に保つ。ノックバックや
+  // 同時移動で相手の後ろに回り込んでも、毎フレームここで前へ押し戻す。
+  separateUnits() {
+    let frontHeroX = -Infinity;
+    for (const h of this.attackers()) if (h.worldX > frontHeroX) frontHeroX = h.worldX;
+    if (frontHeroX === -Infinity) return;
+    const minX = frontHeroX + COMBAT.bodyGap;
+    for (const e of this.enemies) if (e.worldX < minX) e.worldX = minX;
   }
 
   // 同時に前方へ存在させたい敵数 (地域進行で序盤少→終盤多)。例: 2〜5。
@@ -1479,6 +1487,7 @@ class BattleScene extends Phaser.Scene {
         this.resolveAttack(e, t);
       }
     }
+    this.separateUnits(); // 接敵時のすり抜け補正 (敵を近接陣の前へ保つ)
     // フィールドが空 + 撃破ノルマ達成ならステージクリア。未達ならそのまま乱戦継続
     // (maintainSpawns が前方から補充するので待っていれば次が来る)。
     if (this.state === 'fighting' && this.enemies.length === 0 && this.stageKills >= STAGE.killsToClear) {

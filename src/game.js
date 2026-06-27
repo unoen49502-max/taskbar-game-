@@ -581,12 +581,17 @@ class BattleScene extends Phaser.Scene {
     this.maxStageReached = this.stage; // highest stage reached (for stage select)
     window.TBHGame = this; // expose to the DOM UI (inventory / stage select)
 
-    // debug command: Ctrl+Shift+D (window must have focus, e.g. after clicking the
-    // band/menu) or window.TBHGame.toggleDebug() from the console
+    // debug commands (window must have focus, e.g. after clicking the band/menu):
+    //   Ctrl+Shift+D … 無敵/3HIT/全開放トグル (toggleDebug)
+    //   Ctrl+Shift+K … 全仲間の欠片を10個ずつ付与 (debugGrantShards)
+    // どちらも window.TBHGame.<method>() でコンソールからも呼べる。
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
         e.preventDefault();
         this.toggleDebug();
+      } else if (e.ctrlKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) {
+        e.preventDefault();
+        this.debugGrantShards();
       }
     });
 
@@ -650,6 +655,14 @@ class BattleScene extends Phaser.Scene {
       this.showBanner('DEBUG OFF');
     }
     return this.debugMode;
+  }
+
+  // debug: 全仲間の欠片を n 個 (既定10) ずつ付与。遭遇済みにもなるので図鑑に並ぶ。
+  debugGrantShards(n) {
+    if (!window.Collection || !window.Collection.debugGrantAllShards) return 0;
+    const amt = window.Collection.debugGrantAllShards(n == null ? 10 : n);
+    this.showBanner('DEBUG  全仲間の欠片 +' + amt);
+    return amt;
   }
 
   // --- player stats API (called from the DOM menu) ---

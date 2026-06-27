@@ -137,6 +137,16 @@
     emit();
     return DROP.amount;
   }
+  // デバッグ: 全種族に欠片を n 個ずつ付与し、図鑑に載るよう遭遇済みにもする。
+  function debugGrantAllShards(n) {
+    const amt = n == null ? 10 : n;
+    for (const s of SPECIES) {
+      shards[s.id] = (shards[s.id] || 0) + amt;
+      seen[s.id] = true;
+    }
+    emit();
+    return amt;
+  }
   // 同種を何体でも: 必要数たまるたびに解放できる
   function canRelease(id) {
     return (shards[id] || 0) >= needOf(id);
@@ -223,6 +233,7 @@
     makeIndividual,
     statsOf,
     recordDefeat,
+    debugGrantAllShards, // デバッグ: 全仲間の欠片を一括付与
     rollOrb,
     grantOrb,
     needOf,

@@ -19,6 +19,13 @@ const VIEW_H = 96;
 const UNIT_Y = 78; // screen Y for the units' bodies (battle is 1-D, Y is cosmetic)
 const UNIT_SIZE = 40;
 
+// Draw order: characters sit in depth bands so the main character always overlaps
+// the rest. Enemies < allies < player; within a band ties fall back to spawn
+// order. Floating text / banners live at depth 40+ (above every character).
+const DEPTH = { enemy: 10, ally: 20, player: 30 };
+const OUTLINE_DEPTH_OFFSET = -0.2; // a unit's silhouette sits just behind its sprite
+const BAR_DEPTH_OFFSET = 0.6; // a unit's HP/cooldown bars sit just above its sprite
+
 // ----------------------------------------------------------------------------
 // Sprite sheets. Each character has one or more animations, EACH from its own
 // sheet (a strip of frameW x frameH frames). The animation key is `key_name`
@@ -439,6 +446,7 @@ class BattleScene extends Phaser.Scene {
       sprite: SPRITES.hagumay,
       facing: +1, // attacks toward +X
       attackRange: PLAYER_RANGE,
+      depth: DEPTH.player, // main character always drawn in front of the others
     });
     this.applyPlayerLevel(true); // apply level bonuses (none at Lv1) + full HP
 
@@ -731,7 +739,8 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  makeUnit({ worldX, speed, stats, sprite: cfg, facing, attackRange, individual, scaleMul }) {
+  makeUnit({ worldX, speed, stats, sprite: cfg, facing, attackRange, individual, scaleMul, depth }) {
+    const d = depth == null ? DEPTH.enemy : depth;
     const scale = cfg.scale * (scaleMul || 1); // per-unit scale (e.g. メイ友 in 自宅)
     // Feet rest on the baseline; origin bottom-centre so the knockback hop and
     // ground alignment are simple. The art is mirrored to face its target.
@@ -746,7 +755,7 @@ class BattleScene extends Phaser.Scene {
           .sprite(0, SPRITE_BASELINE_Y, cfg.key + '_idle_tex')
           .setOrigin(0.5, 1)
           .setScale(scale)
-          .setDepth(-1) // behind the unit, in front of the background
+          .setDepth(d + OUTLINE_DEPTH_OFFSET) // just behind this unit's sprite
           .setTintFill(ol.color)
           .setAlpha(ol.alpha == null ? 1 : ol.alpha);
         s.play(cfg.key + '_idle');
@@ -765,7 +774,8 @@ class BattleScene extends Phaser.Scene {
     const sprite = this.add
       .sprite(0, SPRITE_BASELINE_Y, cfg.key + '_idle_tex')
       .setOrigin(0.5, 1)
-      .setScale(scale);
+      .setScale(scale)
+      .setDepth(d);
     sprite.play(cfg.key + '_idle');
 
     const unit = {
@@ -795,20 +805,33 @@ class BattleScene extends Phaser.Scene {
       individual: individual || null, // 入手個体 ref (allies only; player/enemy = null)
       sprite,
     };
-    unit.bars = this.makeBars(cfg.headHeight * scale);
+    unit.bars = this.makeBars(cfg.headHeight * scale, d);
     return unit;
   }
 
-  makeBars(headHeightPx) {
-    const w = UNIT_SIZE + 10;
+  // small, pixel-styled HP + cooldown gauges above the head. Each track carries a
+  // 1px dark frame (chunky/dotted look) and the fill sits inside that frame, so
+  // they read clearly even when lots of characters bunch up.
+  makeBars(headHeightPx, depth) {
+    const w = Math.round(UNIT_SIZE * 0.6); // smaller than before (was UNIT_SIZE+10)
+    const fw = w - 2; // inner fill width (inset by the 1px frame)
+    const hpH = 4;
+    const cdH = 2;
+    const frame = 0x0d1a16;
     const hpY = SPRITE_BASELINE_Y - headHeightPx - 6; // just above the head
-    const cdY = hpY + 8;
+    const cdY = hpY + 5;
+    const d = depth + BAR_DEPTH_OFFSET;
+    const track = (y, h, fill) =>
+      this.add.rectangle(0, y, w, h, fill).setOrigin(0.5).setDepth(d).setStrokeStyle(1, frame);
+    const bar = (y, fill) =>
+      this.add.rectangle(0, y, fw, hpH, fill).setOrigin(0, 0.5).setDepth(d + 0.01);
     return {
       w,
-      hpBg: this.add.rectangle(0, hpY, w, 6, 0x333333).setOrigin(0.5),
-      hpFill: this.add.rectangle(0, hpY, w, 6, 0x4be08c).setOrigin(0, 0.5),
-      cdBg: this.add.rectangle(0, cdY, w, 3, 0x222a2a).setOrigin(0.5),
-      cdFill: this.add.rectangle(0, cdY, w, 3, 0x6fc7ff).setOrigin(0, 0.5),
+      fw,
+      hpBg: track(hpY, hpH, 0x2a2a2a),
+      hpFill: bar(hpY, 0x4be08c),
+      cdBg: track(cdY, cdH, 0x1a2222),
+      cdFill: this.add.rectangle(0, cdY, fw, cdH, 0x6fc7ff).setOrigin(0, 0.5).setDepth(d + 0.01),
       hpY,
       cdY,
     };
@@ -864,6 +887,7 @@ class BattleScene extends Phaser.Scene {
         stats: this.allyStatsFor(ind),
         sprite: cfg,
         facing: +1, // allies face the enemy (+X), opposite the foe
+        depth: DEPTH.ally, // behind the player, in front of the foes
       });
       ally.uid = uid;
       ally.speciesId = ind.speciesId; // reach (attackRange) is positional via allyReach(index)
@@ -977,6 +1001,7 @@ class BattleScene extends Phaser.Scene {
       facing: -1,
       attackRange: cfg.range || MOVE.ATTACK_RANGE,
       scaleMul,
+      depth: DEPTH.enemy, // behind the party
     });
     e.speciesId = id; // drives shard / 玉 drops on defeat
     return e;
@@ -1614,15 +1639,15 @@ class BattleScene extends Phaser.Scene {
     const b = unit.bars;
     // HP
     const hpRatio = Phaser.Math.Clamp(unit.hp / unit.maxHp, 0, 1);
-    b.hpFill.width = b.w * hpRatio;
+    b.hpFill.width = b.fw * hpRatio;
     b.hpFill.fillColor = hpRatio > 0.5 ? 0x4be08c : hpRatio > 0.25 ? 0xe0c84b : 0xe05050;
     b.hpBg.x = sx;
-    b.hpFill.x = sx - b.w / 2;
+    b.hpFill.x = sx - b.fw / 2;
     // cooldown readiness (1 = ready to strike). Drops back when hit-stunned.
     const ready = Phaser.Math.Clamp(1 - unit.cooldown / unit.cooldownMax, 0, 1);
-    b.cdFill.width = b.w * ready;
+    b.cdFill.width = b.fw * ready;
     b.cdBg.x = sx;
-    b.cdFill.x = sx - b.w / 2;
+    b.cdFill.x = sx - b.fw / 2;
   }
 
   drawDebug() {

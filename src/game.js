@@ -527,7 +527,8 @@ const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before revivin
 const PARTY_MAX = 5; // 編成枠 (max allies; must match collection.js)
 const FORMATION = {
   gap: 52, // 隊列の前後間隔 (marching column spacing, travel)
-  follow: 11, // how fast an ally eases toward its slot (per-second rate)
+  follow: 11, // 戦闘中、棒立ち段がプレイヤー後方へ寄る際の追従レート
+  marchSpeed: 360, // 移動隊形へ「歩いて」収まる速さ。戦闘終了時にギュンと整列せず自然に並ぶ
   tierGap: 46, // 段ごとの前後間隔 (combat formation; tweakable)
   sameTierGap: 30, // 同じ段に複数いる時の前後微差 (overlap avoidance)
 };
@@ -1105,14 +1106,16 @@ class BattleScene extends Phaser.Scene {
   // While TRAVELLING (entering/advancing) allies march in a column behind the
   // player; during the brawl they break off and chase their own targets
   // (stepBattle moves them), so this only runs out of combat.
+  // Allies *walk* into their column slot at a capped speed (no spring-snap), so
+  // when a fight ends they fall in line naturally instead of ギュンと整列する.
   stepFormation(dt) {
+    const step = FORMATION.marchSpeed * dt;
     for (let i = 0; i < this.allies.length; i++) {
       const ally = this.allies[i];
+      if (this.isRecoiling(ally)) continue;
       const target = this.player.worldX - FORMATION.gap * (i + 1);
-      if (!this.isRecoiling(ally)) {
-        const t = 1 - Math.exp(-FORMATION.follow * dt);
-        ally.worldX += (target - ally.worldX) * t;
-      }
+      const d = target - ally.worldX;
+      ally.worldX += Math.abs(d) <= step ? d : Math.sign(d) * step;
     }
   }
 

@@ -231,13 +231,30 @@ const RARITY_OVERRIDE = {
   yamidra: 5, // 看板レア: 自動算出は4だが手動で5に固定
 };
 
+// 攻撃モーションを持つ敵 (id -> 攻撃シートのフレーム数)。攻撃シートは idle と同じ
+// 65x64 フレームの横ストリップ (assets/enemies/<id>_attack.png)。ここに載っている敵は
+// 攻撃時にこのモーションを再生する (載っていなければ従来どおり idle のまま殴る)。
+const ENEMY_ATTACK = {
+  bull: 7, necromancer: 7, crystalem: 7, darkknight: 11, yamidra: 9, griffin: 11,
+  tenshi: 7, demon: 7, lich: 9, phoenix: 9, hydra: 9, gumimon: 9,
+  datten: 9, ankoku: 7, shito: 7, vampire: 11,
+};
+
 for (const [id, name, scale, range] of ENEMY_DEF) {
   const a = ENEMY_ART[id];
+  const anims = { idle: { file: '../assets/enemies/' + id + '.png', start: 0, end: a.f - 1, fps: 8 } };
+  if (ENEMY_ATTACK[id]) {
+    // one-shot swing, stretched to the attack pace at play time (updateUnitAnim)
+    anims.attack = {
+      file: '../assets/enemies/' + id + '_attack.png',
+      start: 0, end: ENEMY_ATTACK[id] - 1, fps: 14, loop: false,
+    };
+  }
   SPRITES[id] = {
     key: id, frameW: 65, frameH: 64, scale, bottomPad: a.bp, headHeight: a.hh,
     faceRight: false, range, displayName: name, // this batch's art faces LEFT (-X)
     outline: THIN_OUTLINE_IDS.has(id) ? THIN_OUTLINE : DEFAULT_OUTLINE,
-    anims: { idle: { file: '../assets/enemies/' + id + '.png', start: 0, end: a.f - 1, fps: 8 } },
+    anims,
   };
   // make every enemy collectible: register it as a species (rarity/stats derived
   // from its range so bigger foes are rarer + tankier)
@@ -1318,8 +1335,9 @@ class BattleScene extends Phaser.Scene {
     attacker.cooldown = attacker.interval;
     attacker.cooldownMax = attacker.interval;
 
-    // attacker's swing motion: pick one of the available attack sheets at random
-    // and stretch its playback to the attack pace. (Only the player has these.)
+    // attacker's swing motion: pick one of the available attack sheets and stretch
+    // its playback to the attack pace. Player + any foe/ally with an attack sheet;
+    // no-op for units that only have an idle.
     this.triggerAttackMotion(attacker);
 
     // debug: the player takes no damage (invincible) — just show the impact
@@ -1674,9 +1692,9 @@ class BattleScene extends Phaser.Scene {
     const a = unit.cfg.anims;
     if (unit === this.player && this.state === 'down' && a.down) return 'down';
     if (unit.damageTime > 0 && a.damage) return 'damage';
-    // mid-combat swing (one of two motions, picked per attack)
+    // mid-combat swing (player picks one of two motions; enemies/allies with an
+    // attack sheet play theirs). Any attacking unit shows its swing while it lasts.
     if (
-      unit === this.player &&
       this.state === 'fighting' &&
       unit.attackTime > 0 &&
       unit.attackAnim &&

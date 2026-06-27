@@ -1819,11 +1819,19 @@ class BattleScene extends Phaser.Scene {
       this.placeField(attacker); // 設置: support=回復 / ailment=鈍足エリア
       return;
     }
-    // 近接 (charge / flurry / 暫定 field(非setter) / 暫定 ult): その場〜踏み込みで殴る
+    // 近接 (charge / flurry / 暫定 field(非setter) / 暫定 ult): まず踏み込みモーションを出し、
+    // ヒット(ダメージ・エフェクト・ノックバック)は接触の瞬間=モーション中盤まで遅延させる。
+    // こうしないと「先にダメージ→後からモーション」に見える。
     this.startLunge(attacker, ((SKILLS[skill] && SKILLS[skill].lunge) || 14) * (attacker.lungeMul || 1));
     const dmg = this.attackDamage(attacker, victim);
-    if (dmg == null) { this.spawnAttackFx(attacker, victim); return; } // debug無敵プレイヤー
-    this.applyHit(attacker, victim, dmg);
+    const contactMs = Math.max(70, (attacker.attackDurationMs || LUNGE_TIME * 1000) * 0.42);
+    this.time.delayedCall(contactMs, () => {
+      if (!attacker || attacker.hp <= 0 || !victim || victim.hp <= 0) return; // どちらか退場したら無効
+      const valid = victim === this.player || this.enemies.indexOf(victim) >= 0 || this.allies.indexOf(victim) >= 0;
+      if (!valid) return;
+      if (dmg == null) { this.spawnAttackFx(attacker, victim); return; } // debug無敵プレイヤー
+      this.applyHit(attacker, victim, dmg);
+    });
   }
 
   // 与ダメージ算出 (debug: プレイヤー無敵 / プレイヤーは3発で倒す)。

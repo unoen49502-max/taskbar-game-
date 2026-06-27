@@ -524,6 +524,22 @@ const BOSS = {
 // (未指定なら ENEMY_POOLS[bi] 中の最高レアを自動選択)。
 const BOSS_OVERRIDE = {};
 
+// 固有技(skillType)ごとの攻撃挙動。range=立ち距離(小=前/大=後ろ), cdMul=攻撃間隔倍率。
+// charge=踏み込み近接 / flurry=その場連打(高頻度) / orb=遠隔の弾 / field・ult=今は暫定近接。
+// field/ult の本来の挙動(設置・大技)は後STEPで差し替える前提のプレースホルダ。
+const SKILLS = {
+  charge: { range: 66, cdMul: 1.0, lunge: 22 }, // 前衛物理: ターゲットへ踏み込んで殴り戻る
+  flurry: { range: 58, cdMul: 0.5, lunge: 8 }, // 物理DPS: その場で高頻度(=連打)、小さい踏み込み
+  field: { range: 70, cdMul: 1.1, lunge: 18 }, // 暫定近接 (本来は設置: STEP7-b)
+  ult: { range: 72, cdMul: 1.2, lunge: 24 }, // 暫定近接 (本来は大技: STEP7-c)
+  orb: {
+    range: 240, cdMul: 1.15, projSpeed: 360, hitR: 16, bulletScale: 0.5, life: 2.0,
+    allyTex: 'fx_starlight', allyFx: 'starlight', enemyTex: 'fx_galaxy', enemyFx: 'galaxy',
+  }, // 後衛遠隔: 後方から前方の敵へ弾(weapon-fx)を撃つ
+};
+const DEFAULT_SKILL = 'charge'; // 主人公・skillType未設定のフォールバック
+const LUNGE_TIME = 0.18; // 踏み込みの往復にかける秒数
+
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
 // hit-stun extension are easy to watch; shorten later for real tempo.
@@ -576,16 +592,12 @@ const FORMATION = {
   sameTierGap: 30, // 同じ段に複数いる時の前後微差 (overlap avoidance)
   holdSlack: 24, // 待機段の許容ズレ。この範囲内は位置を直さない (厳密に揃えず独立して見せる)
 };
-// ロール順の前後配置: role -> 段 (1=最前/敵に最も近い … 5=最後尾)。プレイヤーは
-// PLAYER_TIER を基準点とする。段3まで(tank/wall, physical, ailment)は今まで通り
-// 近接で殴り、段4(magic)・段5(support / noDirectAttack)は今回は配置のみで棒立ち。
+// ロール順の前後配置: role -> 段 (1=最前/敵に最も近い … 5=最後尾)。隊列スロット
+// (allyHoldX) の前後位置に使う。攻撃挙動・射程は skillType(SKILLS) 側で決まる。
 const PLAYER_TIER = 2; // 主人公は「前列(近接)」相当
-const MELEE_MAX_TIER = 3; // この段までは近接攻撃する。4-5 は棒立ち(攻撃トリガー未接続)
 const ROLE_TIER = {
   tank: 1, wall: 1, physical: 2, allround: 2, ailment: 3, magic: 4, support: 5,
 };
-// 近接段ごとの reach (敵中心からの立ち距離)。小さいほど前(敵に近い)。
-const TIER_REACH = { 1: 52, 2: 72, 3: 92 };
 // STEP6 range system: a unit's "range" is its standing distance from the foe.
 const PLAYER_RANGE = 60;
 
@@ -618,6 +630,8 @@ class BattleScene extends Phaser.Scene {
   create() {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
+    this.bullets = []; // 飛翔中の orb 弾 (weapon-fx)
+    this.ensureWfx(); // weapon-fx の弾テクスチャを生成 (module 読込が遅れたら fireOrb で再試行)
 
     // --- stage / map / level state ---
     this.stage = (window.tbh && window.tbh.startStage) || 1; // dev override via TBH_STAGE
@@ -1000,9 +1014,14 @@ class BattleScene extends Phaser.Scene {
       atk: stats.atk,
       maxHp: stats.maxHp,
       hp: stats.maxHp,
-      interval: stats.cooldown, // base time between attacks
+      interval: stats.cooldown, // base time between attacks (skillType cdMul applied later)
+      baseInterval: stats.cooldown, // 素のクールタイム (cdMul の基準; 再計算で累積しない)
       cooldown: stats.cooldown, // time remaining until next attack
       cooldownMax: stats.cooldown, // current full length (grows with hit-stun)
+      skill: DEFAULT_SKILL, // 固有技アーキタイプ (生成側で species の skillType を入れる)
+      ranged: false, // orb など遠隔か
+      noAttack: false, // 攻撃しない (noDirectAttack)
+      lungeTime: 0, // 踏み込み演出の残り秒
       vx: 0, // knockback velocity (world units/sec), decays via friction
       hopTime: 0, // remaining seconds of the visual hop arc
       loop: 'idle', // which animation is currently playing
@@ -1102,23 +1121,29 @@ class BattleScene extends Phaser.Scene {
       });
       ally.uid = uid;
       ally.speciesId = ind.speciesId;
-      // ロール順の前後配置: role -> 段。noDirectAttack(金銀メイ友) は最後尾(段5)。
+      // ロール順の前後配置(段)＋ skillType による攻撃挙動を割り当てる。
       const role = (sp && sp.role) || 'physical';
       ally.tier = sp && sp.noDirectAttack ? 5 : (ROLE_TIER[role] != null ? ROLE_TIER[role] : PLAYER_TIER);
-      ally.canAttack = ally.tier <= MELEE_MAX_TIER; // 4-5 は今は棒立ち
+      ally.skill = (sp && sp.skillType) || DEFAULT_SKILL;
+      ally.ranged = ally.skill === 'orb'; // orb=後衛遠隔。後方の持ち場から撃つ
+      ally.noAttack = !!(sp && sp.noDirectAttack); // 金銀メイ友は攻撃しない(後STEP)
       ally.num = ind.num; // 取得順 (同段内の並び安定用)
       this.allies.push(ally);
     }
     // 段順に並べる(前=敵に近い段が先頭)。同段は取得順(num)で安定化。
     this.allies.sort((a, b) => a.tier - b.tier || a.num - b.num);
-    // 同じ段の中での通し番号を振り、reach / 後方位置を少しずつずらして重なりを防ぐ
+    // 同じ段の中での通し番号 → 後方位置/近接reachを少しずつずらして重なりを防ぐ。
+    // 攻撃間隔(interval)も skillType の cdMul を反映 (flurry は速い等)。
     const seen = {};
     for (const a of this.allies) {
       a.tierIndex = seen[a.tier] = (seen[a.tier] == null ? 0 : seen[a.tier] + 1);
-      if (a.canAttack) {
-        // 近接: 段ごとの reach + 同段ぶんの微差。小さいほど前に立つ。
-        a.attackRange = (TIER_REACH[a.tier] || MOVE.ATTACK_RANGE) + FORMATION.sameTierGap * a.tierIndex;
-      }
+      const sk = SKILLS[a.skill] || SKILLS[DEFAULT_SKILL];
+      a.attackRange = a.ranged
+        ? sk.range // 遠隔は長射程 (後方から前方の敵に届く)
+        : (sk.range || MOVE.ATTACK_RANGE) + FORMATION.sameTierGap * a.tierIndex; // 近接は同段ぶん前後差
+      a.interval = a.baseInterval * sk.cdMul;
+      a.cooldown = Math.min(a.cooldown, a.interval);
+      a.cooldownMax = a.interval;
     }
   }
 
@@ -1134,7 +1159,7 @@ class BattleScene extends Phaser.Scene {
 
   // 攻撃に参加するユニット(プレイヤー + 近接段の仲間)。ターゲット割り当てに使う。
   attackers() {
-    return [this.player].concat(this.allies.filter((a) => a.canAttack));
+    return [this.player].concat(this.allies.filter((a) => !a.noAttack));
   }
 
   // 待機中の仲間を隊列位置へゆるく寄せる。ただし:
@@ -1216,7 +1241,7 @@ class BattleScene extends Phaser.Scene {
     const heroes = this.attackers();
     for (const h of heroes) h.target = this.pickTarget(h, this.enemies);
     for (const e of this.enemies) e.target = this.pickTarget(e, heroes);
-    for (const a of this.allies) if (!a.canAttack) a.target = null; // 棒立ち段はターゲット無し
+    for (const a of this.allies) if (a.noAttack) a.target = null; // noDirectAttack はターゲット無し
   }
 
   // 接敵時のすり抜け防止: 敵は常に近接陣の最前列より前(+X)に保つ。ノックバックや
@@ -1299,7 +1324,23 @@ class BattleScene extends Phaser.Scene {
       depth: DEPTH.enemy, // behind the party
     });
     e.speciesId = id; // drives shard / 玉 drops on defeat
+    this.applySkill(e, id, cfg); // skillType に応じた射程・遠隔フラグ・攻撃間隔
     return e;
+  }
+
+  // 種族の skillType をユニットに反映: 近接=体サイズ基準の短射程、orb=長射程の遠隔。
+  // 攻撃間隔は cdMul を反映 (flurry は速い等)。敵・ボス共通で使う。
+  applySkill(e, id, cfg) {
+    const sp = window.Collection && window.Collection.speciesById ? window.Collection.speciesById(id) : null;
+    const skill = (sp && sp.skillType) || DEFAULT_SKILL;
+    const sk = SKILLS[skill] || SKILLS[DEFAULT_SKILL];
+    e.skill = skill;
+    e.ranged = skill === 'orb';
+    e.noAttack = !!(sp && sp.noDirectAttack);
+    e.attackRange = e.ranged ? sk.range : (cfg.range || MOVE.ATTACK_RANGE);
+    e.interval = e.baseInterval * sk.cdMul;
+    e.cooldown = e.interval;
+    e.cooldownMax = e.interval;
   }
 
   // この地域のボスのベース敵 id: 手動指定があればそれ。無ければプールをレア順に並べ、
@@ -1343,6 +1384,8 @@ class BattleScene extends Phaser.Scene {
     });
     e.speciesId = id;
     e.isBoss = true;
+    this.applySkill(e, id, cfg); // ベースの skillType を継承 (近接/遠隔)
+    if (!e.ranged) e.attackRange = (cfg.range || MOVE.ATTACK_RANGE) + 12; // 大柄なので少し広く立つ
     e.cooldown = e.interval * 0.6;
     // 強調: アウトラインを赤系の強めの縁取りにしてボスと分かるように
     for (const s of e.outline) s.setTintFill(BOSS.auraColor).setAlpha(BOSS.auraAlpha);
@@ -1434,6 +1477,7 @@ class BattleScene extends Phaser.Scene {
     // it follows again once the player has walked to its on-screen spot.
     if (this.state !== 'clear' && this.state !== 'exiting' && this.state !== 'entering')
       this.stepCamera(dt);
+    this.updateBullets(dt); // orb 弾の飛翔・命中・破棄
     this.draw();
     this.updateBossBar(); // ボス戦中の上部HPバーを更新
     this.drawDebug();
@@ -1442,6 +1486,7 @@ class BattleScene extends Phaser.Scene {
   // Stage cleared: celebrate, then the player (and future allies) run off-screen.
   startStageClear() {
     this.clearEnemies(); // any leftover foes of the final wave retreat
+    this.clearBullets(); // 飛んでいる弾も掃除
     this.state = 'clear';
     this.timer = CLEAR.bannerTime;
     this.showClearBanner();
@@ -1534,6 +1579,7 @@ class BattleScene extends Phaser.Scene {
       if (unit.hurtTime > 0) unit.hurtTime = Math.max(0, unit.hurtTime - dt);
       if (unit.damageTime > 0) unit.damageTime = Math.max(0, unit.damageTime - dt);
       if (unit.attackTime > 0) unit.attackTime = Math.max(0, unit.attackTime - dt);
+      if (unit.lungeTime > 0) unit.lungeTime = Math.max(0, unit.lungeTime - dt); // 踏み込み演出
     }
   }
 
@@ -1564,17 +1610,24 @@ class BattleScene extends Phaser.Scene {
     this.assignTargets();
     // ally side (player + allies)
     for (const h of this.actors()) {
-      // 棒立ち段(magic/support): 攻撃せず、隊列位置へゆるく待機。主人公の被弾に
-      // 合わせて下がらず、許容ズレ内なら据え置き (独立して立っているように見せる)。
-      if (h !== this.player && !h.canAttack) {
+      // noDirectAttack (金銀メイ友): 攻撃せず隊列位置へ待機 (特殊挙動は後STEP)
+      if (h !== this.player && h.noAttack) {
         this.holdFormation(h, dt);
         continue;
       }
       h.cooldown -= dt;
       const t = h.target;
-      if (!t || this.enemies.indexOf(t) < 0) {
-        // 目標が無い近接の仲間も隊列位置へゆるく待機 (置いてけぼり防止・主人公の被弾に追従しない)
+      // orb(遠隔/後衛): 後方の持ち場をキープしたまま、射程内の敵へ弾を撃つ。前に出ない。
+      if (h.ranged) {
         if (h !== this.player) this.holdFormation(h, dt);
+        if (t && this.enemies.indexOf(t) >= 0 && h.cooldown <= 0) {
+          if (Math.abs(t.worldX - h.worldX) <= h.attackRange) this.performAttack(h, t);
+        }
+        continue;
+      }
+      // melee(charge/flurry/暫定field/暫定ult): 近接射程まで詰めて殴る
+      if (!t || this.enemies.indexOf(t) < 0) {
+        if (h !== this.player) this.holdFormation(h, dt); // 目標なし: 隊列へ待機 (被弾追従しない)
         continue; // 次フレームで最寄りへ再ターゲット
       }
       const gap = t.worldX - h.worldX;
@@ -1597,7 +1650,7 @@ class BattleScene extends Phaser.Scene {
           h.worldX = nx;
         }
       } else if (h.cooldown <= 0) {
-        this.resolveAttack(h, t);
+        this.performAttack(h, t);
         if (this.state !== 'fighting') return; // a defeat may have cleared the stage
       }
     }
@@ -1612,7 +1665,7 @@ class BattleScene extends Phaser.Scene {
         if (!this.isRecoiling(e))
           e.worldX += Math.sign(gap) * Math.min(e.speed * dt, Math.abs(gap) - e.attackRange);
       } else if (e.cooldown <= 0) {
-        this.resolveAttack(e, t);
+        this.performAttack(e, t); // skillType に応じた攻撃 (eye系は orb で遠隔等)
       }
     }
     this.separateUnits(); // 接敵時のすり抜け補正 (敵を近接陣の前へ保つ)
@@ -1623,56 +1676,126 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  // attacker hits victim: reset attacker cooldown, deal damage, knock the
-  // victim's world X back, step the attacker forward, extend victim cooldown.
-  resolveAttack(attacker, victim) {
-    // attacker's own cooldown resets to its base interval
+  // 攻撃の実行 (skillType で分岐する1か所)。ここを差し替えれば field/ult の本来の
+  // 挙動も後から足しやすい。クールタイムと攻撃モーションは共通でリセット。
+  performAttack(attacker, victim) {
     attacker.cooldown = attacker.interval;
     attacker.cooldownMax = attacker.interval;
-
-    // attacker's swing motion: pick one of the available attack sheets and stretch
-    // its playback to the attack pace. Player + any foe/ally with an attack sheet;
-    // no-op for units that only have an idle.
     this.triggerAttackMotion(attacker);
-
-    // debug: the player takes no damage (invincible) — just show the impact
-    if (this.debugMode && victim === this.player) {
-      this.spawnAttackFx(attacker, victim);
+    const skill = attacker.skill || DEFAULT_SKILL;
+    if (skill === 'orb') {
+      this.fireOrb(attacker, victim); // 遠隔: 弾が当たってからダメージ
       return;
     }
-    // damage (debug: the player one-thirds the foe -> dies in 3 hits)
-    const dmg =
-      this.debugMode && attacker === this.player ? Math.ceil(victim.maxHp / 3) : attacker.atk;
-    // damage (brief red tint + squash/recoil reaction on the victim)
+    // 近接 (charge / flurry / 暫定 field / 暫定 ult): その場〜踏み込みで殴る
+    this.startLunge(attacker, (SKILLS[skill] && SKILLS[skill].lunge) || 14);
+    const dmg = this.attackDamage(attacker, victim);
+    if (dmg == null) { this.spawnAttackFx(attacker, victim); return; } // debug無敵プレイヤー
+    this.applyHit(attacker, victim, dmg);
+  }
+
+  // 与ダメージ算出 (debug: プレイヤー無敵 / プレイヤーは3発で倒す)。
+  attackDamage(attacker, victim) {
+    if (this.debugMode && victim === this.player) return null;
+    return this.debugMode && attacker === this.player ? Math.ceil(victim.maxHp / 3) : attacker.atk;
+  }
+
+  // 命中処理: ダメージ・被弾リアクション・エフェクト・ノックバック・ヒットスタン。
+  // 近接でも遠隔(着弾時)でも共通で使う。攻撃側の前進はここではしない(隊列維持)。
+  applyHit(attacker, victim, dmg) {
     victim.hp -= dmg;
     this.flash(victim.sprite, 0xff6666);
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
-    // units with a damage animation play it (and skip the squash); others squash
     if (victim.cfg.anims.damage) {
       victim.damageTime = DAMAGE_ANIM_TIME;
       victim.loop = null; // force the damage anim to (re)start this frame
     }
-
-    // attack effects, synced to the strike landing (enemy's is subdued)
     this.spawnAttackFx(attacker, victim);
-
-    // knockback in world space: LAUNCH the victim along the attacker's facing
-    // (it decelerates via friction in stepKnockback), with a little vertical
-    // hop. The attacker takes a small instant step forward to chase. Cap the
-    // launch speed so multiple allies hitting one foe don't stack it into orbit.
-    // ボスは重いのでノックバックを弱める (吹っ飛びにくい)。
+    // ボスは重いのでノックバックを弱める。複数同時ヒットでも上限でクランプ。
     const imp = KNOCK.impulse * (victim.isBoss ? BOSS.knockMul : 1);
     victim.vx = Phaser.Math.Clamp(victim.vx + attacker.facing * imp, -KNOCK.maxVel, KNOCK.maxVel);
     victim.hopTime = KNOCK.hopDuration;
-    attacker.worldX += attacker.facing * KNOCK.follow;
-
-    // hit-stun / tempo advantage: extend the victim's NEXT attack. cooldownMax
-    // grows too so the readiness gauge visibly drops back.
     victim.cooldown += KNOCK.stunExtend;
     victim.cooldownMax += KNOCK.stunExtend;
-
     if (victim.hp <= 0) this.onDefeated(victim);
+  }
+
+  // charge等の「踏み込み」演出。表示だけ(worldXは動かさない)なので隊列は崩れない。
+  startLunge(unit, dist) {
+    unit.lungeTime = LUNGE_TIME;
+    unit.lungeMax = LUNGE_TIME;
+    unit.lungeDir = unit.facing;
+    unit.lungeDist = dist;
+  }
+
+  // weapon-fx のテクスチャ生成を保証 (モジュール読み込みが create より遅れても安全)。
+  ensureWfx() {
+    if (this.wfxReady) return true;
+    if (window.WeaponFX && window.WeaponFX.generateWeaponTextures) {
+      window.WeaponFX.generateWeaponTextures(this);
+      this.wfxReady = true;
+      return true;
+    }
+    return false;
+  }
+
+  // orb(魔球): weapon-fx の弾を生成して飛ばす。着弾は updateBullets で判定し applyHit。
+  fireOrb(attacker, victim) {
+    const dmg = this.attackDamage(attacker, victim);
+    if (!this.ensureWfx()) { // weapon-fx 未読込時は即着弾でフォールバック (機能は止めない)
+      if (dmg != null) this.applyHit(attacker, victim, dmg);
+      return;
+    }
+    const sk = SKILLS.orb;
+    const enemySide = this.enemies.indexOf(attacker) >= 0;
+    const tex = enemySide ? sk.enemyTex : sk.allyTex;
+    const fxType = enemySide ? sk.enemyFx : sk.allyFx;
+    const sx = this.worldToScreenX(attacker.worldX);
+    const sy = SPRITE_BASELINE_Y - attacker.cfg.headHeight * attacker.scale * 0.55;
+    const b = this.add.image(sx, sy, tex).setDepth(45);
+    window.WeaponFX.animateStarBullet(this, b, sk.bulletScale); // 小さめに脈動・回転
+    b._fxType = fxType;
+    if (!this.bullets) this.bullets = [];
+    this.bullets.push({ spr: b, attacker, target: victim, dmg, fxType, speed: sk.projSpeed, hitR: sk.hitR, life: sk.life });
+  }
+
+  // 弾の飛翔・命中・破棄。命中したらダメージ＋着弾エフェクト。画面外/寿命/対象消滅で破棄。
+  updateBullets(dt) {
+    if (!this.bullets || !this.bullets.length) return;
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const o = this.bullets[i];
+      o.life -= dt;
+      const t = o.target;
+      const alive = t && t.hp > 0 && (t === this.player || this.enemies.indexOf(t) >= 0 || this.allies.indexOf(t) >= 0);
+      if (alive) {
+        const tx = this.worldToScreenX(t.worldX);
+        const ty = SPRITE_BASELINE_Y - t.cfg.headHeight * t.scale * 0.5;
+        const dx = tx - o.spr.x, dy = ty - o.spr.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const step = o.speed * dt;
+        if (d <= o.hitR || d <= step) {
+          window.WeaponFX.spawnHitEffect(this, tx, ty, o.fxType);
+          if (o.dmg != null && t.hp > 0) this.applyHit(o.attacker, t, o.dmg);
+          o.spr.destroy();
+          this.bullets.splice(i, 1);
+          continue;
+        }
+        o.spr.x += (dx / d) * step;
+        o.spr.y += (dy / d) * step;
+      }
+      if (!alive || o.life <= 0 || o.spr.x < -40 || o.spr.x > VIEW_W + 40) {
+        if (window.WeaponFX) window.WeaponFX.spawnHitEffect(this, o.spr.x, o.spr.y, o.fxType);
+        o.spr.destroy();
+        this.bullets.splice(i, 1);
+      }
+    }
+  }
+
+  clearBullets() {
+    if (!this.bullets) return;
+    for (const o of this.bullets) o.spr.destroy();
+    this.bullets = [];
   }
 
   // Choose a random attack motion for the attacker and time it to the attack
@@ -1858,6 +1981,7 @@ class BattleScene extends Phaser.Scene {
   // player keeps whatever world X it has, so the battlefield flows in +X.
   beginAdvance() {
     this.clearEnemies();
+    this.clearBullets(); // 残弾を掃除
     this.spawnTimer = 0; // 即座に補充開始 (maintainSpawns が前方を満たす)
     this.bossDefeated = false; // 新ステージ: ボスを再び出せるように
     this.hideBossBar();
@@ -2028,7 +2152,13 @@ class BattleScene extends Phaser.Scene {
     // squash/lean reaction only for units WITHOUT a damage animation (the player
     // has one, so its damage anim conveys the hit instead of the squash)
     const e = unit.hurtTime > 0 && !unit.cfg.anims.damage ? unit.hurtTime / HURT.duration : 0;
-    unit.sprite.x = sx + unit.hurtDir * HURT.lean * e;
+    // 踏み込み(charge等)の表示オフセット: ターゲット方向へ出て戻る山なり。worldX は不変。
+    let lunge = 0;
+    if (unit.lungeTime > 0 && unit.lungeMax > 0) {
+      const p = 1 - unit.lungeTime / unit.lungeMax; // 0→1
+      lunge = unit.lungeDir * unit.lungeDist * Math.sin(Math.PI * p);
+    }
+    unit.sprite.x = sx + unit.hurtDir * HURT.lean * e + lunge;
     unit.sprite.scaleX = unit.scale * (1 + HURT.squashX * e);
     unit.sprite.scaleY = unit.scale * (1 - HURT.squashY * e);
     // rest the visible feet on the baseline: push the frame down by its empty

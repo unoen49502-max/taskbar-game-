@@ -140,7 +140,7 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
   const a = ENEMY_ART[id];
   SPRITES[id] = {
     key: id, frameW: 65, frameH: 64, scale, bottomPad: a.bp, headHeight: a.hh,
-    faceRight: true, range, displayName: name,
+    faceRight: false, range, displayName: name, // this batch's art faces LEFT (-X)
     anims: { idle: { file: '../assets/enemies/' + id + '.png', start: 0, end: a.f - 1, fps: 8 } },
   };
 }

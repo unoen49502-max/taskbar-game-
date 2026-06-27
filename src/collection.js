@@ -204,9 +204,12 @@
   function dumpSpecies() {
     const rows = SPECIES.map((s) => ({
       id: s.id, name: s.name, family: s.family, role: s.role, box: s.box, skillType: s.skillType,
+      tagged: !!(s.family || s.role || s.box || s.skillType),
     }));
     if (console.table) console.table(rows);
     else console.log(rows);
+    const set = rows.filter((r) => r.tagged).length;
+    console.log('species tags: 設定済み ' + set + ' / 全 ' + rows.length + ' (未設定 ' + (rows.length - set) + ')');
     return rows;
   }
 

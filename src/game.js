@@ -165,6 +165,25 @@ const SPECIES_TAGS = {
   bull: { family: 'beast', role: 'physical', box: 'assault', skillType: 'charge' },
   skeleton: { family: 'undead', role: 'physical', box: 'assault', skillType: 'flurry' },
   pmush: { family: 'spore', role: 'ailment', box: 'curse', skillType: 'field' },
+  // --- キャンディの森 (バイオーム1) の6体 ---
+  donutmon: { family: 'sweets', role: 'physical', box: 'assault', skillType: 'flurry' },
+  peromon: { family: 'sweets', role: 'ailment', box: 'curse', skillType: 'field' },
+  candydevil: { family: 'sweets', role: 'physical', box: 'assault', skillType: 'charge' },
+  cupcake: { family: 'sweets', role: 'magic', box: 'bombard', skillType: 'orb' },
+  gumimon: { family: 'sweets', role: 'physical', box: 'assault', skillType: 'flurry' },
+  rockgolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'ult' },
+  // --- ビーチ (バイオーム2) の新規3体 (piranha/turtle は花畑で設定済み) ---
+  fishman: { family: 'aquatic', role: 'physical', box: 'assault', skillType: 'flurry' },
+  bat: { family: 'beast', role: 'physical', box: 'assault', skillType: 'flurry' },
+  tentacle: { family: 'tentacle', role: 'ailment', box: 'curse', skillType: 'charge' },
+  // --- クリスタルの洞窟 (バイオーム3) の3体 ---
+  crystalem: { family: 'crystal', role: 'tank', box: 'heavy', skillType: 'field' },
+  beholder: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
+  mimic: { family: 'object', role: 'physical', box: 'assault', skillType: 'charge' },
+  // --- おもちゃの町 (バイオーム4) の新規3体 (beetle/mimic は別バイオームで設定済み) ---
+  flyeye: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
+  spikeye: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
+  koakuma: { family: 'demon', role: 'magic', box: 'bombard', skillType: 'orb' },
 };
 
 for (const [id, name, scale, range] of ENEMY_DEF) {

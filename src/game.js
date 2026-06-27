@@ -486,6 +486,7 @@ const MOVE = {
   ENEMY_SPEED: 70, // enemy in-combat closing speed (側ごとの基準。個体で倍率がかかる)
   ATTACK_RANGE: 64, // attack/stop when the gap between centers reaches this
   accel: 2200, // 接近の加速度(px/s^2)。急発進は避けつつ素早く最高速へ(詰め直しが遅すぎない)
+  startFrac: 0.55, // 詰め直しの初速 = 最高速 × これ (0から這わず、最初からそれなりに動く)
 };
 
 // 移動の個体差: 種族タグ(family/box/role)から「重さ」を推定し、移動速度とノックバック
@@ -556,7 +557,7 @@ const SKILLS = {
   }, // 後衛遠隔: 後方から前方の敵へ弾(weapon-fx)を撃つ
 };
 const DEFAULT_SKILL = 'charge'; // 主人公・skillType未設定のフォールバック
-const LUNGE_TIME = 0.18; // 踏み込みの往復にかける秒数
+const LUNGE_TIME = 0.28; // 踏み込み(体当たり)の往復にかける秒数。大きいほどゆったり見える
 
 // field(設置): support→回復エリア / ailment→鈍足エリア。効果量・範囲・持続は全部ここ。
 // エリアは一定時間で消え、設置者の前エリアが消えたらCT明けに再設置する。
@@ -1738,8 +1739,8 @@ class BattleScene extends Phaser.Scene {
       const gap = t.worldX - h.worldX;
       if (Math.abs(gap) > h.attackRange) {
         if (!this.isRecoiling(h)) {
-          // 0から加速して詰める(イージング)。個体ごとに speed が違うので同期しない。
-          h.moveVel = Math.min(h.speed, (h.moveVel || 0) + MOVE.accel * dt);
+          // 初速(speed×startFrac)から加速して詰める。0から這わず・急発進もしない。
+          h.moveVel = Math.min(h.speed, Math.max(h.moveVel || 0, h.speed * MOVE.startFrac) + MOVE.accel * dt);
           let step = Math.sign(gap) * Math.min(h.moveVel * dt * h.slowMul, Math.abs(gap) - h.attackRange);
           // プレイヤーは後方に敵がいる間は前進しない (置き去り防止)。後退は許可するので、
           // 後ろの敵が最寄りになれば振り向いて倒し、片付いたら再び前進する。
@@ -1781,7 +1782,7 @@ class BattleScene extends Phaser.Scene {
       const gap = t.worldX - e.worldX;
       if (Math.abs(gap) > e.attackRange) {
         if (!this.isRecoiling(e)) {
-          e.moveVel = Math.min(e.speed, (e.moveVel || 0) + MOVE.accel * dt); // 0から加速
+          e.moveVel = Math.min(e.speed, Math.max(e.moveVel || 0, e.speed * MOVE.startFrac) + MOVE.accel * dt); // 初速付き
           e.worldX += Math.sign(gap) * Math.min(e.moveVel * dt * e.slowMul, Math.abs(gap) - e.attackRange);
         }
       } else {

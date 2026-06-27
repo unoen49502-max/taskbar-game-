@@ -17,13 +17,19 @@
   let statTimer = null; // refreshes the stats panel while the menu is open
   const GRID_MIN = 15; // pad the grid out to at least this many slots
   const PORTRAIT_COUNT = 6; // ../assets/portraits/may_1..N.png (waist-up cut-outs)
+  const MAIN_PORTRAIT_RATE = 0.7; // may_g がメイン立ち絵 (約70%で表示)
 
-  // Show a random standing portrait on the menu's right edge (changes each open).
+  // Show a standing portrait on the menu's right edge (changes each open).
+  // may_g を基本(約70%)に、残りは may_1..6 からランダムで出す。
   function pickPortrait() {
     const img = panel && panel.querySelector('#menuPortrait');
     if (!img) return;
-    const n = 1 + Math.floor(Math.random() * PORTRAIT_COUNT);
-    img.src = '../assets/portraits/may_' + n + '.png';
+    if (Math.random() < MAIN_PORTRAIT_RATE) {
+      img.src = '../assets/portraits/may_g.png';
+    } else {
+      const n = 1 + Math.floor(Math.random() * PORTRAIT_COUNT);
+      img.src = '../assets/portraits/may_' + n + '.png';
+    }
   }
 
   function build() {

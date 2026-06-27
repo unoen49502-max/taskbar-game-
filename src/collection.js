@@ -11,7 +11,7 @@
  *  - ドロップ: defeating a foe drops a カケラ, or rarely a "〇〇の玉" (instant recruit).
  */
 (function (global) {
-  const PARTY_MAX = 3; // 編成枠 (must match game.js)
+  const PARTY_MAX = 5; // 編成枠 (must match game.js)
   const SWITCH_COOLDOWN_MS = 6000; // 編成の切り替えクールタイム (戦闘中のみ)
 
   const SPECIES = [

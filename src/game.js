@@ -524,17 +524,25 @@ const CAM = {
 const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before reviving
 
 // --- party / formation (STEP 5: allies auto-join behind the player) ---
-const PARTY_MAX = 3; // 編成枠 (max allies trailing the player)
+const PARTY_MAX = 5; // 編成枠 (max allies; must match collection.js)
 const FORMATION = {
-  gap: 52, // 隊列の前後間隔 (marching column spacing)
+  gap: 52, // 隊列の前後間隔 (marching column spacing, travel)
   follow: 11, // how fast an ally eases toward its slot (per-second rate)
+  tierGap: 46, // 段ごとの前後間隔 (combat formation; tweakable)
+  sameTierGap: 30, // 同じ段に複数いる時の前後微差 (overlap avoidance)
 };
+// ロール順の前後配置: role -> 段 (1=最前/敵に最も近い … 5=最後尾)。プレイヤーは
+// PLAYER_TIER を基準点とする。段3まで(tank/wall, physical, ailment)は今まで通り
+// 近接で殴り、段4(magic)・段5(support / noDirectAttack)は今回は配置のみで棒立ち。
+const PLAYER_TIER = 2; // 主人公は「前列(近接)」相当
+const MELEE_MAX_TIER = 3; // この段までは近接攻撃する。4-5 は棒立ち(攻撃トリガー未接続)
+const ROLE_TIER = {
+  tank: 1, wall: 1, physical: 2, allround: 2, ailment: 3, magic: 4, support: 5,
+};
+// 近接段ごとの reach (敵中心からの立ち距離)。小さいほど前(敵に近い)。
+const TIER_REACH = { 1: 52, 2: 72, 3: 92 };
 // STEP6 range system: a unit's "range" is its standing distance from the foe.
-// Different types -> different distances (no overlap). The player leads; each
-// ally stands further back by ALLY_STEP per slot, so same-type copies don't
-// overlap (their effective range extends per extra body).
 const PLAYER_RANGE = 60;
-const ALLY_STEP = 52;
 const ENEMY_SPACING = 52; // gap between foes spawned in the same wave (集団戦)
 
 class BattleScene extends Phaser.Scene {
@@ -1044,11 +1052,40 @@ class BattleScene extends Phaser.Scene {
         depth: DEPTH.ally, // behind the player, in front of the foes
       });
       ally.uid = uid;
-      ally.speciesId = ind.speciesId; // reach (attackRange) is positional via allyReach(index)
+      ally.speciesId = ind.speciesId;
+      // ロール順の前後配置: role -> 段。noDirectAttack(金銀メイ友) は最後尾(段5)。
+      const role = (sp && sp.role) || 'physical';
+      ally.tier = sp && sp.noDirectAttack ? 5 : (ROLE_TIER[role] != null ? ROLE_TIER[role] : PLAYER_TIER);
+      ally.canAttack = ally.tier <= MELEE_MAX_TIER; // 4-5 は今は棒立ち
+      ally.num = ind.num; // 取得順 (同段内の並び安定用)
       this.allies.push(ally);
     }
-    // keep allies ordered 若い順 (front first) to match deployment order
-    this.allies.sort((a, b) => list.indexOf(a.uid) - list.indexOf(b.uid));
+    // 段順に並べる(前=敵に近い段が先頭)。同段は取得順(num)で安定化。
+    this.allies.sort((a, b) => a.tier - b.tier || a.num - b.num);
+    // 同じ段の中での通し番号を振り、reach / 後方位置を少しずつずらして重なりを防ぐ
+    const seen = {};
+    for (const a of this.allies) {
+      a.tierIndex = seen[a.tier] = (seen[a.tier] == null ? 0 : seen[a.tier] + 1);
+      if (a.canAttack) {
+        // 近接: 段ごとの reach + 同段ぶんの微差。小さいほど前に立つ。
+        a.attackRange = (TIER_REACH[a.tier] || MOVE.ATTACK_RANGE) + FORMATION.sameTierGap * a.tierIndex;
+      }
+    }
+  }
+
+  // 棒立ち段(magic/support)の隊列位置: プレイヤーの後方、段が深いほど離れる。
+  // 戦闘中も毎フレームここへ寄せるので、前進してもバラけず隊列を保つ。
+  allyHoldX(ally) {
+    return (
+      this.player.worldX -
+      FORMATION.tierGap * (ally.tier - PLAYER_TIER) -
+      FORMATION.sameTierGap * (ally.tierIndex || 0)
+    );
+  }
+
+  // 攻撃に参加するユニット(プレイヤー + 近接段の仲間)。ターゲット割り当てに使う。
+  attackers() {
+    return [this.player].concat(this.allies.filter((a) => a.canAttack));
   }
 
   // snap the whole column back behind the player (used on stage start/reset)
@@ -1062,12 +1099,6 @@ class BattleScene extends Phaser.Scene {
       a.cooldown = a.interval;
       a.cooldownMax = a.interval;
     }
-  }
-
-  // an ally's standing distance / reach from the foe (STEP6 range system):
-  // further back per slot so successive (and same-type) bodies don't overlap.
-  allyReach(i) {
-    return PLAYER_RANGE + ALLY_STEP * (i + 1);
   }
 
   // --- group battle (集団戦) ---------------------------------------------------
@@ -1096,11 +1127,14 @@ class BattleScene extends Phaser.Scene {
 
   // pair each side across the other so they spread out instead of dog-piling one
   // unit: front hero <-> nearest foe, next hero <-> next foe, wrapping if uneven.
+  // Only attacking units (player + 近接段の仲間) take part; 棒立ち段(magic/support)
+  // hold formation and are never targeted, so foes engage the front line.
   assignTargets() {
-    const hs = this.actors().slice().sort((a, b) => b.worldX - a.worldX); // front first
+    const hs = this.attackers().slice().sort((a, b) => b.worldX - a.worldX); // front first
     const es = this.enemies.slice().sort((a, b) => a.worldX - b.worldX); // nearest first
     hs.forEach((h, i) => (h.target = es.length ? es[i % es.length] : null));
     es.forEach((e, i) => (e.target = hs.length ? hs[i % hs.length] : null));
+    for (const a of this.allies) if (!a.canAttack) a.target = null; // 棒立ち段はターゲット無し
   }
 
   // wave size grows with the stage (early 1-3, later up to 6)
@@ -1330,6 +1364,15 @@ class BattleScene extends Phaser.Scene {
     this.assignTargets();
     // ally side (player + allies)
     for (const h of this.actors()) {
+      // 棒立ち段(magic/support): 攻撃せず、プレイヤー後方の隊列位置に寄り続ける。
+      // 前進してもバラけないよう戦闘中も毎フレーム追従させる(攻撃トリガーは未接続)。
+      if (h !== this.player && !h.canAttack) {
+        if (!this.isRecoiling(h)) {
+          const ease = 1 - Math.exp(-FORMATION.follow * dt);
+          h.worldX += (this.allyHoldX(h) - h.worldX) * ease;
+        }
+        continue;
+      }
       h.cooldown -= dt;
       const t = h.target;
       if (!t || this.enemies.indexOf(t) < 0) continue; // target gone -> wait for reassign

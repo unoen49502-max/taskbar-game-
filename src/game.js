@@ -1017,6 +1017,11 @@ class BattleScene extends Phaser.Scene {
       return;
     }
 
+    // tell the collection layer whether combat is live, so the 編成 switch
+    // cooldown only applies while actually fighting (free to arrange otherwise).
+    if (window.Collection && window.Collection.setBattleActive)
+      window.Collection.setBattleActive(this.state === 'fighting');
+
     if (this.state === 'entering') {
       this.stepEnter(dt); // walk in from the left edge (camera held)
     } else if (this.state === 'advancing') {

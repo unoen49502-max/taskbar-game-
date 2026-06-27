@@ -124,7 +124,8 @@
       pickPortrait(); // a fresh random portrait each time the menu opens
       render(); // refresh (esp. the ステージ tab, which reads live game state)
       updateStats();
-      if (!statTimer) statTimer = setInterval(updateStats, 700); // keep stats live
+      // keep the right-side stats live and tick the 仲間 switch cooldown
+      if (!statTimer) statTimer = setInterval(() => { updateStats(); tickParty(); }, 300);
       if (!silent) global.dispatchEvent(new CustomEvent('tbh:openpanel', { detail: 'inventory' }));
     } else {
       hideTip();
@@ -202,7 +203,11 @@
       '<span class="statK">SPD</span><span>' + st.spd + '</span>' +
       '</div>' +
       '<div class="tipMeta">スキル: （未実装）</div>' +
-      '<div class="tipMeta gold">' + (dep ? '編成 ' + slot + '番 ・ クリックではずす' : 'クリックで編成する') + '</div>';
+      (cdSeconds() > 0
+        ? '<div class="tipMeta">編成 ' + (dep ? slot + '番' : '外') +
+          ' ・ 切り替えCT ' + (cdSeconds() / 1000).toFixed(1) + '秒'
+        : '<div class="tipMeta gold">' + (dep ? '編成 ' + slot + '番 ・ クリックではずす' : 'クリックで編成する')) +
+      '</div>';
     tipEl.innerHTML = html;
     placeTip(rect);
   }
@@ -365,8 +370,20 @@
 
   // 仲間: 入手個体を若い順 (No.昇順) に並べる。各マスに No. と Lv、編成中なら編成枠
   // 番号を表示。クリックで編成 ON/OFF (最大 PARTY_MAX)。ホバーで Lv/ステータス/スキル。
+  function cdSeconds() {
+    return Collection.switchCooldownMs ? Collection.switchCooldownMs() : 0;
+  }
+
   function renderParty() {
     const list = Collection.individualsSorted();
+    if (list.length === 0) {
+      listEl.innerHTML = '<div class="invEmpty">まだ仲間がいません。<br>図鑑でカケラを集めて仲間にしよう。</div>';
+      return;
+    }
+    const cd = cdSeconds();
+    const note = cd > 0
+      ? '<div class="invNote cooldown" id="partyCd">編成切り替え クールタイム ' + (cd / 1000).toFixed(1) + '秒</div>'
+      : '';
     let html = '';
     let n = 0;
     for (const ind of list) {
@@ -374,7 +391,7 @@
       if (!sp) continue;
       const dep = Collection.isDeployedUid(ind.uid);
       const slot = Collection.partySlot(ind.uid); // 0 if not deployed
-      const cls = 'invSlot' + (dep ? ' deployed' : '');
+      const cls = 'invSlot' + (dep ? ' deployed' : '') + (cd > 0 ? ' cooling' : '');
       const numBadge = '<span class="slotBadge">No.' + ind.num + '</span>';
       const lvTag = '<span class="slotTag done">Lv' + ind.level + '</span>';
       const slotTag = dep ? '<span class="slotTag party">' + slot + '</span>' : '';
@@ -382,17 +399,27 @@
         thumb(sp) + numBadge + lvTag + slotTag + '</div>';
       n++;
     }
-    if (n === 0) {
-      listEl.innerHTML = '<div class="invEmpty">まだ仲間がいません。<br>図鑑でカケラを集めて仲間にしよう。</div>';
-      return;
-    }
-    listEl.innerHTML = pad(html, n);
+    listEl.innerHTML = note + pad(html, n);
     listEl.querySelectorAll('.invSlot[data-uid]').forEach((el) => {
       el.addEventListener('click', () => {
-        Collection.toggleDeploy(el.dataset.uid);
+        Collection.toggleDeploy(el.dataset.uid); // クールタイム中は内部で弾かれる
         render();
       });
     });
+  }
+
+  // while the 仲間 tab is open and a switch cooldown is ticking, refresh the
+  // countdown label; re-render once when it ends to re-enable the slots.
+  function tickParty() {
+    if (!expanded || currentTab !== 'party' || !panel) return;
+    const note = panel.querySelector('#partyCd');
+    const cd = cdSeconds();
+    if (cd > 0) {
+      if (note) note.textContent = '編成切り替え クールタイム ' + (cd / 1000).toFixed(1) + '秒';
+      else render(); // cooldown started elsewhere — show the banner
+    } else if (note) {
+      render(); // cooldown ended — drop the banner, re-enable slots
+    }
   }
 
   if (document.readyState !== 'loading') build();

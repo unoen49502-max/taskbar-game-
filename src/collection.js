@@ -12,6 +12,7 @@
  */
 (function (global) {
   const PARTY_MAX = 3; // 編成枠 (must match game.js)
+  const SWITCH_COOLDOWN_MS = 6000; // 編成の切り替えクールタイム (戦闘中のみ)
 
   const SPECIES = [
     {
@@ -98,6 +99,16 @@
   const seen = {}; // id -> encountered in battle (図鑑に載る条件)
   const individuals = []; // owned individuals
   const deployed = []; // deployed individual UIDs (max PARTY_MAX)
+  // 編成切り替えのクールタイム: 戦闘中は切り替えるたびに少し待つ。これがないと、
+  // 戦闘中に仲間を外して入れ直すだけで全回復して戻せてしまう (回復ハメ防止)。
+  let battleActive = false; // 戦闘中だけ CT を適用 (game.js が随時セット)
+  let lastSwitchAt = -Infinity; // 直近に編成を切り替えた時刻 (ms)
+  const nowMs = () => Date.now();
+  function switchCooldownMs() {
+    if (!battleActive) return 0;
+    const r = SWITCH_COOLDOWN_MS - (nowMs() - lastSwitchAt);
+    return r > 0 ? r : 0;
+  }
   for (const s of SPECIES) {
     shards[s.id] = 0;
     released[s.id] = false;
@@ -156,10 +167,12 @@
     return Math.random() < ORB_RATE;
   }
   function toggleDeploy(uid) {
+    if (switchCooldownMs() > 0) return false; // クールタイム中は切り替え不可
     const k = deployed.indexOf(uid);
     if (k >= 0) deployed.splice(k, 1);
     else if (deployed.length < PARTY_MAX) deployed.push(uid);
     else return false; // party full
+    lastSwitchAt = nowMs(); // 成功した切り替えだけ CT を開始
     emit();
     return true;
   }
@@ -218,6 +231,10 @@
     isDeployedUid: (uid) => deployed.indexOf(uid) >= 0,
     toggleDeploy,
     deployedCount: () => deployed.length,
+    // 切り替えクールタイム
+    switchCooldownMs, // 残りミリ秒 (0 = 切り替え可能)
+    switchCooldownTotal: SWITCH_COOLDOWN_MS,
+    setBattleActive: (v) => { battleActive = !!v; }, // game.js が戦闘状態を通知
     onChange: (fn) => listeners.push(fn),
   };
 })(window);

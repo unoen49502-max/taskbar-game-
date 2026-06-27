@@ -204,6 +204,22 @@ const SPECIES_TAGS = {
   demon: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult' },
   cerberus: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'flurry' },
   hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult' },
+  // --- 凍てついた聖域 (バイオーム8) の新規3体 (crystalem/harpy は設定済み) ---
+  tenshi: { family: 'angel', role: 'support', box: 'support', skillType: 'field' },
+  griffin: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'charge' },
+  unicorn: { family: 'beast', role: 'magic', box: 'bombard', skillType: 'orb' },
+  // --- デビルキャンディ工場 (バイオーム9) の新規2体 (他は別バイオームで設定済み) ---
+  mug: { family: 'object', role: 'ailment', box: 'curse', skillType: 'field' },
+  metalgolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'ult' },
+  // --- 堕ちた天国 (バイオーム10) の新規8体 (demon/skeleton は設定済み) ---
+  datten: { family: 'angel', role: 'physical', box: 'decisive', skillType: 'ult' },
+  ankoku: { family: 'angel', role: 'magic', box: 'bombard', skillType: 'orb' },
+  shito: { family: 'angel', role: 'physical', box: 'assault', skillType: 'flurry' },
+  vampire: { family: 'undead', role: 'magic', box: 'decisive', skillType: 'ult' },
+  yamidra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult' },
+  lich: { family: 'undead', role: 'magic', box: 'decisive', skillType: 'ult' },
+  necromancer: { family: 'undead', role: 'magic', box: 'bombard', skillType: 'orb' },
+  darkknight: { family: 'undead', role: 'physical', box: 'heavy', skillType: 'charge' },
 };
 
 // レアリティの手動上書き。基本は range からの自動算出だが、ここに id があれば
@@ -211,6 +227,8 @@ const SPECIES_TAGS = {
 // rarity から算出されるので、上書きした rarity が自動的にそれらへ波及する。
 const RARITY_OVERRIDE = {
   hydra: 5, // 看板レア: 自動算出は4だが手動で5に固定
+  datten: 5, // 看板レア: 自動算出は3だが手動で5に固定
+  yamidra: 5, // 看板レア: 自動算出は4だが手動で5に固定
 };
 
 for (const [id, name, scale, range] of ENEMY_DEF) {

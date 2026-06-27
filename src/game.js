@@ -22,7 +22,10 @@ const UNIT_SIZE = 40;
 // Draw order: characters sit in depth bands so the main character always overlaps
 // the rest. Enemies < allies < player; within a band ties fall back to spawn
 // order. Floating text / banners live at depth 40+ (above every character).
-const DEPTH = { enemy: 10, ally: 20, player: 30 };
+// boss(56) is intentionally above the player AND the top boss HP bar(50-52): the
+// giant boss reads as the foreground and may overlap the bar (which is wider, so
+// HP still shows past its sides).
+const DEPTH = { enemy: 10, ally: 20, player: 30, boss: 56 };
 const OUTLINE_DEPTH_OFFSET = -0.2; // a unit's silhouette sits just behind its sprite
 const BAR_DEPTH_OFFSET = 0.6; // a unit's HP/cooldown bars sit just above its sprite
 
@@ -510,8 +513,9 @@ const COMBAT = {
 const BOSS = {
   hpMul: 6, // HP倍率 (撃破に時間がかかる手応え優先; tunable)
   atkMul: 1.8, // 攻撃力倍率
-  scale: 1.5, // サイズ倍率 (窓に収まる範囲でクランプ)
-  topMargin: 16, // ボス頭頂を画面上端からこれだけ空ける (上部HPバー帯の確保 + クランプ基準)
+  scale: 1.5, // サイズ倍率 (大柄ベースは窓に収まりきらないので少しはみ出しを許容して拡大)
+  topMargin: -24, // 頭頂の許容上限 (負=画面上端より上にこれだけはみ出してよい)。HPバー/上端と
+  // 多少被ってよい前提にし、元から大きいボスもちゃんと拡大されるようにする
   knockMul: 0.25, // ボスは重いのでノックバックを弱める
   auraColor: 0xff3355, // 強調用のアウトライン色 (ボスと分かる縁取り)
   auraAlpha: 0.5,
@@ -730,6 +734,7 @@ class BattleScene extends Phaser.Scene {
       window.Collection.grantOrb('accmarl'); // dev: instant-recruit one ally
       this.syncParty();
     }
+
 
 
     // dev background-snapshot mode: hide every sprite/HUD so only the biome
@@ -1335,7 +1340,7 @@ class BattleScene extends Phaser.Scene {
       facing: -1,
       attackRange: (cfg.range || MOVE.ATTACK_RANGE) + 12, // 大柄なので少し広く立つ
       scaleMul,
-      depth: DEPTH.enemy + 1, // 雑魚より前面に
+      depth: DEPTH.boss, // バー含め最前面 (大きくしてバーと被ってよい)
     });
     e.speciesId = id;
     e.isBoss = true;

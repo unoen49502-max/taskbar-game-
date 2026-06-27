@@ -197,6 +197,10 @@
         width: 100%; height: auto; flex: none; max-height: 46%;
         object-fit: contain; object-position: bottom center;
         pointer-events: none; -webkit-user-drag: none; user-select: none;
+        /* 立ち絵をパネルから少し浮かせる薄いアウトライン (4方向の影を重ねる) */
+        filter:
+          drop-shadow(1.5px 0 0 #0e221b) drop-shadow(-1.5px 0 0 #0e221b)
+          drop-shadow(0 1.5px 0 #0e221b) drop-shadow(0 -1.5px 0 #0e221b);
       }
       #invEquip {
         flex: 1; min-height: 0; overflow-y: auto;

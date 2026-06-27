@@ -543,10 +543,12 @@ const LUNGE_TIME = 0.18; // 踏み込みの往復にかける秒数
 // field(設置): support→回復エリア / ailment→鈍足エリア。効果量・範囲・持続は全部ここ。
 // エリアは一定時間で消え、設置者の前エリアが消えたらCT明けに再設置する。
 const FIELD = {
-  heal: { radius: 92, duration: 4.0, hps: 6, color: 0x66ffc2, alpha: 0.32 }, // hps=毎秒回復量。味方に作用 (草と被らないミント色) // hps=毎秒回復量。味方に作用
-  slow: { radius: 80, duration: 4.0, mul: 0.5, color: 0xb060e0, alpha: 0.32 }, // 移動/攻撃速度 ×mul。敵に作用 // 移動/攻撃速度 ×mul。敵に作用
+  // fill=塗り(薄), ring=外周の輪郭(濃いめで境界をはっきり見せる)。回復=ミント/鈍足=紫。
+  heal: { radius: 92, duration: 4.0, hps: 6, color: 0x5effc0, fillAlpha: 0.26, ring: 0xb4ffe0, ringAlpha: 0.9 }, // hps=毎秒回復量。味方に作用
+  slow: { radius: 82, duration: 4.0, mul: 0.5, color: 0xb060e0, fillAlpha: 0.26, ring: 0xe0b0ff, ringAlpha: 0.9 }, // 移動/攻撃速度 ×mul。敵に作用
   slowAheadX: 90, // ailment がターゲット不在時に前方へ置く距離
-  bandH: 22, // 表示エリアの楕円の縦幅 (地面に薄く敷く帯)
+  bandH: 30, // 表示エリアの楕円の縦幅 (地面に敷く帯)
+  ringW: 2, // 外周ラインの太さ
   depth: 8, // ユニット(10+)より後ろ・前景/地面より前 (帯がキャラの足元に敷かれる)
 };
 
@@ -1854,9 +1856,10 @@ class BattleScene extends Phaser.Scene {
       const t = attacker.target;
       cx = t && this.fieldTargetAlive(t) ? t.worldX : attacker.worldX + attacker.facing * FIELD.slowAheadX;
     }
-    // 仮表示: 地面に薄い楕円(回復=緑/鈍足=紫)。worldX基準で毎フレーム画面座標へ。
+    // 仮表示: 地面に楕円(塗り＋外周リングで境界をはっきり)。回復=ミント/鈍足=紫。
     const gfx = this.add
-      .ellipse(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 2, cfg.radius * 2, FIELD.bandH, cfg.color, cfg.alpha)
+      .ellipse(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 2, cfg.radius * 2, FIELD.bandH, cfg.color, cfg.fillAlpha)
+      .setStrokeStyle(FIELD.ringW, cfg.ring, cfg.ringAlpha)
       .setDepth(FIELD.depth);
     const f = { x: cx, kind, enemySide, radius: cfg.radius, life: cfg.duration, maxLife: cfg.duration, gfx };
     attacker.activeField = f; // 設置者は同時に1つだけ (消えるまで再設置しない)
@@ -1877,9 +1880,9 @@ class BattleScene extends Phaser.Scene {
       const f = this.fields[i];
       f.life -= dt;
       if (f.life <= 0) { f.gfx.destroy(); this.fields.splice(i, 1); continue; }
-      // 表示: カメラ追従で画面X更新、終了間際はフェード
+      // 表示: カメラ追従で画面X更新、終了間際はフェード (塗り/リングの基準alphaに乗算)
       f.gfx.x = this.worldToScreenX(f.x);
-      f.gfx.setAlpha(FIELD[f.kind].alpha * Math.min(1, f.life / 0.6));
+      f.gfx.setAlpha(Math.min(1, f.life / 0.6));
       // 効果対象: heal=オーナー側 / slow=相手側
       const ownerAllies = !f.enemySide;
       const heroes = this.actors();

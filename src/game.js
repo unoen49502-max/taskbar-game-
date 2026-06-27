@@ -108,33 +108,33 @@ const ENEMY_ART = {
   vampire: { f: 13, bp: 8, hh: 51 },
 };
 const ENEMY_DEF = [
-  ['lizard', 'リザード', 0.85, 58], ['turtle', 'カメソルジャー', 0.85, 56], ['bat', 'コウモリ', 0.8, 50],
-  ['cactus', 'サボテンマン', 0.9, 64], ['beninoko', 'ベニノコ', 0.85, 50], ['skeleton', 'ガイコツ', 0.85, 58],
+  ['lizard', 'リザード', 0.95, 58], ['turtle', 'カメソルジャー', 0.85, 56], ['bat', 'コウモリ', 0.8, 50],
+  ['cactus', 'サボテンマン', 0.9, 64], ['beninoko', 'ベニノコ', 0.85, 50], ['skeleton', 'ガイコツ', 0.95, 58],
   ['beetle', 'コガネン', 0.8, 52], ['flyeye', 'とびめだま', 0.8, 52], ['piranha', 'パックンソウ', 0.85, 56],
-  ['obake', 'おばけちゃん', 0.85, 56], ['bull', 'あばれうし', 0.9, 64], ['koakuma', 'こあくま', 0.85, 56],
-  ['kogoblin', 'コゴブリン', 0.85, 56], ['necromancer', 'ネクロマンサー', 0.95, 70], ['crystalem', 'クリスタルゴーレム', 0.95, 72],
-  ['darkknight', 'やみの騎士', 0.95, 70], ['slimeg', 'みどりスライム', 0.85, 50], ['slimec', 'クリスタルスライム', 0.85, 52],
-  ['gearorb', '白スライム', 0.85, 56], ['boltorb', 'いかずちだま', 0.85, 56], ['fireorb', 'ほのおだま', 0.85, 56],
+  ['obake', 'おばけちゃん', 0.85, 56], ['bull', 'あばれうし', 1.05, 64], ['koakuma', 'こあくま', 0.95, 56],
+  ['kogoblin', 'コゴブリン', 0.85, 56], ['necromancer', 'ネクロマンサー', 0.95, 70], ['crystalem', 'クリスタルゴーレム', 1.1, 72],
+  ['darkknight', 'やみの騎士', 1.05, 70], ['slimeg', 'みどりスライム', 0.85, 50], ['slimec', 'クリスタルスライム', 0.85, 52],
+  ['gearorb', '白スライム', 0.85, 56], ['boltorb', 'サンダースライム', 0.85, 56], ['fireorb', 'ほのおスライム', 0.85, 56],
   ['crow_black', 'メイ友', 0.85, 58], ['crow_gold', 'ゴールデンメイ友', 0.9, 60], ['crow_silver', 'シルバーメイ友', 0.9, 60],
   ['crow_purple', '紫メイ友', 0.9, 60], ['crow_blue', '青メイ友', 0.9, 60], ['crow_red', '赤メイ友', 0.9, 60],
   ['clapper', 'カチンコ', 0.8, 50], ['onair', 'オンエア', 0.8, 54], ['mixmon', 'サウンドミキサー', 0.85, 56],
   ['gamepad', 'コントローラ', 0.8, 52], ['cammon', 'のぞきカメラ', 0.85, 54], ['webcam', 'ウェブカメラ', 0.8, 50],
   ['headphone', 'ヘッドホン', 0.8, 52], ['micmon', 'ハウリンマイク', 0.8, 50], ['stapler', 'ホッチキス魔', 0.8, 52],
   ['scissors', 'ハサミ魔', 0.8, 50], ['cutter', 'カッター魔', 0.8, 50], ['pen', 'ペン魔', 0.8, 48],
-  ['mug', 'のろいのマグ', 0.8, 50], ['panmon', '呪いのフライパン', 0.8, 52], ['akadevi', 'レッドデビル', 0.85, 58],
-  ['spikeye', 'トゲめだま', 0.85, 56], ['pmush', 'どくキノコ', 0.85, 56], ['skelsword', 'ガイコツ剣士', 0.85, 60],
-  ['mimic', 'ミミック', 0.85, 58], ['metalgolem', 'メタルゴーレム', 0.95, 72], ['pghost', 'むらさきゆうれい', 0.85, 56],
-  ['yamidra', 'ダークドラゴン', 1.0, 84], ['griffin', 'グリフォン', 0.95, 74], ['tenshi', '守護天使', 0.95, 72],
-  ['demon', 'デーモン', 0.95, 72], ['tentacle', 'しょくしゅかい', 0.9, 66], ['beholder', 'ひとつめだま', 0.9, 64],
-  ['manyeye', 'マルチアイ', 0.9, 64], ['moth', 'どくガ', 0.85, 60], ['fishman', 'ギョジン', 0.85, 60],
-  ['lich', 'クトゥルー', 0.95, 72], ['phoenix', 'フェニックス', 0.95, 74], ['cerberus', 'ケルベロス', 1.0, 82],
-  ['sphinx', 'スフィンクス', 1.0, 82], ['hydra', 'ヒュドラ', 1.0, 84], ['unicorn', 'やみユニコーン', 0.95, 74],
+  ['mug', 'のろいのマグ', 0.8, 50], ['panmon', '呪いのフライパン', 0.9, 52], ['akadevi', 'レッドデビル', 0.85, 58],
+  ['spikeye', 'トゲめだま', 0.85, 56], ['pmush', 'どくキノコ', 0.85, 56], ['skelsword', 'ガイコツ剣士', 1.05, 60],
+  ['mimic', 'ミミック', 0.95, 58], ['metalgolem', 'メタルゴーレム', 1.1, 72], ['pghost', 'むらさきゆうれい', 0.85, 56],
+  ['yamidra', 'ダークドラゴン', 1.3, 84], ['griffin', 'グリフォン', 1.25, 74], ['tenshi', '守護天使', 1.25, 72],
+  ['demon', 'デーモン', 1.1, 72], ['tentacle', 'しょくしゅかい', 0.9, 66], ['beholder', 'ひとつめだま', 0.9, 64],
+  ['manyeye', 'マルチアイ', 0.9, 64], ['moth', 'ブレインイーター', 0.85, 60], ['fishman', 'ギョジン', 0.85, 60],
+  ['lich', 'クトゥルー', 0.95, 72], ['phoenix', 'フェニックス', 1.1, 74], ['cerberus', 'ケルベロス', 1.15, 82],
+  ['sphinx', 'スフィンクス', 1.2, 82], ['hydra', 'ヒュドラ', 1.0, 84], ['unicorn', 'やみユニコーン', 1.1, 74],
   ['harpy', 'ハーピー', 0.9, 64], ['minotaur', 'サテュロス', 0.95, 72], ['medusa', 'メデューサ', 0.9, 64],
-  ['naga', 'ナーガ', 0.95, 72], ['anubis', 'アヌビス兵', 0.95, 72], ['cyclops', 'サイクロプス', 1.0, 80],
+  ['naga', 'ナーガ', 1.05, 72], ['anubis', 'アヌビス', 1.1, 72], ['cyclops', 'サイクロプス', 1.15, 80],
   ['candydevil', 'キャンディデビル', 0.85, 58], ['donutmon', 'ドーナツン', 0.8, 54], ['cupcake', 'カップケーキ魔', 0.8, 54],
-  ['rockgolem', 'チョコゴーレム', 0.95, 74], ['peromon', 'ペロキャンディ', 0.8, 50], ['gumimon', 'グミベア', 0.85, 56],
-  ['datten', '堕天使', 0.95, 74], ['ankoku', 'あんこく天使', 0.95, 74], ['shito', 'やみの使徒', 0.95, 74],
-  ['vampire', 'ダークソーサラー', 1.0, 84],
+  ['rockgolem', 'チョコゴーレム', 0.95, 74], ['peromon', 'ペロキャンディ', 0.8, 50], ['gumimon', 'グミベア', 1, 56],
+  ['datten', '堕天使', 1.1, 74], ['ankoku', 'あんこく天使', 0.95, 74], ['shito', 'やみの使徒', 1.05, 74],
+  ['vampire', 'ダークソーサラー', 1.1, 84],
 ];
 for (const [id, name, scale, range] of ENEMY_DEF) {
   const a = ENEMY_ART[id];
@@ -145,25 +145,45 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
   };
 }
 
-// per-biome spawn pools (index = biome). The black crow is added to EVERY pool
-// (appears from stage 1 onward); gold/silver crows are rare global spawns. accmarl
-// (the collectible) is kept in every pool so カケラ collection keeps flowing.
+// per-biome THEMED foes (index = biome). Slimes + メイ友 are NOT listed here — they
+// come from UNIVERSAL (every map) with AFFINITY weighting the biome's matching color.
 const ENEMY_POOLS = [
-  ['accmarl', 'lizard', 'turtle', 'cactus', 'beninoko', 'beetle', 'kogoblin', 'piranha', 'bull', 'skeleton', 'pmush'], // 0 花畑
-  ['accmarl', 'donutmon', 'peromon', 'candydevil', 'cupcake', 'gumimon', 'rockgolem'], // 1 キャンディの森
-  ['accmarl', 'fishman', 'piranha', 'turtle', 'bat', 'crow_blue', 'tentacle'], // 2 ビーチ
-  ['accmarl', 'crystalem', 'slimeg', 'slimec', 'gearorb', 'beholder', 'mimic'], // 3 クリスタルの洞窟
-  ['accmarl', 'beetle', 'flyeye', 'spikeye', 'mimic', 'gamepad', 'koakuma'], // 4 おもちゃの町
-  ['accmarl', 'obake', 'pghost', 'flyeye', 'manyeye', 'crow_purple', 'harpy', 'moth'], // 5 星空のビーチ
-  ['accmarl', 'anubis', 'sphinx', 'naga', 'medusa', 'cactus', 'cyclops', 'skelsword', 'minotaur'], // 6 砂漠
-  ['accmarl', 'phoenix', 'akadevi', 'koakuma', 'demon', 'fireorb', 'crow_red', 'cerberus', 'hydra'], // 7 火山
-  ['accmarl', 'tenshi', 'crystalem', 'boltorb', 'griffin', 'harpy', 'unicorn'], // 8 凍てついた聖域
-  ['accmarl', 'candydevil', 'cupcake', 'gumimon', 'mug', 'koakuma', 'metalgolem', 'rockgolem'], // 9 デビルキャンディ工場
-  ['accmarl', 'datten', 'ankoku', 'shito', 'vampire', 'yamidra', 'lich', 'necromancer', 'demon', 'darkknight', 'skeleton'], // 10 堕ちた天国
-  ['accmarl', 'micmon', 'mixmon', 'clapper', 'onair', 'webcam', 'headphone'], // 11 レコーディングスタジオ
-  ['accmarl', 'cammon', 'panmon', 'gamepad', 'stapler', 'scissors', 'cutter', 'pen', 'mug'], // 12 自宅
+  ['lizard', 'turtle', 'cactus', 'beninoko', 'beetle', 'kogoblin', 'piranha', 'bull', 'skeleton', 'pmush'], // 0 花畑
+  ['donutmon', 'peromon', 'candydevil', 'cupcake', 'gumimon', 'rockgolem'], // 1 キャンディの森
+  ['fishman', 'piranha', 'turtle', 'bat', 'tentacle'], // 2 ビーチ
+  ['crystalem', 'beholder', 'mimic'], // 3 クリスタルの洞窟
+  ['beetle', 'flyeye', 'spikeye', 'mimic', 'koakuma'], // 4 おもちゃの町
+  ['obake', 'pghost', 'flyeye', 'manyeye', 'harpy', 'moth'], // 5 星空のビーチ
+  ['anubis', 'sphinx', 'naga', 'medusa', 'cactus', 'cyclops', 'skelsword', 'minotaur'], // 6 砂漠
+  ['phoenix', 'akadevi', 'koakuma', 'demon', 'cerberus', 'hydra'], // 7 火山
+  ['tenshi', 'crystalem', 'griffin', 'harpy', 'unicorn'], // 8 凍てついた聖域
+  ['candydevil', 'cupcake', 'gumimon', 'mug', 'koakuma', 'metalgolem', 'rockgolem'], // 9 デビルキャンディ工場
+  ['datten', 'ankoku', 'shito', 'vampire', 'yamidra', 'lich', 'necromancer', 'demon', 'darkknight', 'skeleton'], // 10 堕ちた天国
+  ['micmon', 'mixmon', 'clapper', 'onair', 'webcam', 'headphone', 'gamepad'], // 11 レコーディングスタジオ
+  ['cammon', 'panmon', 'gamepad', 'stapler', 'scissors', 'cutter', 'pen', 'mug'], // 12 自宅
 ];
-const RARE_CROW = { gold: 0.02, silver: 0.04 }; // 金=2% / 銀=4% (どのステージでも低確率)
+// スライム系統(黒/緑/クリスタル/白/ほのお/サンダー) ＋ メイ友(無印/青/紫/赤) は全マップに出現
+const UNIVERSAL = ['accmarl', 'slimeg', 'slimec', 'gearorb', 'fireorb', 'boltorb', 'crow_black', 'crow_blue', 'crow_purple', 'crow_red'];
+// 各マップで出やすい(色が合う)ユニバーサル敵。出現時に重み付け加算される
+const AFFINITY = [
+  ['slimeg', 'crow_black'], // 0 花畑
+  ['gearorb', 'crow_red'], // 1 キャンディの森
+  ['slimec', 'crow_blue'], // 2 ビーチ
+  ['slimec', 'gearorb', 'crow_blue'], // 3 クリスタルの洞窟
+  ['boltorb', 'crow_blue'], // 4 おもちゃの町
+  ['crow_purple', 'accmarl', 'slimec'], // 5 星空のビーチ
+  ['gearorb', 'fireorb', 'crow_red'], // 6 砂漠
+  ['fireorb', 'crow_red'], // 7 火山
+  ['slimec', 'boltorb', 'crow_blue'], // 8 凍てついた聖域
+  ['fireorb', 'crow_red'], // 9 デビルキャンディ工場
+  ['accmarl', 'crow_purple'], // 10 堕ちた天国
+  ['boltorb', 'crow_black'], // 11 レコーディングスタジオ
+  ['boltorb', 'gearorb', 'crow_black'], // 12 自宅
+];
+const RARE_CROW = { gold: 0.02, silver: 0.04 }; // 金=2% / 銀=4% メイ友 (どのステージでも低確率)
+const MEIYU_HOME_SCALE = 1.3; // メイ友は自宅マップでのみ通常の1.3倍
+// every unit gets a thin dark outline (like the main character) for separation
+const DEFAULT_OUTLINE = { color: 0x141018, thickness: 1, alpha: 0.5 };
 
 // --- hit reaction (被弾) — render-only; never touches combat coords/logic ---
 // A short squash + recoil lean layered over the running idle/run loop, on top
@@ -694,23 +714,24 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  makeUnit({ worldX, speed, stats, sprite: cfg, facing, attackRange, individual }) {
+  makeUnit({ worldX, speed, stats, sprite: cfg, facing, attackRange, individual, scaleMul }) {
+    const scale = cfg.scale * (scaleMul || 1); // per-unit scale (e.g. メイ友 in 自宅)
     // Feet rest on the baseline; origin bottom-centre so the knockback hop and
-    // ground alignment are simple. Source art assumed to face RIGHT, so a unit
-    // that attacks toward -X is mirrored to face its target.
-    // optional outline: offset solid-tint silhouettes drawn behind the sprite
+    // ground alignment are simple. The art is mirrored to face its target.
+    // outline: offset solid-tint silhouettes behind the sprite (every unit gets one)
     const outline = [];
-    if (cfg.outline) {
-      const t = cfg.outline.thickness || 2;
+    const ol = cfg.outline || DEFAULT_OUTLINE;
+    {
+      const t = ol.thickness || 2;
       const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
       for (const [dx, dy] of dirs) {
         const s = this.add
           .sprite(0, SPRITE_BASELINE_Y, cfg.key + '_idle_tex')
           .setOrigin(0.5, 1)
-          .setScale(cfg.scale)
+          .setScale(scale)
           .setDepth(-1) // behind the unit, in front of the background
-          .setTintFill(cfg.outline.color)
-          .setAlpha(cfg.outline.alpha == null ? 1 : cfg.outline.alpha);
+          .setTintFill(ol.color)
+          .setAlpha(ol.alpha == null ? 1 : ol.alpha);
         s.play(cfg.key + '_idle');
         s.ox = dx * t;
         s.oy = dy * t;
@@ -719,7 +740,7 @@ class BattleScene extends Phaser.Scene {
     }
 
     // soft ground shadow at the feet (drawn behind the unit, above the ground)
-    const shadowW = UNIT_SIZE * cfg.scale * SHADOW.widthFactor;
+    const shadowW = UNIT_SIZE * scale * SHADOW.widthFactor;
     const shadow = this.add
       .ellipse(0, SPRITE_BASELINE_Y, shadowW, shadowW * SHADOW.heightRatio, SHADOW.color, SHADOW.alpha)
       .setDepth(-2);
@@ -727,7 +748,7 @@ class BattleScene extends Phaser.Scene {
     const sprite = this.add
       .sprite(0, SPRITE_BASELINE_Y, cfg.key + '_idle_tex')
       .setOrigin(0.5, 1)
-      .setScale(cfg.scale);
+      .setScale(scale);
     sprite.play(cfg.key + '_idle');
 
     const unit = {
@@ -737,6 +758,7 @@ class BattleScene extends Phaser.Scene {
       speed,
       facing,
       cfg,
+      scale, // effective display scale (cfg.scale * scaleMul)
       atk: stats.atk,
       maxHp: stats.maxHp,
       hp: stats.maxHp,
@@ -756,7 +778,7 @@ class BattleScene extends Phaser.Scene {
       individual: individual || null, // 入手個体 ref (allies only; player/enemy = null)
       sprite,
     };
-    unit.bars = this.makeBars(cfg.headHeight * cfg.scale);
+    unit.bars = this.makeBars(cfg.headHeight * scale);
     return unit;
   }
 
@@ -885,8 +907,13 @@ class BattleScene extends Phaser.Scene {
     const r = Math.random();
     if (r < RARE_CROW.gold) return 'crow_gold';
     if (r < RARE_CROW.gold + RARE_CROW.silver) return 'crow_silver';
-    const pool = (ENEMY_POOLS[this.mapIndex] || ['accmarl']).concat('crow_black');
-    return pool[(Math.random() * pool.length) | 0];
+    const bi = this.mapIndex;
+    const themed = ENEMY_POOLS[bi] || [];
+    const aff = AFFINITY[bi] || [];
+    // themed foes (weighted x2 to stay prominent) + slimes/メイ友 on every map +
+    // extra copies of the biome's matching color (affinity) so it shows up more
+    const pool = themed.concat(themed, UNIVERSAL, aff, aff);
+    return pool.length ? pool[(Math.random() * pool.length) | 0] : 'accmarl';
   }
 
   // spawn a stage-scaled foe of the picked species at worldX
@@ -894,6 +921,8 @@ class BattleScene extends Phaser.Scene {
     const id = this.pickEnemyId();
     const cfg = SPRITES[id] || SPRITES.accmarl;
     this.enemySpeciesId = id; // drives shard drops (only collectible species drop)
+    // メイ友 are 1.3x larger in the 自宅 map only
+    const scaleMul = id.indexOf('crow_') === 0 && this.mapIndex === 12 ? MEIYU_HOME_SCALE : 1;
     return this.makeUnit({
       worldX,
       speed: MOVE.ENEMY_SPEED,
@@ -901,6 +930,7 @@ class BattleScene extends Phaser.Scene {
       sprite: cfg,
       facing: -1,
       attackRange: cfg.range || MOVE.ATTACK_RANGE,
+      scaleMul,
     });
   }
 
@@ -1490,11 +1520,11 @@ class BattleScene extends Phaser.Scene {
     // has one, so its damage anim conveys the hit instead of the squash)
     const e = unit.hurtTime > 0 && !unit.cfg.anims.damage ? unit.hurtTime / HURT.duration : 0;
     unit.sprite.x = sx + unit.hurtDir * HURT.lean * e;
-    unit.sprite.scaleX = unit.cfg.scale * (1 + HURT.squashX * e);
-    unit.sprite.scaleY = unit.cfg.scale * (1 - HURT.squashY * e);
+    unit.sprite.scaleX = unit.scale * (1 + HURT.squashX * e);
+    unit.sprite.scaleY = unit.scale * (1 - HURT.squashY * e);
     // rest the visible feet on the baseline: push the frame down by its empty
     // bottom padding (scaled), then subtract the cosmetic knockback hop.
-    const restY = SPRITE_BASELINE_Y + unit.cfg.bottomPad * unit.cfg.scale;
+    const restY = SPRITE_BASELINE_Y + unit.cfg.bottomPad * unit.scale;
     const hopP = unit.hopTime > 0 ? 1 - unit.hopTime / KNOCK.hopDuration : 0;
     unit.sprite.y = restY - KNOCK.hopHeight * Math.sin(Math.PI * hopP);
     // ground shadow stays at the feet (doesn't hop); shrinks a touch on a hop

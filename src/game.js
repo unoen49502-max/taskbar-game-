@@ -554,6 +554,7 @@ const FORMATION = {
   // 速度を抑えてギュンとならず滑らかに収める (上限>前進速度なので普段は列が広がらない)
   tierGap: 46, // 段ごとの前後間隔 (combat formation; tweakable)
   sameTierGap: 30, // 同じ段に複数いる時の前後微差 (overlap avoidance)
+  holdSlack: 24, // 待機段の許容ズレ。この範囲内は位置を直さない (厳密に揃えず独立して見せる)
 };
 // ロール順の前後配置: role -> 段 (1=最前/敵に最も近い … 5=最後尾)。プレイヤーは
 // PLAYER_TIER を基準点とする。段3まで(tank/wall, physical, ailment)は今まで通り
@@ -1111,6 +1112,16 @@ class BattleScene extends Phaser.Scene {
     return [this.player].concat(this.allies.filter((a) => a.canAttack));
   }
 
+  // 待機中の仲間を隊列位置へゆるく寄せる。ただし:
+  //  - プレイヤーや自分がノックバック中は寄せない (主人公の被弾に合わせて下がらない)
+  //  - 許容ズレ(holdSlack)内は動かさない (厳密に揃えず独立して動いて見せる)
+  holdFormation(h, dt) {
+    if (this.isRecoiling(h) || this.isRecoiling(this.player)) return;
+    const d = this.allyHoldX(h) - h.worldX;
+    if (Math.abs(d) <= FORMATION.holdSlack) return;
+    h.worldX += d * (1 - Math.exp(-FORMATION.follow * dt));
+  }
+
   // snap the whole column back behind the player (used on stage start/reset)
   repositionParty() {
     for (let i = 0; i < this.allies.length; i++) {
@@ -1430,23 +1441,17 @@ class BattleScene extends Phaser.Scene {
     this.assignTargets();
     // ally side (player + allies)
     for (const h of this.actors()) {
-      // 棒立ち段(magic/support): 攻撃せず、プレイヤー後方の隊列位置に寄り続ける。
-      // 前進してもバラけないよう戦闘中も毎フレーム追従させる(攻撃トリガーは未接続)。
+      // 棒立ち段(magic/support): 攻撃せず、隊列位置へゆるく待機。主人公の被弾に
+      // 合わせて下がらず、許容ズレ内なら据え置き (独立して立っているように見せる)。
       if (h !== this.player && !h.canAttack) {
-        if (!this.isRecoiling(h)) {
-          const ease = 1 - Math.exp(-FORMATION.follow * dt);
-          h.worldX += (this.allyHoldX(h) - h.worldX) * ease;
-        }
+        this.holdFormation(h, dt);
         continue;
       }
       h.cooldown -= dt;
       const t = h.target;
       if (!t || this.enemies.indexOf(t) < 0) {
-        // 目標が無い近接の仲間は隊列位置(プレイヤー周り)へ寄って待機し、置いてけぼりを防ぐ
-        if (h !== this.player && !this.isRecoiling(h)) {
-          const ease = 1 - Math.exp(-FORMATION.follow * dt);
-          h.worldX += (this.allyHoldX(h) - h.worldX) * ease;
-        }
+        // 目標が無い近接の仲間も隊列位置へゆるく待機 (置いてけぼり防止・主人公の被弾に追従しない)
+        if (h !== this.player) this.holdFormation(h, dt);
         continue; // 次フレームで最寄りへ再ターゲット
       }
       const gap = t.worldX - h.worldX;

@@ -504,6 +504,22 @@ const COMBAT = {
   bodyGap: 40, // 接敵時に敵と近接陣が保つ最小の前後間隔 (すり抜け防止; <最小reach)
 };
 
+// ステージ終端ボス: 地域の出現プール中の最高レア敵をベースに、サイズ1.5倍・ステータス
+// 強化したもの。窓に収まらない場合はサイズをクランプ (ズームアウトはしない)。倍率・
+// 出現条件はすべてここで調整できる。出現条件 = 通常敵を killsToClear 体倒したら。
+const BOSS = {
+  hpMul: 6, // HP倍率 (撃破に時間がかかる手応え優先; tunable)
+  atkMul: 1.8, // 攻撃力倍率
+  scale: 1.5, // サイズ倍率 (窓に収まる範囲でクランプ)
+  topMargin: 16, // ボス頭頂を画面上端からこれだけ空ける (上部HPバー帯の確保 + クランプ基準)
+  knockMul: 0.25, // ボスは重いのでノックバックを弱める
+  auraColor: 0xff3355, // 強調用のアウトライン色 (ボスと分かる縁取り)
+  auraAlpha: 0.5,
+};
+// 地域(バイオーム)ごとのボスのベース敵を手動指定したい場合はここに id を入れる
+// (未指定なら ENEMY_POOLS[bi] 中の最高レアを自動選択)。
+const BOSS_OVERRIDE = {};
+
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
 // hit-stun extension are easy to watch; shorten later for real tempo.
@@ -626,6 +642,9 @@ class BattleScene extends Phaser.Scene {
     // --- foes stream in from ahead (continuous spawn via maintainSpawns) ---
     this.defeated = 0;
     this.enemies = [];
+    this.boss = null; // 現在のステージ終端ボス (居ない間は null)
+    this.bossDefeated = false; // このステージのボスを倒したか
+    this.makeBossBar(); // 上部固定のボス専用HPバー (初期は非表示)
     this.beginAdvance(); // arms continuous spawning (state set to 'entering' below)
     // 'entering' = walking in from the left; 'fighting' = continuous brawl (foes
     // stream in from ahead); 'clear'/'exiting' = stage end; 'down' = player defeated
@@ -711,6 +730,7 @@ class BattleScene extends Phaser.Scene {
       window.Collection.grantOrb('accmarl'); // dev: instant-recruit one ally
       this.syncParty();
     }
+
 
     // dev background-snapshot mode: hide every sprite/HUD so only the biome
     // background paints (used to grab each biome's battle backdrop for the map).
@@ -1212,12 +1232,17 @@ class BattleScene extends Phaser.Scene {
   clearEnemies() {
     for (const e of this.enemies) this.destroyUnit(e);
     this.enemies = [];
+    this.boss = null; // ボスも enemies に含まれるので参照を落とす (バーは呼び出し側で制御)
   }
 
   // 途切れない補充: 目標数に満たなければ、間隔をあけて前方から1体ずつ湧かせる。
   // 撃破ノルマ(killsToClear)に達したら補充を止め、残りを片付けたらステージクリアへ。
   maintainSpawns(dt) {
-    if (this.stageKills >= STAGE.killsToClear) return; // ノルマ達成後は湧かさない
+    if (this.stageKills >= STAGE.killsToClear) {
+      // ノルマ達成 = ステージ終端。雑魚の補充は止め、ボスを1体出す。
+      if (!this.boss && !this.bossDefeated) this.spawnBoss();
+      return;
+    }
     this.spawnTimer = (this.spawnTimer || 0) - dt;
     if (this.enemies.length >= this.targetEnemyCount()) return;
     if (this.spawnTimer > 0) return;
@@ -1272,6 +1297,99 @@ class BattleScene extends Phaser.Scene {
     return e;
   }
 
+  // この地域のボスのベース敵 id: 手動指定があればそれ、無ければプール中の最高レア。
+  bossBaseId(bi) {
+    if (BOSS_OVERRIDE[bi]) return BOSS_OVERRIDE[bi];
+    const pool = ENEMY_POOLS[bi] || [];
+    let best = null, br = -1;
+    for (const id of pool) {
+      const r = window.Collection && window.Collection.rarityOf ? window.Collection.rarityOf(id) : 0;
+      if (r > br) { br = r; best = id; }
+    }
+    return best || pool[0] || 'accmarl';
+  }
+
+  // ステージ終端ボスを出現させる。地域最高レア敵の強化版インスタンス (family/role/
+  // skillType はベースを継承)。サイズは1.5倍だが窓の高さに収まるようクランプする。
+  spawnBoss() {
+    this.clearEnemies(); // 残った雑魚は退場させ、ボスに集中させる
+    const id = this.bossBaseId(this.mapIndex);
+    const cfg = SPRITES[id] || SPRITES.accmarl;
+    if (window.Collection && window.Collection.markSeen) window.Collection.markSeen(id);
+    // サイズ: cfg.scale*1.5。ただし頭頂が topMargin より上に出ないようクランプ(縮小はしても拡大はしない)
+    const desired = cfg.scale * BOSS.scale;
+    const maxByHeight = (SPRITE_BASELINE_Y - BOSS.topMargin) / cfg.headHeight;
+    const eff = Math.min(desired, maxByHeight);
+    const scaleMul = eff / cfg.scale;
+    const base = this.enemyStatsForStage();
+    const stats = {
+      maxHp: Math.round(base.maxHp * BOSS.hpMul),
+      atk: Math.max(1, Math.round(base.atk * BOSS.atkMul)),
+      cooldown: base.cooldown,
+    };
+    const e = this.makeUnit({
+      worldX: this.player.worldX + SPAWN.aheadMin,
+      speed: MOVE.ENEMY_SPEED,
+      stats,
+      sprite: cfg,
+      facing: -1,
+      attackRange: (cfg.range || MOVE.ATTACK_RANGE) + 12, // 大柄なので少し広く立つ
+      scaleMul,
+      depth: DEPTH.enemy + 1, // 雑魚より前面に
+    });
+    e.speciesId = id;
+    e.isBoss = true;
+    e.cooldown = e.interval * 0.6;
+    // 強調: アウトラインを赤系の強めの縁取りにしてボスと分かるように
+    for (const s of e.outline) s.setTintFill(BOSS.auraColor).setAlpha(BOSS.auraAlpha);
+    // 頭上の通常HPバーは隠す (巨大ではみ出すので専用の上部バーを使う)
+    const b = e.bars;
+    [b.hpBg, b.hpFill, b.cdBg, b.cdFill].forEach((r) => r.setVisible(false));
+    this.boss = e;
+    this.enemies.push(e);
+    this.showBossBar(cfg.displayName || id);
+    this.showBanner('BOSS  ' + (cfg.displayName || id));
+  }
+
+  // --- boss HP bar (画面上部に固定した専用の太いバー) ---
+  makeBossBar() {
+    const w = VIEW_W - 96;
+    const x = VIEW_W / 2;
+    const y = 11;
+    this.bossBar = {
+      w,
+      bg: this.add.rectangle(x, y, w + 6, 13, 0x140a10).setOrigin(0.5).setDepth(50).setStrokeStyle(2, 0x5a1020),
+      fill: this.add.rectangle(x - w / 2, y, w, 9, 0xff4d6d).setOrigin(0, 0.5).setDepth(51),
+      name: this.add
+        .text(x, y, '', {
+          fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, sans-serif',
+          fontSize: '11px', color: '#ffe0e6', stroke: '#5a1020', strokeThickness: 3,
+        })
+        .setOrigin(0.5)
+        .setDepth(52),
+    };
+    this.hideBossBar();
+  }
+  showBossBar(name) {
+    if (!this.bossBar) return;
+    this.bossBar.name.setText('BOSS  ' + name);
+    this.bossBar.bg.setVisible(true);
+    this.bossBar.fill.setVisible(true);
+    this.bossBar.name.setVisible(true);
+  }
+  hideBossBar() {
+    if (!this.bossBar) return;
+    this.bossBar.bg.setVisible(false);
+    this.bossBar.fill.setVisible(false);
+    this.bossBar.name.setVisible(false);
+  }
+  updateBossBar() {
+    if (!this.bossBar || !this.boss) return;
+    const r = Phaser.Math.Clamp(this.boss.hp / this.boss.maxHp, 0, 1);
+    this.bossBar.fill.width = this.bossBar.w * r;
+    this.bossBar.fill.fillColor = r > 0.5 ? 0xff4d6d : r > 0.25 ? 0xff7a3d : 0xffd24a;
+  }
+
   update(time, deltaMs) {
     const dt = Math.min(deltaMs / 1000, 0.05); // clamp big stalls
     this.bgTime += dt * 30; // ~0.5 per 60fps frame, matching the source animation
@@ -1313,6 +1431,7 @@ class BattleScene extends Phaser.Scene {
     if (this.state !== 'clear' && this.state !== 'exiting' && this.state !== 'entering')
       this.stepCamera(dt);
     this.draw();
+    this.updateBossBar(); // ボス戦中の上部HPバーを更新
     this.drawDebug();
   }
 
@@ -1493,9 +1612,9 @@ class BattleScene extends Phaser.Scene {
       }
     }
     this.separateUnits(); // 接敵時のすり抜け補正 (敵を近接陣の前へ保つ)
-    // フィールドが空 + 撃破ノルマ達成ならステージクリア。未達ならそのまま乱戦継続
-    // (maintainSpawns が前方から補充するので待っていれば次が来る)。
-    if (this.state === 'fighting' && this.enemies.length === 0 && this.stageKills >= STAGE.killsToClear) {
+    // ボスを倒してフィールドが空になったらステージクリア。ボス未撃破の間はクリアしない
+    // (ノルマ達成後はボスが居座るので enemies は空にならない)。
+    if (this.state === 'fighting' && this.enemies.length === 0 && this.bossDefeated) {
       this.startStageClear();
     }
   }
@@ -1538,7 +1657,9 @@ class BattleScene extends Phaser.Scene {
     // (it decelerates via friction in stepKnockback), with a little vertical
     // hop. The attacker takes a small instant step forward to chase. Cap the
     // launch speed so multiple allies hitting one foe don't stack it into orbit.
-    victim.vx = Phaser.Math.Clamp(victim.vx + attacker.facing * KNOCK.impulse, -KNOCK.maxVel, KNOCK.maxVel);
+    // ボスは重いのでノックバックを弱める (吹っ飛びにくい)。
+    const imp = KNOCK.impulse * (victim.isBoss ? BOSS.knockMul : 1);
+    victim.vx = Phaser.Math.Clamp(victim.vx + attacker.facing * imp, -KNOCK.maxVel, KNOCK.maxVel);
     victim.hopTime = KNOCK.hopDuration;
     attacker.worldX += attacker.facing * KNOCK.follow;
 
@@ -1658,6 +1779,11 @@ class BattleScene extends Phaser.Scene {
         }
       }
       this.gainXp(LEVEL.xpPerKill); // XP -> level up (raises HP/ATK)
+      if (victim.isBoss) { // ボス撃破: 専用バーを消し、ステージクリアへ進めるよう記録
+        this.boss = null;
+        this.bossDefeated = true;
+        this.hideBossBar();
+      }
       this.destroyUnit(victim);
       this.enemies.splice(ei, 1);
       // wave-cleared / stage-cleared handling happens in stepBattle
@@ -1729,6 +1855,8 @@ class BattleScene extends Phaser.Scene {
   beginAdvance() {
     this.clearEnemies();
     this.spawnTimer = 0; // 即座に補充開始 (maintainSpawns が前方を満たす)
+    this.bossDefeated = false; // 新ステージ: ボスを再び出せるように
+    this.hideBossBar();
     // clear any leftover recoil so the run starts clean
     this.player.vx = 0;
     this.player.hopTime = 0;

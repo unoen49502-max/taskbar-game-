@@ -350,16 +350,15 @@
     });
   }
 
-  // インベントリ: owned カケラ as item stacks (thumbnail + count), padded with empties
+  // インベントリ: 装備品のみ。仲間のカケラは図鑑が担うのでここには出さない。
+  // (装備アイテムは未実装なので、今は空の装備グリッドを表示する)
   function renderInventory() {
     let html = '';
     let n = 0;
-    for (const sp of Collection.SPECIES) {
-      const have = Collection.shardsOf(sp.id);
-      if (have <= 0) continue;
-      html += '<div class="invSlot" data-sp="' + sp.id + '">' + thumb(sp) +
-        '<span class="slotBadge">×' + have + '</span></div>';
-      n++;
+    // TODO: 所持している装備アイテムをここに並べる
+    if (n === 0) {
+      listEl.innerHTML = '<div class="invEmpty">装備品はまだありません。</div>';
+      return;
     }
     listEl.innerHTML = pad(html, n);
   }

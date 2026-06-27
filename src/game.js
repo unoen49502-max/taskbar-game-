@@ -484,6 +484,20 @@ const MOVE = {
   ATTACK_RANGE: 64, // attack/stop when the gap between centers reaches this
 };
 
+// 途切れない乱戦 (B方式): 前方に常に一定数の敵がいるよう、減ったら前方から随時補充
+// する。閾値・間隔は全部ここで調整できる。
+const SPAWN = {
+  baseCount: 2, // 同時存在数の下限 (序盤)
+  perStage: 5, // 何ステージごとに +1 するか
+  maxCount: 5, // 同時存在数の上限
+  intervalMs: 600, // 補充の最短間隔 (一気に湧かずトリクル供給)
+  aheadMin: 360, // プレイヤーから最低この距離前方 (画面右手前〜外) に湧く
+  spacing: 54, // 連続で湧くときの前後間隔
+  jitter: 40, // 湧き位置の揺らぎ
+  engageGap: 120, // 最寄りの敵がこれ以内なら戦闘 (前進→乱戦)
+  advanceGap: 320, // 最寄りの敵がこれより遠ければ前進 (乱戦→前進; >engageGap でヒステリシス)
+};
+
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
 // hit-stun extension are easy to watch; shorten later for real tempo.
@@ -545,7 +559,6 @@ const ROLE_TIER = {
 const TIER_REACH = { 1: 52, 2: 72, 3: 92 };
 // STEP6 range system: a unit's "range" is its standing distance from the foe.
 const PLAYER_RANGE = 60;
-const ENEMY_SPACING = 52; // gap between foes spawned in the same wave (集団戦)
 
 class BattleScene extends Phaser.Scene {
   constructor() {
@@ -601,10 +614,10 @@ class BattleScene extends Phaser.Scene {
     });
     this.applyPlayerLevel(true); // apply level bonuses (none at Lv1) + full HP
 
-    // --- first wave of foes (group), waiting ahead ---
+    // --- foes stream in from ahead (continuous spawn via maintainSpawns) ---
     this.defeated = 0;
     this.enemies = [];
-    this.beginAdvance(); // spawns the first wave, sets 'advancing'
+    this.beginAdvance(); // arms continuous spawning, sets 'advancing'
     // 'entering' = walking in from the left; 'advancing' = running to the group;
     // 'fighting' = group brawl; 'down' = player defeated, pausing before revive
     this.state = 'entering';
@@ -1134,22 +1147,34 @@ class BattleScene extends Phaser.Scene {
     return best;
   }
 
-  // pair each side across the other so they spread out instead of dog-piling one
-  // unit: front hero <-> nearest foe, next hero <-> next foe, wrapping if uneven.
-  // Only attacking units (player + 近接段の仲間) take part; 棒立ち段(magic/support)
-  // hold formation and are never targeted, so foes engage the front line.
+  // ターゲット選択ルール (集約)。今は「最も近い候補」。後で「最も弱い」等に差し替え
+  // たいときはここだけ変えればよい。
+  pickTarget(unit, candidates) {
+    let best = null, bd = Infinity;
+    for (const c of candidates) {
+      const d = Math.abs(c.worldX - unit.worldX);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+
+  // 各アクターのターゲットを保つ: 現在のターゲットが居なくなったら、最も近い相手へ
+  // 自動で切り替える (同じ敵を複数の味方が狙うのは自然なので許容)。攻撃に参加する
+  // ユニット(player + 近接段)だけが敵を狙い、敵も攻撃側だけを狙う(後列は安全)。
   assignTargets() {
-    const hs = this.attackers().slice().sort((a, b) => b.worldX - a.worldX); // front first
-    const es = this.enemies.slice().sort((a, b) => a.worldX - b.worldX); // nearest first
-    hs.forEach((h, i) => (h.target = es.length ? es[i % es.length] : null));
-    es.forEach((e, i) => (e.target = hs.length ? hs[i % hs.length] : null));
+    const heroes = this.attackers();
+    for (const h of heroes) {
+      if (!h.target || this.enemies.indexOf(h.target) < 0) h.target = this.pickTarget(h, this.enemies);
+    }
+    for (const e of this.enemies) {
+      if (!e.target || heroes.indexOf(e.target) < 0) e.target = this.pickTarget(e, heroes);
+    }
     for (const a of this.allies) if (!a.canAttack) a.target = null; // 棒立ち段はターゲット無し
   }
 
-  // wave size grows with the stage (early 1-3, later up to 6)
-  enemyGroupSize() {
-    const cap = Phaser.Math.Clamp(2 + Math.floor(this.stage / 6), 3, 6);
-    return 1 + Math.floor(Math.random() * cap);
+  // 同時に前方へ存在させたい敵数 (地域進行で序盤少→終盤多)。例: 2〜5。
+  targetEnemyCount() {
+    return Phaser.Math.Clamp(SPAWN.baseCount + Math.floor(this.stage / SPAWN.perStage), SPAWN.baseCount, SPAWN.maxCount);
   }
 
   clearEnemies() {
@@ -1157,15 +1182,26 @@ class BattleScene extends Phaser.Scene {
     this.enemies = [];
   }
 
-  // spawn one wave (group) of foes spread out ahead of the player
-  spawnWave() {
-    const baseX = this.player.worldX + MOVE.NEXT_ENEMY_DISTANCE;
-    const n = this.enemyGroupSize();
-    for (let i = 0; i < n; i++) {
-      const e = this.spawnEnemyAt(baseX + i * ENEMY_SPACING);
-      e.cooldown = e.interval * (0.3 + Math.random() * 0.9); // desync first strikes
-      this.enemies.push(e);
-    }
+  // 途切れない補充: 目標数に満たなければ、間隔をあけて前方から1体ずつ湧かせる。
+  // 撃破ノルマ(killsToClear)に達したら補充を止め、残りを片付けたらステージクリアへ。
+  maintainSpawns(dt) {
+    if (this.stageKills >= STAGE.killsToClear) return; // ノルマ達成後は湧かさない
+    this.spawnTimer = (this.spawnTimer || 0) - dt;
+    if (this.enemies.length >= this.targetEnemyCount()) return;
+    if (this.spawnTimer > 0) return;
+    this.spawnTimer = SPAWN.intervalMs / 1000;
+    this.spawnOneAhead();
+  }
+
+  // 前方 (右) に1体湧かせる。既存の最前列のさらに前、かつプレイヤーから aheadMin 以上
+  // 前方 (画面右手前〜外) に置くので、画面中央に唐突に現れず流れ込んでくる。
+  spawnOneAhead() {
+    let frontX = this.player.worldX;
+    for (const e of this.enemies) if (e.worldX > frontX) frontX = e.worldX;
+    const base = Math.max(this.player.worldX + SPAWN.aheadMin, frontX + SPAWN.spacing);
+    const e = this.spawnEnemyAt(base + Math.random() * SPAWN.jitter);
+    e.cooldown = e.interval * (0.3 + Math.random() * 0.9); // desync first strikes
+    this.enemies.push(e);
   }
 
   // pick the next foe's species: rare gold/silver crows anywhere, else the biome
@@ -1219,10 +1255,14 @@ class BattleScene extends Phaser.Scene {
     if (window.Collection && window.Collection.setBattleActive)
       window.Collection.setBattleActive(this.state === 'fighting');
 
+    // 前方に敵が途切れないよう随時補充 (entering/advancing/fighting 中はずっと)
+    if (this.state === 'entering' || this.state === 'advancing' || this.state === 'fighting')
+      this.maintainSpawns(dt);
+
     if (this.state === 'entering') {
       this.stepEnter(dt); // walk in from the left edge (camera held)
     } else if (this.state === 'advancing') {
-      this.stepAdvance(dt); // run forward to the waiting foe
+      this.stepAdvance(dt); // run forward to the nearest foe
       this.chargeWhileAdvancing(dt); // keep charging attacks on the move
     } else if (this.state === 'fighting') {
       this.stepKnockback(dt); // integrate launch velocity + hop first
@@ -1408,12 +1448,15 @@ class BattleScene extends Phaser.Scene {
         this.resolveAttack(e, t);
       }
     }
-    // wave wiped: clear the stage if quota met, else send in the next group
-    if (this.state === 'fighting' && this.enemies.length === 0) {
-      if (this.stageKills >= STAGE.killsToClear) this.startStageClear();
-      else {
-        this.spawnWave();
-        this.state = 'advancing';
+    // 前方を片付けたら前進へ。フィールドが空 + ノルマ達成ならステージクリア。
+    if (this.state === 'fighting') {
+      if (this.enemies.length === 0) {
+        if (this.stageKills >= STAGE.killsToClear) this.startStageClear();
+        else { this.state = 'advancing'; this.phase = 'advance'; } // 補充は maintainSpawns が行う
+      } else {
+        const near = this.nearestEnemyTo(this.player);
+        const gap = near ? Math.abs(near.worldX - this.player.worldX) : Infinity;
+        if (gap > SPAWN.advanceGap) { this.state = 'advancing'; this.phase = 'advance'; } // 近場が片付いた→前進
       }
     }
   }
@@ -1645,7 +1688,7 @@ class BattleScene extends Phaser.Scene {
   // player keeps whatever world X it has, so the battlefield flows in +X.
   beginAdvance() {
     this.clearEnemies();
-    this.spawnWave(); // a fresh group waits ahead
+    this.spawnTimer = 0; // 即座に補充開始 (maintainSpawns が前方を満たす)
     // clear any leftover recoil so the run starts clean
     this.player.vx = 0;
     this.player.hopTime = 0;
@@ -1660,21 +1703,23 @@ class BattleScene extends Phaser.Scene {
     for (const e of this.enemies) e.cooldown = Math.max(0, e.cooldown - dt);
   }
 
-  // Run forward (+X) toward the waiting group; once the player reaches the nearest
-  // foe, hand off to the group brawl (everyone breaks formation).
+  // Run forward (+X) toward the nearest foe; once it's within engage range, hand
+  // off to the brawl. With continuous spawning there's always something ahead, so
+  // this keeps the party pushing into the next cluster (途切れない乱戦).
   stepAdvance(dt) {
     const target = this.nearestEnemyTo(this.player);
     if (!target) {
-      this.state = 'fighting';
+      // 前方に敵なし: ノルマ達成済みならクリア、未達なら補充待ち (maintainSpawns)
+      if (this.stageKills >= STAGE.killsToClear && this.enemies.length === 0) this.startStageClear();
       return;
     }
-    const need = target.worldX - this.player.worldX - this.player.attackRange;
-    if (need <= 0) {
+    const gap = target.worldX - this.player.worldX;
+    if (gap <= SPAWN.engageGap) {
       this.state = 'fighting';
       this.phase = 'inRange';
       return;
     }
-    this.player.worldX += Math.min(MOVE.ADVANCE_SPEED * dt, need);
+    this.player.worldX += Math.min(MOVE.ADVANCE_SPEED * dt, gap - SPAWN.engageGap);
   }
 
   // On death, restart the CURRENT stage from the beginning: player back to the

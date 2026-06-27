@@ -113,7 +113,7 @@ const ENEMY_DEF = [
   ['beetle', 'コガネン', 0.8, 52], ['flyeye', 'とびめだま', 0.8, 52], ['piranha', 'パックンソウ', 0.85, 56],
   ['obake', 'おばけちゃん', 0.85, 56], ['bull', 'あばれうし', 1.05, 64], ['koakuma', 'こあくま', 0.95, 56],
   ['kogoblin', 'コゴブリン', 0.85, 56], ['necromancer', 'ネクロマンサー', 0.95, 70], ['crystalem', 'クリスタルゴーレム', 1.1, 72],
-  ['darkknight', 'やみの騎士', 1.05, 70], ['slimeg', 'みどりスライム', 0.85, 50], ['slimec', 'クリスタルスライム', 0.85, 52],
+  ['darkknight', 'やみの騎士', 1.15, 70], ['slimeg', 'みどりスライム', 0.85, 50], ['slimec', 'クリスタルスライム', 0.85, 52],
   ['gearorb', '白スライム', 0.85, 56], ['boltorb', 'サンダースライム', 0.85, 56], ['fireorb', 'ほのおスライム', 0.85, 56],
   ['crow_black', 'メイ友', 0.85, 58], ['crow_gold', 'ゴールデンメイ友', 0.9, 60], ['crow_silver', 'シルバーメイ友', 0.9, 60],
   ['crow_purple', '紫メイ友', 0.9, 60], ['crow_blue', '青メイ友', 0.9, 60], ['crow_red', '赤メイ友', 0.9, 60],
@@ -124,23 +124,30 @@ const ENEMY_DEF = [
   ['mug', 'のろいのマグ', 0.8, 50], ['panmon', '呪いのフライパン', 0.9, 52], ['akadevi', 'レッドデビル', 0.85, 58],
   ['spikeye', 'トゲめだま', 0.85, 56], ['pmush', 'どくキノコ', 0.85, 56], ['skelsword', 'ガイコツ剣士', 1.05, 60],
   ['mimic', 'ミミック', 0.95, 58], ['metalgolem', 'メタルゴーレム', 1.1, 72], ['pghost', 'むらさきゆうれい', 0.85, 56],
-  ['yamidra', 'ダークドラゴン', 1.3, 84], ['griffin', 'グリフォン', 1.25, 74], ['tenshi', '守護天使', 1.25, 72],
-  ['demon', 'デーモン', 1.1, 72], ['tentacle', 'しょくしゅかい', 0.9, 66], ['beholder', 'ひとつめだま', 0.9, 64],
-  ['manyeye', 'マルチアイ', 0.9, 64], ['moth', 'ブレインイーター', 0.85, 60], ['fishman', 'ギョジン', 0.85, 60],
-  ['lich', 'クトゥルー', 0.95, 72], ['phoenix', 'フェニックス', 1.1, 74], ['cerberus', 'ケルベロス', 1.15, 82],
-  ['sphinx', 'スフィンクス', 1.2, 82], ['hydra', 'ヒュドラ', 1.0, 84], ['unicorn', 'やみユニコーン', 1.1, 74],
+  ['yamidra', 'ダークドラゴン', 1.7, 84], ['griffin', 'グリフォン', 1.55, 74], ['tenshi', '守護天使', 1.25, 72],
+  ['demon', 'デーモン', 1.5, 72], ['tentacle', 'しょくしゅかい', 1.1, 66], ['beholder', 'ひとつめだま', 0.9, 64],
+  ['manyeye', 'マルチアイ', 0.9, 64], ['moth', 'ブレインイーター', 0.85, 60], ['fishman', 'ギョジン', 1.0, 60],
+  ['lich', 'クトゥルー', 1.4, 72], ['phoenix', 'フェニックス', 1.1, 74], ['cerberus', 'ケルベロス', 1.15, 82],
+  ['sphinx', 'スフィンクス', 1.2, 82], ['hydra', 'ヒュドラ', 1.5, 84], ['unicorn', 'やみユニコーン', 1.1, 74],
   ['harpy', 'ハーピー', 0.9, 64], ['minotaur', 'サテュロス', 0.95, 72], ['medusa', 'メデューサ', 0.9, 64],
-  ['naga', 'ナーガ', 1.05, 72], ['anubis', 'アヌビス', 1.1, 72], ['cyclops', 'サイクロプス', 1.15, 80],
+  ['naga', 'ナーガ', 1.05, 72], ['anubis', 'アヌビス', 1.25, 72], ['cyclops', 'サイクロプス', 1.3, 80],
   ['candydevil', 'キャンディデビル', 0.85, 58], ['donutmon', 'ドーナツン', 0.8, 54], ['cupcake', 'カップケーキ魔', 0.8, 54],
   ['rockgolem', 'チョコゴーレム', 0.95, 74], ['peromon', 'ペロキャンディ', 0.8, 50], ['gumimon', 'グミベア', 1, 56],
-  ['datten', '堕天使', 1.1, 74], ['ankoku', 'あんこく天使', 0.95, 74], ['shito', 'やみの使徒', 1.05, 74],
+  ['datten', '堕天使', 1.3, 74], ['ankoku', 'あんこく天使', 0.95, 74], ['shito', 'やみの使徒', 1.05, 74],
   ['vampire', 'ダークソーサラー', 1.1, 84],
 ];
+// every unit gets a thin dark outline (like the main character) for separation,
+// kept subtle (low alpha) so it reads as a line, not a halo. Light-bodied foes
+// show it strongly, so they get an even fainter one.
+const DEFAULT_OUTLINE = { color: 0x141018, thickness: 1, alpha: 0.35 };
+const THIN_OUTLINE = { color: 0x141018, thickness: 1, alpha: 0.2 };
+const THIN_OUTLINE_IDS = new Set(['skelsword', 'minotaur', 'griffin', 'cyclops', 'sphinx']);
 for (const [id, name, scale, range] of ENEMY_DEF) {
   const a = ENEMY_ART[id];
   SPRITES[id] = {
     key: id, frameW: 65, frameH: 64, scale, bottomPad: a.bp, headHeight: a.hh,
     faceRight: false, range, displayName: name, // this batch's art faces LEFT (-X)
+    outline: THIN_OUTLINE_IDS.has(id) ? THIN_OUTLINE : DEFAULT_OUTLINE,
     anims: { idle: { file: '../assets/enemies/' + id + '.png', start: 0, end: a.f - 1, fps: 8 } },
   };
   // make every enemy collectible: register it as a species (rarity/stats derived
@@ -196,8 +203,6 @@ const AFFINITY = [
 ];
 const RARE_CROW = { gold: 0.02, silver: 0.04 }; // 金=2% / 銀=4% メイ友 (どのステージでも低確率)
 const MEIYU_HOME_SCALE = 1.3; // メイ友は自宅マップでのみ通常の1.3倍
-// every unit gets a thin dark outline (like the main character) for separation
-const DEFAULT_OUTLINE = { color: 0x141018, thickness: 1, alpha: 0.5 };
 
 // --- hit reaction (被弾) — render-only; never touches combat coords/logic ---
 // A short squash + recoil lean layered over the running idle/run loop, on top

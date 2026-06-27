@@ -491,11 +491,16 @@ const SPAWN = {
   perStage: 5, // 何ステージごとに +1 するか
   maxCount: 5, // 同時存在数の上限
   intervalMs: 600, // 補充の最短間隔 (一気に湧かずトリクル供給)
-  aheadMin: 360, // プレイヤーから最低この距離前方 (画面右手前〜外) に湧く
+  aheadMin: 300, // プレイヤーから最低この距離前方 (画面右手前〜外) に湧く
   spacing: 54, // 連続で湧くときの前後間隔
   jitter: 40, // 湧き位置の揺らぎ
-  engageGap: 120, // 最寄りの敵がこれ以内なら戦闘 (前進→乱戦)
-  advanceGap: 320, // 最寄りの敵がこれより遠ければ前進 (乱戦→前進; >engageGap でヒステリシス)
+};
+// 乱戦中、近接の仲間がプレイヤーから離れすぎないよう束ねる範囲 (隊の分離防止)。
+// この帯の外までは追わず、敵が入ってくるのを待つ。
+const COMBAT = {
+  allyLeashFront: 100, // プレイヤーより前へ出られる上限
+  allyLeashBack: 90, // プレイヤーより後ろへ下がれる上限
+  rearMargin: 40, // これより後方に敵がいる間はプレイヤーは前進しない (置き去り防止)
 };
 
 // --- combat stats (hard-coded for now; tuning expected) ---
@@ -617,9 +622,9 @@ class BattleScene extends Phaser.Scene {
     // --- foes stream in from ahead (continuous spawn via maintainSpawns) ---
     this.defeated = 0;
     this.enemies = [];
-    this.beginAdvance(); // arms continuous spawning, sets 'advancing'
-    // 'entering' = walking in from the left; 'advancing' = running to the group;
-    // 'fighting' = group brawl; 'down' = player defeated, pausing before revive
+    this.beginAdvance(); // arms continuous spawning (state set to 'entering' below)
+    // 'entering' = walking in from the left; 'fighting' = continuous brawl (foes
+    // stream in from ahead); 'clear'/'exiting' = stage end; 'down' = player defeated
     this.state = 'entering';
     this.timer = 0; // generic countdown (player revive)
 
@@ -1147,6 +1152,12 @@ class BattleScene extends Phaser.Scene {
     return best;
   }
 
+  // 後方 (プレイヤーより左) に生きた敵がいるか。前進を止めて取りこぼしを防ぐ判定。
+  hasEnemyBehind() {
+    for (const e of this.enemies) if (e.worldX < this.player.worldX - COMBAT.rearMargin) return true;
+    return false;
+  }
+
   // ターゲット選択ルール (集約)。今は「最も近い候補」。後で「最も弱い」等に差し替え
   // たいときはここだけ変えればよい。
   pickTarget(unit, candidates) {
@@ -1255,18 +1266,14 @@ class BattleScene extends Phaser.Scene {
     if (window.Collection && window.Collection.setBattleActive)
       window.Collection.setBattleActive(this.state === 'fighting');
 
-    // 前方に敵が途切れないよう随時補充 (entering/advancing/fighting 中はずっと)
-    if (this.state === 'entering' || this.state === 'advancing' || this.state === 'fighting')
-      this.maintainSpawns(dt);
+    // 前方に敵が途切れないよう随時補充 (entering/fighting 中はずっと)
+    if (this.state === 'entering' || this.state === 'fighting') this.maintainSpawns(dt);
 
     if (this.state === 'entering') {
       this.stepEnter(dt); // walk in from the left edge (camera held)
-    } else if (this.state === 'advancing') {
-      this.stepAdvance(dt); // run forward to the nearest foe
-      this.chargeWhileAdvancing(dt); // keep charging attacks on the move
     } else if (this.state === 'fighting') {
       this.stepKnockback(dt); // integrate launch velocity + hop first
-      this.stepBattle(dt); // group melee: each unit targets/moves/attacks on its own
+      this.stepBattle(dt); // group brawl: each unit chases its nearest target and strikes
     } else if (this.state === 'clear') {
       this.timer -= dt; // hold on the STAGE CLEAR celebration, then walk off
       if (this.timer <= 0) this.state = 'exiting';
@@ -1303,8 +1310,8 @@ class BattleScene extends Phaser.Scene {
     this.player.worldX += MOVE.ADVANCE_SPEED * dt;
     this.chargeWhileAdvancing(dt);
     if (this.worldToScreenX(this.player.worldX) >= CAM.ENTER_TO_SCREEN_X) {
-      this.state = 'advancing';
-      this.phase = 'advance';
+      this.state = 'fighting'; // 入場後はそのまま乱戦へ (敵は前方から流れ込む)
+      this.phase = 'inRange';
     }
   }
 
@@ -1424,11 +1431,33 @@ class BattleScene extends Phaser.Scene {
       }
       h.cooldown -= dt;
       const t = h.target;
-      if (!t || this.enemies.indexOf(t) < 0) continue; // target gone -> wait for reassign
+      if (!t || this.enemies.indexOf(t) < 0) {
+        // 目標が無い近接の仲間は隊列位置(プレイヤー周り)へ寄って待機し、置いてけぼりを防ぐ
+        if (h !== this.player && !this.isRecoiling(h)) {
+          const ease = 1 - Math.exp(-FORMATION.follow * dt);
+          h.worldX += (this.allyHoldX(h) - h.worldX) * ease;
+        }
+        continue; // 次フレームで最寄りへ再ターゲット
+      }
       const gap = t.worldX - h.worldX;
       if (Math.abs(gap) > h.attackRange) {
-        if (!this.isRecoiling(h))
-          h.worldX += Math.sign(gap) * Math.min(h.speed * dt, Math.abs(gap) - h.attackRange);
+        if (!this.isRecoiling(h)) {
+          let step = Math.sign(gap) * Math.min(h.speed * dt, Math.abs(gap) - h.attackRange);
+          // プレイヤーは後方に敵がいる間は前進しない (置き去り防止)。後退は許可するので、
+          // 後ろの敵が最寄りになれば振り向いて倒し、片付いたら再び前進する。
+          if (h === this.player && step > 0 && this.hasEnemyBehind()) step = 0;
+          let nx = h.worldX + step;
+          // 近接の仲間はプレイヤー周りの帯から出ないよう束ねる(隊が離れすぎ・突出を防ぐ)。
+          // 帯の外の敵は追わず、近づいてくるのを待つ。
+          if (h !== this.player) {
+            nx = Phaser.Math.Clamp(
+              nx,
+              this.player.worldX - COMBAT.allyLeashBack,
+              this.player.worldX + COMBAT.allyLeashFront
+            );
+          }
+          h.worldX = nx;
+        }
       } else if (h.cooldown <= 0) {
         this.resolveAttack(h, t);
         if (this.state !== 'fighting') return; // a defeat may have cleared the stage
@@ -1448,16 +1477,10 @@ class BattleScene extends Phaser.Scene {
         this.resolveAttack(e, t);
       }
     }
-    // 前方を片付けたら前進へ。フィールドが空 + ノルマ達成ならステージクリア。
-    if (this.state === 'fighting') {
-      if (this.enemies.length === 0) {
-        if (this.stageKills >= STAGE.killsToClear) this.startStageClear();
-        else { this.state = 'advancing'; this.phase = 'advance'; } // 補充は maintainSpawns が行う
-      } else {
-        const near = this.nearestEnemyTo(this.player);
-        const gap = near ? Math.abs(near.worldX - this.player.worldX) : Infinity;
-        if (gap > SPAWN.advanceGap) { this.state = 'advancing'; this.phase = 'advance'; } // 近場が片付いた→前進
-      }
+    // フィールドが空 + 撃破ノルマ達成ならステージクリア。未達ならそのまま乱戦継続
+    // (maintainSpawns が前方から補充するので待っていれば次が来る)。
+    if (this.state === 'fighting' && this.enemies.length === 0 && this.stageKills >= STAGE.killsToClear) {
+      this.startStageClear();
     }
   }
 
@@ -1692,8 +1715,8 @@ class BattleScene extends Phaser.Scene {
     // clear any leftover recoil so the run starts clean
     this.player.vx = 0;
     this.player.hopTime = 0;
-    this.state = 'advancing';
-    this.phase = 'advance';
+    this.state = 'fighting'; // 乱戦状態へ (create/reset は直後に 'entering' で上書き)
+    this.phase = 'inRange';
   }
 
   // Attack cooldowns keep ticking while advancing, so a unit arrives already
@@ -1701,25 +1724,6 @@ class BattleScene extends Phaser.Scene {
   chargeWhileAdvancing(dt) {
     for (const a of this.actors()) a.cooldown = Math.max(0, a.cooldown - dt);
     for (const e of this.enemies) e.cooldown = Math.max(0, e.cooldown - dt);
-  }
-
-  // Run forward (+X) toward the nearest foe; once it's within engage range, hand
-  // off to the brawl. With continuous spawning there's always something ahead, so
-  // this keeps the party pushing into the next cluster (途切れない乱戦).
-  stepAdvance(dt) {
-    const target = this.nearestEnemyTo(this.player);
-    if (!target) {
-      // 前方に敵なし: ノルマ達成済みならクリア、未達なら補充待ち (maintainSpawns)
-      if (this.stageKills >= STAGE.killsToClear && this.enemies.length === 0) this.startStageClear();
-      return;
-    }
-    const gap = target.worldX - this.player.worldX;
-    if (gap <= SPAWN.engageGap) {
-      this.state = 'fighting';
-      this.phase = 'inRange';
-      return;
-    }
-    this.player.worldX += Math.min(MOVE.ADVANCE_SPEED * dt, gap - SPAWN.engageGap);
   }
 
   // On death, restart the CURRENT stage from the beginning: player back to the

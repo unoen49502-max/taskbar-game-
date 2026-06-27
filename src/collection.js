@@ -18,7 +18,7 @@
   const SPECIES = [
     {
       id: 'accmarl',
-      name: 'アックマール',
+      name: '黒スライム',
       silhouette: 'slime', // ベースシルエット種別
       sprite: 'accmarl', // 使用スプライト参照 (SPRITES のキー)
       family: 'slime_family', // 系統タグ

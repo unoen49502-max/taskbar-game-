@@ -64,7 +64,7 @@ const SPRITES = {
     headHeight: 42,
     faceRight: true,
     range: 56,
-    displayName: 'アックマール',
+    displayName: '黒スライム',
     anims: {
       idle: { file: '../assets/accmarl_small_idle.png', start: 0, end: 5, fps: 8 }, // no run
     },
@@ -108,8 +108,8 @@ const ENEMY_ART = {
   vampire: { f: 13, bp: 8, hh: 51 },
 };
 const ENEMY_DEF = [
-  ['lizard', 'リザード', 0.85, 58], ['turtle', 'カメソルジャー', 0.85, 56], ['bat', 'むらさきコウモリ', 0.8, 50],
-  ['cactus', 'サボテンマン', 0.9, 64], ['beninoko', 'ベニノコ', 0.85, 50], ['skeleton', 'スケルトン', 0.85, 58],
+  ['lizard', 'リザード', 0.85, 58], ['turtle', 'カメソルジャー', 0.85, 56], ['bat', 'コウモリ', 0.8, 50],
+  ['cactus', 'サボテンマン', 0.9, 64], ['beninoko', 'ベニノコ', 0.85, 50], ['skeleton', 'ガイコツ', 0.85, 58],
   ['beetle', 'コガネン', 0.8, 52], ['flyeye', 'とびめだま', 0.8, 52], ['piranha', 'パックンソウ', 0.85, 56],
   ['obake', 'おばけちゃん', 0.85, 56], ['bull', 'あばれうし', 0.9, 64], ['koakuma', 'こあくま', 0.85, 56],
   ['kogoblin', 'コゴブリン', 0.85, 56], ['necromancer', 'ネクロマンサー', 0.95, 70], ['crystalem', 'クリスタルゴーレム', 0.95, 72],
@@ -129,12 +129,12 @@ const ENEMY_DEF = [
   ['manyeye', 'マルチアイ', 0.9, 64], ['moth', 'どくガ', 0.85, 60], ['fishman', 'ギョジン', 0.85, 60],
   ['lich', 'クトゥルー', 0.95, 72], ['phoenix', 'フェニックス', 0.95, 74], ['cerberus', 'ケルベロス', 1.0, 82],
   ['sphinx', 'スフィンクス', 1.0, 82], ['hydra', 'ヒュドラ', 1.0, 84], ['unicorn', 'やみユニコーン', 0.95, 74],
-  ['harpy', 'ハーピー', 0.9, 64], ['minotaur', 'ミノタウロス', 0.95, 72], ['medusa', 'メデューサ', 0.9, 64],
+  ['harpy', 'ハーピー', 0.9, 64], ['minotaur', 'サテュロス', 0.95, 72], ['medusa', 'メデューサ', 0.9, 64],
   ['naga', 'ナーガ', 0.95, 72], ['anubis', 'アヌビス兵', 0.95, 72], ['cyclops', 'サイクロプス', 1.0, 80],
   ['candydevil', 'キャンディデビル', 0.85, 58], ['donutmon', 'ドーナツン', 0.8, 54], ['cupcake', 'カップケーキ魔', 0.8, 54],
   ['rockgolem', 'チョコゴーレム', 0.95, 74], ['peromon', 'ペロキャンディ', 0.8, 50], ['gumimon', 'グミベア', 0.85, 56],
   ['datten', '堕天使', 0.95, 74], ['ankoku', 'あんこく天使', 0.95, 74], ['shito', 'やみの使徒', 0.95, 74],
-  ['vampire', 'ヴァンパイア', 1.0, 84],
+  ['vampire', 'ダークソーサラー', 1.0, 84],
 ];
 for (const [id, name, scale, range] of ENEMY_DEF) {
   const a = ENEMY_ART[id];
@@ -384,6 +384,7 @@ class BattleScene extends Phaser.Scene {
     this.mapIndex = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
     this.stageKills = 0;
     this.loopStage = false; // farm mode: replay the current stage instead of advancing
+    this.debugMode = false; // debug: invincible + 3-hit kills + all stages unlocked
     this.level = 1;
     this.xp = 0;
     this.bgTime = 0; // animation clock for live scenery (lava/ocean)
@@ -464,6 +465,15 @@ class BattleScene extends Phaser.Scene {
     this.maxStageReached = this.stage; // highest stage reached (for stage select)
     window.TBHGame = this; // expose to the DOM UI (inventory / stage select)
 
+    // debug command: Ctrl+Shift+D (window must have focus, e.g. after clicking the
+    // band/menu) or window.TBHGame.toggleDebug() from the console
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+        e.preventDefault();
+        this.toggleDebug();
+      }
+    });
+
     // --- party: released individuals auto-join the formation behind the player ---
     this.allies = [];
     this.partyMax = PARTY_MAX;
@@ -510,6 +520,21 @@ class BattleScene extends Phaser.Scene {
   }
   getLoop() {
     return !!this.loopStage;
+  }
+
+  // --- debug command (Ctrl+Shift+D / TBHGame.toggleDebug()) ---
+  // invincible player + enemies die in 3 player hits + all stages unlocked
+  toggleDebug(on) {
+    this.debugMode = on == null ? !this.debugMode : !!on;
+    if (this.debugMode) {
+      this.maxStageReached = STAGE.total; // unlock every stage
+      this.player.hp = this.player.maxHp;
+      window.dispatchEvent(new CustomEvent('tbh:ready')); // refresh stage-select
+      this.showBanner('DEBUG ON  無敵 / 3HIT / 全開放');
+    } else {
+      this.showBanner('DEBUG OFF');
+    }
+    return this.debugMode;
   }
 
   // --- player stats API (called from the DOM menu) ---
@@ -1098,8 +1123,16 @@ class BattleScene extends Phaser.Scene {
     // and stretch its playback to the attack pace. (Only the player has these.)
     this.triggerAttackMotion(attacker);
 
+    // debug: the player takes no damage (invincible) — just show the impact
+    if (this.debugMode && victim === this.player) {
+      this.spawnAttackFx(attacker, victim);
+      return;
+    }
+    // damage (debug: the player one-thirds the foe -> dies in 3 hits)
+    const dmg =
+      this.debugMode && attacker === this.player ? Math.ceil(victim.maxHp / 3) : attacker.atk;
     // damage (brief red tint + squash/recoil reaction on the victim)
-    victim.hp -= attacker.atk;
+    victim.hp -= dmg;
     this.flash(victim.sprite, 0xff6666);
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
@@ -1490,8 +1523,9 @@ class BattleScene extends Phaser.Scene {
 
   drawDebug() {
     const foe = this.enemy && this.enemy.cfg.displayName ? '  敵 ' + this.enemy.cfg.displayName : '';
+    const dbg = this.debugMode ? '  [DEBUG]' : '';
     this.stageText.setText(
-      `STAGE ${this.stage}/${STAGE.total}  ${this.currentMap.name}   撃破 ${this.stageKills}/${STAGE.killsToClear}${foe}\n` +
+      `STAGE ${this.stage}/${STAGE.total}  ${this.currentMap.name}   撃破 ${this.stageKills}/${STAGE.killsToClear}${foe}${dbg}\n` +
         `Lv ${this.level}  XP ${this.xp}/${this.xpToNext()}  ATK ${this.player.atk}  HP ${Math.max(0, Math.ceil(this.player.hp))}/${this.player.maxHp}`
     );
     this.statusText.setVisible(this.state === 'down');

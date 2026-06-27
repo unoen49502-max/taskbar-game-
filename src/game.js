@@ -485,7 +485,7 @@ const MOVE = {
   PLAYER_SPEED: 220, // in-combat closing speed (re-closing after knockback)
   ENEMY_SPEED: 70, // enemy in-combat closing speed (側ごとの基準。個体で倍率がかかる)
   ATTACK_RANGE: 64, // attack/stop when the gap between centers reaches this
-  accel: 950, // 接近の加速度(px/s^2)。急発進せず加速して詰める → 一斉「ギュンッ」を緩和
+  accel: 2200, // 接近の加速度(px/s^2)。急発進は避けつつ素早く最高速へ(詰め直しが遅すぎない)
 };
 
 // 移動の個体差: 種族タグ(family/box/role)から「重さ」を推定し、移動速度とノックバック

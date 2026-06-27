@@ -115,19 +115,70 @@
       ivs,
       rank: rankFromIvs(ivs),
       level: 1,
+      xp: 0, // 蓄積経験値 (このレベル内の進捗)
       skillStage: 1,
       passives: [null, null, null, null],
     };
   }
-  // IV を反映した現在ステータス (レベルは今は1固定; 育成は後STEP)
+
+  // === 経験値・レベル・成長 ====================================================
+  const LEVEL = {
+    capMul: 3.0, // 成長の上限: レベル∞で base の何倍まで伸びるか (キャップ漸近)
+    levelHalf: 12, // +この レベルでキャップの半分に到達 (漸近の速さ; 大=ゆっくり)
+    xpBase: 20, // Lv1→2 の必要経験値
+    xpExp: 1.5, // 必要経験値の伸び (level^xpExp で増える)
+  };
+  const EXP = { base: 5, perRarity: 6 }; // 敵1体の付与経験値 = base + rarity*perRarity
+  // レベルによる基礎ステータス倍率。Lv1=1.0、レベルが上がるほどキャップ(capMul)へ漸近。
+  function levelMul(level) {
+    const f = 1 - 1 / (1 + (Math.max(1, level) - 1) / LEVEL.levelHalf); // 0→1 に漸近
+    return 1 + (LEVEL.capMul - 1) * f;
+  }
+  // level → level+1 に必要な経験値
+  function xpNeed(level) {
+    return Math.round(LEVEL.xpBase * Math.pow(Math.max(1, level), LEVEL.xpExp));
+  }
+  // 敵(species id)を倒した時に入る経験値。レアなほど多い。
+  function expValueFor(id) {
+    const s = speciesById(id);
+    const r = s ? s.rarity || 1 : 1;
+    return EXP.base + r * EXP.perRarity;
+  }
+  // 個体に経験値を与え、必要なだけレベルアップする。上がったレベル数を返す。
+  function gainExp(ind, amount) {
+    if (!ind || amount <= 0) return 0;
+    ind.xp += amount;
+    let gained = 0;
+    while (ind.xp >= xpNeed(ind.level)) {
+      ind.xp -= xpNeed(ind.level);
+      ind.level += 1;
+      gained += 1;
+    }
+    return gained;
+  }
+  // 編成中の全個体に経験値を分配。レベルアップした個体の uid 配列を返す (戦闘側で
+  // ステータス再計算/演出に使う)。変化があれば emit して図鑑/仲間タブを更新。
+  function awardDeployedExp(amount) {
+    const leveled = [];
+    for (const uid of deployed) {
+      const ind = indByUid(uid);
+      if (ind && gainExp(ind, amount) > 0) leveled.push(uid);
+    }
+    emit();
+    return leveled;
+  }
+
+  // IV を反映した現在ステータス。レベルで base が成長(キャップ漸近)し、個体値が届き方を
+  // 左右する。spd は移動差別化(applyMoveProfile)と整合させるためレベル成長させない。
   function statsOf(ind) {
     const sp = speciesById(ind.speciesId);
     const b = (sp && sp.base) || { hp: 40, atk: 8, def: 3, spd: 10 };
+    const m = levelMul(ind.level || 1);
     return {
-      hp: Math.round(b.hp * ind.ivs.hp),
-      atk: Math.round(b.atk * ind.ivs.atk),
-      def: Math.round(b.def * ind.ivs.def),
-      spd: Math.round(b.spd * ind.ivs.spd),
+      hp: Math.round(b.hp * m * ind.ivs.hp),
+      atk: Math.round(b.atk * m * ind.ivs.atk),
+      def: Math.round(b.def * m * ind.ivs.def),
+      spd: Math.round(b.spd * ind.ivs.spd), // 速度はレベル非依存 (移動の個体差は ivs.spd で別途)
     };
   }
 
@@ -282,6 +333,11 @@
     dumpSpecies, // デバッグ: 設計書タグ一覧
     makeIndividual,
     statsOf,
+    // 経験値・レベル
+    expValueFor, // 敵idの付与経験値
+    awardDeployedExp, // 編成中の全個体に経験値分配 → レベルup uid配列
+    gainExp, // 個体へ経験値付与 → 上がったレベル数
+    xpNeed, // level→level+1 の必要経験値 (UI用)
     recordDefeat,
     debugGrantAllShards, // デバッグ: 全仲間の欠片を一括付与
     rollOrb,

@@ -2123,6 +2123,33 @@ class BattleScene extends Phaser.Scene {
     });
   }
 
+  // 個体がレベルアップした仲間ユニットの戦闘ステータスを再計算 (HP/攻撃)。レベルで
+  // statsOf が伸びる。レベルアップ時は全回復し、LV UP 演出を出す。
+  refreshAllyLevel(uid) {
+    const ally = this.allies.find((a) => a.uid === uid);
+    const ind = window.Collection.indByUid(uid);
+    if (!ally || !ind) return;
+    const ns = this.allyStatsFor(ind); // statsOf(level) ベース → maxHp/atk が成長
+    ally.maxHp = ns.maxHp;
+    ally.atk = ns.atk;
+    ally.hp = ns.maxHp; // レベルアップで全回復
+    this.spawnLevelPopup(ally);
+  }
+
+  // LV UP の簡易フィードバック (仲間の頭上に短く表示)
+  spawnLevelPopup(ally) {
+    const x = this.worldToScreenX(ally.worldX);
+    const y = SPRITE_BASELINE_Y - ally.cfg.headHeight * ally.scale - 4;
+    const t = this.add
+      .text(x, y, 'LV UP', {
+        fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+        fontSize: '11px', color: '#9dffd9', fontStyle: 'bold', stroke: '#0d2229', strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(47);
+    this.tweens.add({ targets: t, y: y - 22, alpha: 0, duration: 850, ease: 'Quad.Out', onComplete: () => t.destroy() });
+  }
+
   // flashy "〇〇の玉! なかまに!" pop for the rare instant-recruit drop
   spawnOrbPopup(x, y, name) {
     const t = this.add
@@ -2170,7 +2197,13 @@ class BattleScene extends Phaser.Scene {
           if (got > 0) this.spawnShardPopup(dropX, dropY, got);
         }
       }
-      this.gainXp(LEVEL.xpPerKill); // XP -> level up (raises HP/ATK)
+      this.gainXp(LEVEL.xpPerKill); // 主人公の XP -> level up (raises HP/ATK)
+      // 編成中の仲間(入手個体)にも経験値を分配。レアな敵ほど多い。レベルアップした
+      // 個体は戦闘ステータスを再計算し、LV UP 演出を出す。
+      if (window.Collection && window.Collection.awardDeployedExp) {
+        const exp = window.Collection.expValueFor(foeId);
+        for (const uid of window.Collection.awardDeployedExp(exp)) this.refreshAllyLevel(uid);
+      }
       if (victim.isBoss) { // ボス撃破: 専用バーを消し、ステージクリアへ進めるよう記録
         this.boss = null;
         this.bossDefeated = true;

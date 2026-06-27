@@ -552,6 +552,20 @@ const FIELD = {
   depth: 8, // ユニット(10+)より後ろ・前景/地面より前 (帯がキャラの足元に敷かれる)
 };
 
+// ult(大技): 長CT・溜め・前方範囲の高威力一撃。CT中は近接で軽く殴る。今回は汎用1種を
+// 全 ult 持ちで共用 (技別の落岩/ビーム/メテオ等は後STEP)。全て変数管理。
+const ULT = {
+  cdMul: 6, // 大技CT = 通常interval × これ (長い)
+  windup: 0.45, // 溜め(予備動作)の時間
+  radius: 96, // 前方範囲の半径
+  dmgMul: 4.0, // 威力 = atk × これ (派手盛りOK枠)
+  aheadX: 72, // ターゲット不在時に前方へ範囲を置く距離
+  windupLunge: 10, // 溜めの引き(後方へ)
+  castLunge: 30, // 発動の踏み込み(前方へ)
+  color: 0xffd24a, // 味方の大技エフェクト色 (ゴールド)
+  enemyColor: 0xc060ff, // 敵の大技エフェクト色 (紫)
+};
+
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
 // hit-stun extension are easy to watch; shorten later for real tempo.
@@ -1037,6 +1051,9 @@ class BattleScene extends Phaser.Scene {
       noAttack: false, // 攻撃しない (noDirectAttack)
       lungeTime: 0, // 踏み込み演出の残り秒
       slowMul: 1, // 鈍足エリアによる速度倍率 (1=通常, <1=鈍足)。毎フレーム再計算
+      ultCd: 0, // 大技の残りクールタイム (ult持ちのみ使用)
+      ultCdMax: 0, // 大技CTの満タン値
+      ultWindup: 0, // 大技の溜め残り秒 (>0=溜め中。通常攻撃を止める)
       vx: 0, // knockback velocity (world units/sec), decays via friction
       hopTime: 0, // remaining seconds of the visual hop arc
       loop: 'idle', // which animation is currently playing
@@ -1163,6 +1180,7 @@ class BattleScene extends Phaser.Scene {
       a.interval = a.baseInterval * sk.cdMul;
       a.cooldown = Math.min(a.cooldown, a.interval);
       a.cooldownMax = a.interval;
+      if (a.skill === 'ult') { a.ultCdMax = a.baseInterval * ULT.cdMul; if (!a.ultCd) a.ultCd = a.ultCdMax; }
     }
   }
 
@@ -1364,6 +1382,7 @@ class BattleScene extends Phaser.Scene {
     e.interval = e.baseInterval * sk.cdMul;
     e.cooldown = e.interval;
     e.cooldownMax = e.interval;
+    if (e.skill === 'ult') { e.ultCdMax = e.baseInterval * ULT.cdMul; e.ultCd = e.ultCdMax; }
   }
 
   // この地域のボスのベース敵 id: 手動指定があればそれ。無ければプールをレア順に並べ、
@@ -1657,7 +1676,13 @@ class BattleScene extends Phaser.Scene {
         }
         continue;
       }
-      // melee(charge/flurry/暫定field/暫定ult): 近接射程まで詰めて殴る
+      // ult(大技): 長CTが明けたら溜め→前方範囲。溜め中はその場待機(通常近接は止める)。
+      if (h.skill === 'ult' && this.tickUlt(h, dt)) {
+        if (h !== this.player) this.holdFormation(h, dt);
+        if (this.state !== 'fighting') return; // 大技でステージが片付いた場合
+        continue;
+      }
+      // melee(charge/flurry/暫定field/ult平常運転): 近接射程まで詰めて殴る
       if (!t || this.enemies.indexOf(t) < 0) {
         if (h !== this.player) this.holdFormation(h, dt); // 目標なし: 隊列へ待機 (被弾追従しない)
         continue; // 次フレームで最寄りへ再ターゲット
@@ -1696,6 +1721,8 @@ class BattleScene extends Phaser.Scene {
         if (e.cooldown <= 0 && (!e.activeField || e.activeField.life <= 0)) this.performAttack(e, e.target);
         continue;
       }
+      // ult(大技)の敵(ボス含む): 長CT明けに溜め→範囲大技。溜め中は通常攻撃しない。
+      if (e.skill === 'ult' && this.tickUlt(e, dt)) continue;
       const t = e.target;
       if (!t) continue;
       const gap = t.worldX - e.worldX;
@@ -1901,6 +1928,72 @@ class BattleScene extends Phaser.Scene {
   clearFields() {
     if (this.fields) { for (const f of this.fields) f.gfx.destroy(); this.fields = []; }
     for (const u of this.actors().concat(this.enemies)) if (u) { u.activeField = null; u.slowMul = 1; }
+  }
+
+  // ult持ちの大技タイマー。戻り値 true = 溜め中/発動した(=この frame は通常攻撃を止める)。
+  // false = 平常運転(=近接で戦ってよい)。ultCd は常に進み、明けたら溜め→発動。
+  tickUlt(unit, dt) {
+    const s = unit.slowMul || 1;
+    if (unit.ultWindup > 0) {
+      unit.ultWindup -= dt * s;
+      if (unit.ultWindup <= 0) { this.castUlt(unit); unit.ultCd = unit.ultCdMax; }
+      return true; // 溜め中は通常攻撃しない (多重発動も防ぐ)
+    }
+    unit.ultCd -= dt * s;
+    if (unit.ultCd <= 0 && this.ultHasTarget(unit)) {
+      this.startUltWindup(unit);
+      return true;
+    }
+    return false;
+  }
+
+  // 大技を撃つ価値があるか (範囲に巻き込める相手がいるか)。空撃ち防止。
+  ultHasTarget(caster) {
+    const enemySide = this.enemies.indexOf(caster) >= 0;
+    const pool = enemySide ? this.actors() : this.enemies;
+    const reach = ULT.radius + ULT.aheadX;
+    for (const v of pool) if (v && v.hp > 0 && Math.abs(v.worldX - caster.worldX) <= reach) return true;
+    return false;
+  }
+
+  // 溜め(予備動作)開始: 少し引いてタメ、足元に膨らむチャージ表示を出す。
+  startUltWindup(unit) {
+    unit.ultWindup = ULT.windup;
+    this.startLunge(unit, -ULT.windupLunge); // 引き(アンティシペーション)
+    this.triggerAttackMotion(unit);
+    const enemySide = this.enemies.indexOf(unit) >= 0;
+    const c = enemySide ? ULT.enemyColor : ULT.color;
+    const sx = this.worldToScreenX(unit.worldX);
+    const sy = SPRITE_BASELINE_Y - unit.cfg.headHeight * unit.scale * 0.5;
+    const ch = this.add.ellipse(sx, sy, 12, 12, c, 0.5).setStrokeStyle(2, c, 0.95).setDepth(46);
+    this.tweens.add({ targets: ch, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: ULT.windup * 1000, onComplete: () => ch.destroy() });
+  }
+
+  // 大技発動: 前方範囲(円)に高威力。範囲内の相手を全員巻き込む。演出は一発で破棄。
+  castUlt(caster) {
+    this.startLunge(caster, ULT.castLunge); // 踏み込み
+    const enemySide = this.enemies.indexOf(caster) >= 0;
+    const t = caster.target;
+    const cx = t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * ULT.aheadX;
+    this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, enemySide);
+    const pool = (enemySide ? this.actors() : this.enemies).slice();
+    for (const v of pool) {
+      if (!v || v.hp <= 0) continue;
+      if (Math.abs(v.worldX - cx) > ULT.radius) continue;
+      const d = this.debugMode && v === this.player ? 0 : Math.max(1, Math.round(caster.atk * ULT.dmgMul));
+      if (d > 0) this.applyHit(caster, v, d);
+    }
+  }
+
+  // 大技の見せ場: 広がるリング＋フラッシュ＋weapon-fxの派手な着弾。すべて tween で自動破棄。
+  spawnUltBurst(x, y, enemySide) {
+    const c = enemySide ? ULT.enemyColor : ULT.color;
+    const ring = this.add.ellipse(x, y, ULT.radius * 1.3, ULT.radius * 0.5, c, 0).setStrokeStyle(3, c, 0.95).setDepth(46);
+    this.tweens.add({ targets: ring, scaleX: 1.8, scaleY: 1.8, alpha: 0, duration: 420, ease: 'Quad.Out', onComplete: () => ring.destroy() });
+    const flash = this.add.ellipse(x, y, ULT.radius * 1.1, ULT.radius * 0.42, c, 0.32).setDepth(45);
+    this.tweens.add({ targets: flash, scaleX: 1.5, scaleY: 1.5, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
+    if (this.ensureWfx()) window.WeaponFX.spawnHitEffect(this, x, y, enemySide ? 'galaxy' : 'breaker');
+    AttackFx.shock(this, x, y, { scale: 3 });
   }
 
   // Choose a random attack motion for the attacker and time it to the attack

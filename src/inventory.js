@@ -115,6 +115,7 @@
         currentTab = b.dataset.tab;
         equipSlot = null; // タブ切替で装備の選択状態を解除
         convertMode = false; convertSel.clear(); pendingBulk = null;
+        if (global.FuseWindow) global.FuseWindow.close(); // タブ切替で合成窓を閉じる
         render();
       });
     });
@@ -163,6 +164,7 @@
       if (!silent) global.dispatchEvent(new CustomEvent('tbh:openpanel', { detail: 'inventory' }));
     } else {
       hideTip();
+      if (global.FuseWindow) global.FuseWindow.close(); // メニューを閉じたら合成窓も閉じる
       if (statTimer) {
         clearInterval(statTimer);
         statTimer = null;
@@ -278,7 +280,7 @@
   // and flip click-through accordingly. Only the band, panel and button take
   // input; everywhere else stays transparent + click-through to the desktop.
   function bindClickThrough() {
-    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow, #settings, #settingsToggle, #loopToggle';
+    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow, #fusewindow, #settings, #settingsToggle, #loopToggle';
     let ignoring = null; // unknown until first move
     const apply = (x, y) => {
       const el = document.elementFromPoint(x, y);
@@ -438,17 +440,12 @@
     );
   }
 
-  // 装備タブ上部のツールバー (合成ボタン / 個別変換モード / 一括変換 / 結果メッセージ)。
+  // 装備タブ上部のツールバー (合成=別ウィンドウを開く / 個別変換モード / 一括変換 / 結果メッセージ)。
   function renderInvTools(Eq) {
-    // 合成: 非ロック・ストックが need 個以上ある非最上位レアごとにボタン。
-    let fuseBtns = '';
-    for (const r of Eq.RARITIES) {
-      if (Eq.canFuse(r)) {
-        fuseBtns += '<button class="eqAction fuse" data-fuse="' + r + '">' +
-          Eq.RARITY_JP[r] + '×' + Eq.FUSE.need + ' → ' + Eq.RARITY_JP[Eq.nextRarity(r)] + '</button>';
-      }
-    }
-    if (!fuseBtns) fuseBtns = '<span class="toolHint">同レア' + Eq.FUSE.need + '個で合成可</span>';
+    // 合成は専用ウィンドウ(メニュー左横)に分離。ここは開くボタンだけ。合成可があれば印を出す。
+    let canAny = false;
+    for (const r of Eq.RARITIES) if (Eq.canFuse(r)) { canAny = true; break; }
+    const fuseBtn = '<button class="eqAction fuse-open' + (canAny ? ' go' : '') + '" data-fuseopen>合成ウィンドウ' + (canAny ? ' (合成可!)' : '') + '</button>';
     const opts = Eq.RARITIES.map((r) => '<option value="' + r + '">' + Eq.RARITY_JP[r] + '以下</option>').join('');
     // 個別変換: 選択中バー
     let selBar = '';
@@ -471,7 +468,7 @@
     }
     const msg = toolMsg ? '<div class="toolRow"><span class="toolMsg">' + toolMsg + '</span></div>' : '';
     return '<div class="invTools">' +
-      '<div class="toolRow"><span class="toolLbl">合成</span>' + fuseBtns + '</div>' +
+      '<div class="toolRow"><span class="toolLbl">合成</span>' + fuseBtn + '</div>' +
       '<div class="toolRow"><span class="toolLbl">変換</span>' +
         '<button class="eqAction' + (convertMode ? ' on' : '') + '" data-cmode>' + (convertMode ? '個別変換 ON' : '個別変換') + '</button>' +
         '<select class="bulkSel">' + opts + '</select>' +
@@ -484,11 +481,8 @@
   // ツールバーのボタン群を配線。合成/個別変換/一括変換の実行＋経験値付与(game経由)。
   function bindInvTools(Eq) {
     const q = (s) => listEl.querySelector(s);
-    listEl.querySelectorAll('.eqAction.fuse').forEach((b) => b.addEventListener('click', () => {
-      const made = Eq.fuse(b.dataset.fuse);
-      toolMsg = made ? '✨ 合成成功: ' + made.name + ' を入手!' : '合成できません';
-      render();
-    }));
+    const fopen = q('[data-fuseopen]');
+    if (fopen) fopen.addEventListener('click', () => { if (global.FuseWindow) global.FuseWindow.open(); });
     const cmode = q('[data-cmode]');
     if (cmode) cmode.addEventListener('click', () => { convertMode = !convertMode; convertSel.clear(); pendingBulk = null; toolMsg = ''; render(); });
     const bulk = q('[data-bulk]');

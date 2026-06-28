@@ -642,6 +642,8 @@ const KNOCK = {
   hopDuration: 0.32, // seconds for the up-and-down hop arc
   recoilCutoff: 60, // |velocity| below this = recoil over, victim resumes approaching
   stunExtend: 0.28, // seconds added to the victim's next cooldown per hit
+  stunCap: 0.5, // ヒットスタンで次攻撃CTを戻せる上限(秒)。連打されてもCTはここまでしか伸びず、
+  // ノックバック中でも必ず少しずつ溜まり続ける → 一方的なハメを防ぎ、いずれ反撃できる
 };
 
 // --- camera follow ---
@@ -2037,8 +2039,12 @@ class BattleScene extends Phaser.Scene {
     const imp = KNOCK.impulse * skillKb * (attacker.kbPower || 1) * recvMul;
     victim.vx = Phaser.Math.Clamp(victim.vx + attacker.facing * imp, -KNOCK.maxVel, KNOCK.maxVel);
     victim.hopTime = KNOCK.hopDuration;
-    victim.cooldown += KNOCK.stunExtend;
-    victim.cooldownMax += KNOCK.stunExtend;
+    // ヒットスタン: 次の攻撃を少し遅らせるが、max(現CT, stunCap) までしか伸ばさない。
+    // これで連打されてもCTは上限止まりで毎フレーム溜まり続け、ノックバック中でも反撃に向かう
+    // (一方的な連打ハメの防止)。すでにCTが高い(攻撃直後)場合は短縮しない。
+    const stunCeil = Math.max(victim.cooldown, KNOCK.stunCap);
+    victim.cooldown = Math.min(victim.cooldown + KNOCK.stunExtend, stunCeil);
+    victim.cooldownMax = Math.max(victim.cooldownMax, victim.cooldown); // バー整合(無制限に伸びない)
     if (victim.hp <= 0) this.onDefeated(victim);
   }
 

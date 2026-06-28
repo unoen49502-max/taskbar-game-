@@ -560,6 +560,17 @@ const SKILLS = {
     allyTex: 'fx_starlight', allyFx: 'starlight', enemyTex: 'fx_galaxy', enemyFx: 'galaxy',
   }, // 後衛遠隔: 後方から前方の敵へ弾(weapon-fx)を撃つ
 };
+// サポート/設置型の簡易攻撃: 設置(回復/鈍足)は持ち場で続けつつ、攻撃手段ゼロを解消する
+// ため魔法(orb)型より弱い魔法弾も撃つ。noDirectAttack(金銀)は対象外(専用挙動は後STEP)。
+const SUPPORT_SHOT = {
+  range: 360, // 射程。設置型は後方の持ち場から動かないので、前線の敵に届く長さが要る
+              // (魔法型 orb は射程240だが前進して撃つ。こちらは据え置きのため長め)
+  dmgMul: 0.45, // 威力 = atk × これ (魔法型=1.0 より弱い)
+  cdMul: 1.5, // 連射間隔 = interval × これ (やや遅い)
+  kb: 0.35, // 吹き飛ばしも控えめ
+  scale: 0.4, speed: 320, hitR: 14, life: 1.8, // 弾は小さめ・短射程寿命
+  allyTex: 'fx_nova', enemyTex: 'fx_nova_pink', fx: 'nova', // 柔らかいノヴァ弾
+};
 const DEFAULT_SKILL = 'charge'; // 主人公・skillType未設定のフォールバック
 const LUNGE_TIME = 0.28; // 踏み込み(体当たり)の往復にかける秒数。大きいほどゆったり見える
 
@@ -1716,11 +1727,15 @@ class BattleScene extends Phaser.Scene {
     this.updateFields(dt); // エリアの寿命/表示/効果(回復・鈍足) を先に処理し slowMul を確定
     // ally side (player + allies)
     for (const h of this.actors()) {
-      // 設置型(field heal/slow): 前に出ず持ち場でエリアを置く。前のエリアが消えたらCT明けに再設置。
+      // 設置型(field heal/slow): 前に出ず持ち場でエリアを置く(前のエリアが消えたら画面内で
+      // 再設置)。加えて、攻撃手段ゼロを補うため弱い魔法弾も撃つ(設置とは独立したCT)。
       if (h.setter) {
         if (h !== this.player) this.holdFormation(h, dt);
         h.cooldown -= dt * h.slowMul;
-        if (h.cooldown <= 0 && (!h.activeField || h.activeField.life <= 0) && this.isOnScreen(h)) this.performAttack(h, h.target);
+        if (this.isOnScreen(h)) {
+          if (!h.activeField || h.activeField.life <= 0) { this.triggerAttackMotion(h); this.placeField(h); }
+          this.supportShot(h);
+        }
         continue;
       }
       // noDirectAttack (金銀メイ友) で setter でないもの: 攻撃せず待機
@@ -1785,8 +1800,12 @@ class BattleScene extends Phaser.Scene {
       e.cooldown -= dt * e.slowMul; // 鈍足エリア内は攻撃も遅く
       // 設置型の敵(field support/ailment): 前に出ず、その場でエリアを置く。ただし画面外
       // からは発動させず、カメラ内に入ってから (= プレイヤーが近づいてから) 設置する。
+      // 味方サポートと同様、弱い魔法弾も撃つ(設置とは独立したCT)。
       if (e.setter) {
-        if (e.cooldown <= 0 && (!e.activeField || e.activeField.life <= 0) && this.isOnScreen(e)) this.performAttack(e, e.target);
+        if (this.isOnScreen(e)) {
+          if (!e.activeField || e.activeField.life <= 0) { this.triggerAttackMotion(e); this.placeField(e); }
+          this.supportShot(e);
+        }
         continue;
       }
       // ult(大技)の敵(ボス含む): 長CT明けに溜め→範囲大技。溜め中は通常攻撃しない。
@@ -1850,7 +1869,7 @@ class BattleScene extends Phaser.Scene {
 
   // 命中処理: ダメージ・被弾リアクション・エフェクト・ノックバック・ヒットスタン。
   // 近接でも遠隔(着弾時)でも共通で使う。攻撃側の前進はここではしない(隊列維持)。
-  applyHit(attacker, victim, dmg) {
+  applyHit(attacker, victim, dmg, kbOverride) {
     victim.hp -= dmg;
     this.flash(victim.sprite, 0xff6666);
     victim.hurtTime = HURT.duration;
@@ -1863,7 +1882,8 @@ class BattleScene extends Phaser.Scene {
     // ボスは重いのでノックバックを弱める。複数同時ヒットでも上限でクランプ。
     // ノックバック幅 = 基準 × 技の kb(技ごと) × 攻め手の kbPower(キャラごと) × 受け手の補正
     // (重い=受けにくい/ボスは最優先で弱める)。上限でクランプして吹っ飛びすぎを防ぐ。
-    const skillKb = SKILLS[attacker.skill] && SKILLS[attacker.skill].kb != null ? SKILLS[attacker.skill].kb : 1;
+    const skillKb = kbOverride != null ? kbOverride
+      : (SKILLS[attacker.skill] && SKILLS[attacker.skill].kb != null ? SKILLS[attacker.skill].kb : 1);
     const recvMul = victim.isBoss ? BOSS.knockMul : (victim.kbMul || 1);
     const imp = KNOCK.impulse * skillKb * (attacker.kbPower || 1) * recvMul;
     victim.vx = Phaser.Math.Clamp(victim.vx + attacker.facing * imp, -KNOCK.maxVel, KNOCK.maxVel);
@@ -1893,23 +1913,45 @@ class BattleScene extends Phaser.Scene {
   }
 
   // orb(魔球): weapon-fx の弾を生成して飛ばす。着弾は updateBullets で判定し applyHit。
-  fireOrb(attacker, victim) {
-    const dmg = this.attackDamage(attacker, victim);
+  // サポート/設置型の簡易攻撃: 射程内に対象がいてCT明けなら、魔法型より弱い魔法弾を撃つ。
+  // 設置(回復/鈍足)とは独立。noDirectAttack(金銀)・画面外・CT中・対象不在/射程外では撃たない。
+  supportShot(unit) {
+    if (unit.noAttack || unit.cooldown > 0 || !this.isOnScreen(unit)) return;
+    const t = unit.target;
+    if (!t || t.hp <= 0) return;
+    const valid = t === this.player || this.enemies.indexOf(t) >= 0 || this.allies.indexOf(t) >= 0;
+    if (!valid || Math.abs(t.worldX - unit.worldX) > SUPPORT_SHOT.range) return;
+    unit.facing = t.worldX >= unit.worldX ? 1 : -1; // 対象の方を向いて撃つ
+    this.triggerAttackMotion(unit);
+    this.fireOrb(unit, t, SUPPORT_SHOT);
+    unit.cooldown = unit.interval * SUPPORT_SHOT.cdMul;
+    unit.cooldownMax = unit.cooldown;
+  }
+
+  // opts を渡すと弱い魔法弾(サポート用)など別パラメータの弾にできる。未指定は通常 orb。
+  fireOrb(attacker, victim, opts) {
+    const o = opts || null;
+    const dmgBase = this.attackDamage(attacker, victim);
+    const dmg = dmgBase == null ? null : (o && o.dmgMul != null ? Math.max(1, Math.round(dmgBase * o.dmgMul)) : dmgBase);
     if (!this.ensureWfx()) { // weapon-fx 未読込時は即着弾でフォールバック (機能は止めない)
-      if (dmg != null) this.applyHit(attacker, victim, dmg);
+      if (dmg != null) this.applyHit(attacker, victim, dmg, o ? o.kb : null);
       return;
     }
     const sk = SKILLS.orb;
     const enemySide = this.enemies.indexOf(attacker) >= 0;
-    const tex = enemySide ? sk.enemyTex : sk.allyTex;
-    const fxType = enemySide ? sk.enemyFx : sk.allyFx;
+    const tex = o ? (enemySide ? o.enemyTex : o.allyTex) : (enemySide ? sk.enemyTex : sk.allyTex);
+    const fxType = o ? o.fx : (enemySide ? sk.enemyFx : sk.allyFx);
     const sx = this.worldToScreenX(attacker.worldX);
     const sy = SPRITE_BASELINE_Y - attacker.cfg.headHeight * attacker.scale * 0.55;
     const b = this.add.image(sx, sy, tex).setDepth(45);
-    window.WeaponFX.animateStarBullet(this, b, sk.bulletScale); // 小さめに脈動・回転
+    window.WeaponFX.animateStarBullet(this, b, o ? o.scale : sk.bulletScale); // 小さめに脈動・回転
     b._fxType = fxType;
     if (!this.bullets) this.bullets = [];
-    this.bullets.push({ spr: b, attacker, target: victim, dmg, fxType, speed: sk.projSpeed, hitR: sk.hitR, life: sk.life });
+    this.bullets.push({
+      spr: b, attacker, target: victim, dmg, fxType,
+      speed: o ? o.speed : sk.projSpeed, hitR: o ? o.hitR : sk.hitR, life: o ? o.life : sk.life,
+      kb: o ? o.kb : null, // 着弾時のノックバック上書き (null=技の既定 kb)
+    });
   }
 
   // 弾の飛翔・命中・破棄。命中したらダメージ＋着弾エフェクト。画面外/寿命/対象消滅で破棄。
@@ -1928,7 +1970,7 @@ class BattleScene extends Phaser.Scene {
         const step = o.speed * dt;
         if (d <= o.hitR || d <= step) {
           window.WeaponFX.spawnHitEffect(this, tx, ty, o.fxType);
-          if (o.dmg != null && t.hp > 0) this.applyHit(o.attacker, t, o.dmg);
+          if (o.dmg != null && t.hp > 0) this.applyHit(o.attacker, t, o.dmg, o.kb);
           o.spr.destroy();
           this.bullets.splice(i, 1);
           continue;

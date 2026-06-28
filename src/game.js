@@ -1029,9 +1029,9 @@ class BattleScene extends Phaser.Scene {
     }
     let uid = who;
     if (typeof who === 'number') { const a = this.allies && this.allies[who]; uid = a && a.uid; }
-    if (!uid || !window.Collection || !window.Collection.setPassive) return false;
-    const ok = window.Collection.setPassive(uid, slot, family || null, tier || 1); // emit→syncParty で再計算
-    if (ok) this.showBanner('DEBUG  仲間 枠' + (slot + 1) + '=' + label);
+    if (!uid || !family || !window.Collection || !window.Collection.grantPassive) return false;
+    const ok = window.Collection.grantPassive(uid, family, tier || 1); // プールへ追加 (emit→syncParty で再計算)
+    if (ok) this.showBanner('DEBUG  仲間にパッシブ追加 ' + label);
     return ok;
   }
 

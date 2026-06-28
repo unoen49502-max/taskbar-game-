@@ -118,6 +118,7 @@
         equipSlot = null; // タブ切替で装備の選択状態を解除
         convertMode = false; convertSel.clear(); pendingBulk = null;
         if (global.FuseWindow) global.FuseWindow.close(); // タブ切替で合成窓を閉じる
+        if (global.InheritWindow) global.InheritWindow.close(); // タブ切替で昇華窓を閉じる
         render();
       });
     });
@@ -230,17 +231,15 @@
     placeTip(rect);
   }
   // 仲間タブ: 個体ごとのツールチップ (Lv / ステータス / スキル / 編成状態)
-  // 個体のパッシブ4枠を「剛力2 / 頑健1 / 空 / 空」のように整形 (空枠も表示)。
+  // 個体のパッシブを整形。採用中(equipped)を「剛力2 / 頑健1」、未採用を「(蝕み1)」で表示。
   function passiveSlotsText(ind) {
     const defs = (Collection && Collection.PASSIVE_DEFS) || {};
-    const n = (Collection && Collection.PASSIVE_SLOTS) || 4;
     const arr = (ind && ind.passives) || [];
-    const out = [];
-    for (let i = 0; i < n; i++) {
-      const p = arr[i];
-      out.push(p && defs[p.family] ? defs[p.family].name + (p.tier || 1) : '空');
-    }
-    return out.join(' / ');
+    const label = (p) => (defs[p.family] ? defs[p.family].name : p.family) + (p.tier || 1);
+    const on = arr.filter((p) => p && p.equipped).map(label);
+    const off = arr.filter((p) => p && !p.equipped).map((p) => '(' + label(p) + ')');
+    if (!on.length && !off.length) return 'なし';
+    return on.concat(off).join(' / ') || 'なし';
   }
 
   function showPartyTip(uid, rect) {
@@ -294,7 +293,7 @@
   // and flip click-through accordingly. Only the band, panel and button take
   // input; everywhere else stays transparent + click-through to the desktop.
   function bindClickThrough() {
-    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow, #fusewindow, #offlineModal, #settings, #settingsToggle, #loopToggle';
+    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow, #fusewindow, #inheritwindow, #offlineModal, #settings, #settingsToggle, #loopToggle';
     let ignoring = null; // unknown until first move
     const apply = (x, y) => {
       const el = document.elementFromPoint(x, y);
@@ -674,6 +673,11 @@
     const note = cd > 0
       ? '<div class="invNote cooldown" id="partyCd">編成切り替え クールタイム ' + (cd / 1000).toFixed(1) + '秒</div>'
       : '';
+    // パッシブ昇華・枠管理ウィンドウを開くツール行 (装備合成と同じ作りの別窓)。
+    const tools = '<div class="invTools"><div class="toolRow">' +
+      '<button class="eqAction" data-inhopen>✨ パッシブ昇華・枠</button>' +
+      '<span class="toolLbl">右クリックでロック</span>' +
+      '</div></div>';
     let html = '';
     let n = 0;
     for (const ind of list) {
@@ -682,16 +686,20 @@
       const dep = Collection.isDeployedUid(ind.uid);
       const slot = Collection.partySlot(ind.uid); // 0 if not deployed
       const down = global.TBHGame && global.TBHGame.allyDownRemain ? global.TBHGame.allyDownRemain(ind.uid) : 0;
+      const locked = Collection.isLocked && Collection.isLocked(ind.uid);
       const cls = 'invSlot' + (dep ? ' deployed' : '') + (cd > 0 ? ' cooling' : '') + (down > 0 ? ' downed' : '');
       const numBadge = '<span class="slotBadge">No.' + ind.num + '</span>';
       const lvTag = '<span class="slotTag done">Lv' + ind.level + '</span>';
       const slotTag = dep ? '<span class="slotTag party">' + slot + '</span>' : '';
       const downTag = down > 0 ? '<span class="slotTag downtag">復活 ' + down + '</span>' : '';
+      const lockTag = locked ? '<span class="slotTag lock">🔒</span>' : '';
       html += '<div class="' + cls + '" data-uid="' + ind.uid + '">' +
-        thumb(sp) + numBadge + lvTag + slotTag + downTag + '</div>';
+        thumb(sp) + numBadge + lvTag + slotTag + downTag + lockTag + '</div>';
       n++;
     }
-    listEl.innerHTML = note + pad(html, n);
+    listEl.innerHTML = note + tools + pad(html, n);
+    const inh = listEl.querySelector('[data-inhopen]');
+    if (inh) inh.addEventListener('click', () => { if (global.InheritWindow) global.InheritWindow.open(); });
     listEl.querySelectorAll('.invSlot[data-uid]').forEach((el) => {
       el.addEventListener('click', () => {
         const uid = el.dataset.uid;
@@ -701,6 +709,11 @@
           return;
         }
         Collection.toggleDeploy(uid); // クールタイム中は内部で弾かれる
+        render();
+      });
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (Collection.toggleLock) Collection.toggleLock(el.dataset.uid); // 右クリックでロック切替
         render();
       });
     });

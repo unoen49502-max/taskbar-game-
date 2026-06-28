@@ -108,6 +108,7 @@
   let numSeq = 0;
   function makeIndividual(speciesId) {
     const ivs = { hp: rollIv(), atk: rollIv(), def: rollIv(), spd: rollIv() };
+    const sp = speciesById(speciesId);
     return {
       uid: 'ind_' + ++uidSeq,
       num: ++numSeq, // 取得順の通し番号 (若い順表示に使う)
@@ -117,7 +118,8 @@
       level: 1,
       xp: 0, // 蓄積経験値 (このレベル内の進捗)
       skillStage: 1,
-      passives: [null, null, null, null],
+      passives: rollPassivesForBox(sp && sp.box), // 解放時に箱(性格)に応じたパッシブを段1で付与
+      locked: false, // お気に入りロック (継承素材から保護)
     };
   }
 
@@ -146,15 +148,51 @@
     grace: { name: '慈雨', short: '慈', special: { grace: [0.25, 0.6] } }, // 回復・支援量↑
     greed: { name: '強欲', short: '欲', special: { greed: [0.2, 0.5] } }, // ドロップ/欠片↑(暫定保持)
   };
-  const PASSIVE_SLOTS = 4; // 1個体あたりのパッシブ枠数
+  const PASSIVE_SLOTS = 4; // 採用できる枠数 (4 < 欲しい数: ここが取捨選択になる)
 
-  // 4枠のパッシブ配列を集計。9種ステへの加算と、メカニクス係数(生の合算値)を返す。
-  // 各枠は null か { family, tier(1|2) }。同系統の重ね掛けも合算される。
+  // STEP8-b: 入手(解放時付与) と 継承昇華 の調整値 (変数管理)。
+  // boxFamilies = 箱(性格)→出やすいファミリー候補 (簡易対応。精密化は 8-d の親和STEP)。
+  // count = 解放時に付くパッシブ数 (残り枠は空。収集/昇華で埋める)。
+  const PASSIVE_GRANT = {
+    count: { min: 1, max: 2 }, // 解放時に付く数 (1〜2)
+    boxFamilies: {
+      heavy: ['guard', 'vigor'], // 重装 → 鉄壁 / 頑健
+      assault: ['power', 'swift'], // 突撃 → 剛力 / 俊敏
+      curse: ['erode', 'vigor'], // 呪術 → 蝕み / 頑健
+      bombard: ['power', 'swift'], // 砲撃 → 剛力 / 俊敏
+      decisive: ['crit', 'power'], // 決戦 → 痛打 / 剛力
+      support: ['grace', 'greed'], // 補助 → 慈雨 / 強欲
+      allround: ['power', 'guard', 'vigor', 'swift', 'crit', 'erode', 'grace', 'greed'], // 万能 → 全般(縛り緩め)
+    },
+  };
+  const INHERIT = { need: 2, maxTier: 2 }; // 昇華: 同パッシブ個体を need 体消費で段+1 / 上限段 (8-bは段2まで)
+
+  // パッシブ1個 = { family, tier(1|2), equipped(枠採用中か) }。個体は「持っているパッシブの
+  // 一覧(プール)」を passives 配列に持ち、そのうち equipped=true の最大4つだけがステに乗る。
+  // 旧8-a形式(4枠 [null|{family,tier}]) も正規化して取り込む(equipped 既定 true)。
+  function normalizePassives(arr) {
+    const pool = [];
+    let eq = 0;
+    for (const p of arr || []) {
+      if (!p || !p.family || !PASSIVE_DEFS[p.family]) continue;
+      const on = p.equipped !== false && eq < PASSIVE_SLOTS; // 4枠を超える採用は外す
+      if (on) eq++;
+      pool.push({ family: p.family, tier: Math.max(1, Math.min(2, p.tier || 1)), equipped: on });
+    }
+    return pool;
+  }
+  function countEquipped(ind) {
+    return ((ind && ind.passives) || []).reduce((n, p) => n + (p && p.equipped ? 1 : 0), 0);
+  }
+
+  // パッシブ集計。9種ステへの加算とメカニクス係数(生の合算)を返す。プール配列(equipped 判定)
+  // でも、旧4枠配列(プレイヤー側 [null|{family,tier}]、equipped 無し=採用扱い)でも受け付ける。
   function passiveBonus(passives) {
     const b = { hp: 0, atk: 0, def: 0, magic: 0, magicRes: 0, moveSpd: 0, atkSpd: 0, critRate: 0, critDmg: 0, erode: 0, grace: 0, greed: 0 };
     if (!passives) return b;
     for (const p of passives) {
       if (!p || !p.family) continue;
+      if (p.equipped === false) continue; // 採用していないパッシブはステに乗らない
       const def = PASSIVE_DEFS[p.family];
       if (!def) continue;
       const ti = Math.max(1, Math.min(2, p.tier || 1)) - 1; // 0=段1 / 1=段2
@@ -164,15 +202,99 @@
     return b;
   }
 
-  // デバッグ/付与用: 指定個体の指定枠へ系統+段をセット (family=null で外す)。変更を emit。
-  function setPassive(uid, slot, family, tier) {
+  // 解放時の付与: 個体の box から候補を引き、count個ぶん別ファミリーを抽選して段1で付与。
+  // 候補が無い箱は万能候補にフォールバック。毎回ばらつくよう抽選する(収集の意味づけ)。
+  function rollPassivesForBox(box) {
+    const cands = (PASSIVE_GRANT.boxFamilies[box] || PASSIVE_GRANT.boxFamilies.allround).slice();
+    const span = PASSIVE_GRANT.count.max - PASSIVE_GRANT.count.min + 1;
+    const n = Math.min(cands.length, PASSIVE_SLOTS, PASSIVE_GRANT.count.min + Math.floor(Math.random() * span));
+    const out = [];
+    for (let k = 0; k < n && cands.length; k++) {
+      const i = Math.floor(Math.random() * cands.length);
+      out.push({ family: cands.splice(i, 1)[0], tier: 1, equipped: true }); // 解放分は採用済みで出す
+    }
+    return out;
+  }
+
+  // === パッシブ プール操作 (取捨選択) =========================================
+  // 枠の採用/解除。採用は4枠まで。空き枠が無いと採用できない(外してから採用する)。
+  function setPassiveEquipped(uid, index, on) {
     const ind = indByUid(uid);
-    if (!ind || slot < 0 || slot >= PASSIVE_SLOTS) return false;
-    if (family && !PASSIVE_DEFS[family]) return false;
-    if (!ind.passives) ind.passives = [null, null, null, null];
-    ind.passives[slot] = family ? { family, tier: Math.max(1, Math.min(2, tier || 1)) } : null;
+    if (!ind || !ind.passives || !ind.passives[index]) return false;
+    if (on && !ind.passives[index].equipped && countEquipped(ind) >= PASSIVE_SLOTS) return false;
+    ind.passives[index].equipped = !!on;
     emit();
     return true;
+  }
+  // プールから1個を破棄 (取捨選択: 要らないパッシブを捨てる)。
+  function removePassive(uid, index) {
+    const ind = indByUid(uid);
+    if (!ind || !ind.passives || !ind.passives[index]) return false;
+    ind.passives.splice(index, 1);
+    emit();
+    return true;
+  }
+  // デバッグ/付与用: プールに1個追加 (空き枠があれば採用)。
+  function grantPassive(uid, family, tier) {
+    const ind = indByUid(uid);
+    if (!ind || !PASSIVE_DEFS[family]) return false;
+    if (!ind.passives) ind.passives = [];
+    ind.passives.push({ family, tier: Math.max(1, Math.min(2, tier || 1)), equipped: countEquipped(ind) < PASSIVE_SLOTS });
+    emit();
+    return true;
+  }
+
+  // === お気に入りロック (継承素材から保護) ====================================
+  function isLocked(uid) { const i = indByUid(uid); return !!(i && i.locked); }
+  function toggleLock(uid) {
+    const i = indByUid(uid);
+    if (!i) return false;
+    i.locked = !i.locked;
+    emit();
+    return i.locked;
+  }
+
+  // === 継承昇華 (ダブり個体を素材に段上げ) ====================================
+  // 継承素材になれる個体 = 対象以外で、指定ファミリーのパッシブを(採用/未採用問わず)持ち、
+  // ロックされておらず、編成中(deployed)でもないもの。誤って大事な個体を消さない保護。
+  function inheritMaterialUids(targetUid, family) {
+    return individuals
+      .filter((i) => i.uid !== targetUid && !i.locked && deployed.indexOf(i.uid) < 0 &&
+        (i.passives || []).some((p) => p && p.family === family))
+      .map((i) => i.uid);
+  }
+  // 対象個体の各パッシブについて、昇華の可否情報を返す(UI用)。
+  function inheritInfo(uid) {
+    const ind = indByUid(uid);
+    if (!ind || !ind.passives) return [];
+    return ind.passives.map((p, index) => {
+      const mats = inheritMaterialUids(uid, p.family);
+      const atMax = p.tier >= INHERIT.maxTier; // 段2=頭打ち(段3効果は未実装=8-c)
+      return {
+        index, family: p.family, tier: p.tier, equipped: !!p.equipped,
+        name: PASSIVE_DEFS[p.family] ? PASSIVE_DEFS[p.family].name : p.family,
+        matCount: mats.length, need: INHERIT.need, atMax,
+        canUpgrade: !atMax && mats.length >= INHERIT.need,
+      };
+    });
+  }
+  // 昇華実行: 対象個体の index のパッシブを段+1。段上限/素材不足ならfalse。
+  // 成功時、素材 need 体を消費(individuals から削除)して emit。
+  function inheritUpgrade(uid, index) {
+    const ind = indByUid(uid);
+    if (!ind || !ind.passives || !ind.passives[index]) return { ok: false, reason: 'なし' };
+    const p = ind.passives[index];
+    if (p.tier >= INHERIT.maxTier) return { ok: false, reason: '段' + INHERIT.maxTier + 'が上限 (段3は今後実装)' };
+    const mats = inheritMaterialUids(uid, p.family);
+    if (mats.length < INHERIT.need) return { ok: false, reason: '素材不足' };
+    const consume = mats.slice(0, INHERIT.need);
+    for (const muid of consume) {
+      const k = individuals.findIndex((i) => i.uid === muid);
+      if (k >= 0) individuals.splice(k, 1);
+    }
+    p.tier += 1;
+    emit();
+    return { ok: true, family: p.family, tier: p.tier, consumed: consume.length };
   }
 
   // === 9種ステータス: ロール別テンプレで自動算出 =================================
@@ -417,7 +539,8 @@
         uid: i.uid, num: i.num, speciesId: i.speciesId,
         ivs: { hp: i.ivs.hp, atk: i.ivs.atk, def: i.ivs.def, spd: i.ivs.spd },
         rank: i.rank, level: i.level, xp: i.xp, skillStage: i.skillStage,
-        passives: (i.passives || []).slice(),
+        passives: (i.passives || []).map((p) => p && ({ family: p.family, tier: p.tier, equipped: p.equipped !== false })),
+        locked: !!i.locked,
       })),
       shards: Object.assign({}, shards),
       seen: Object.assign({}, seen),
@@ -434,7 +557,8 @@
         uid: i.uid, num: i.num, speciesId: i.speciesId,
         ivs: Object.assign({ hp: 1, atk: 1, def: 1, spd: 1 }, i.ivs || {}),
         rank: i.rank || '並', level: i.level || 1, xp: i.xp || 0, skillStage: i.skillStage || 1,
-        passives: (i.passives || [null, null, null, null]).slice(),
+        passives: normalizePassives(i.passives), // 旧4枠形式も pool 形式へ正規化して取り込む
+        locked: !!i.locked,
       });
     }
     for (const k of Object.keys(shards)) delete shards[k];
@@ -468,11 +592,22 @@
     dumpSpecies, // デバッグ: 設計書タグ一覧
     makeIndividual,
     statsOf,
-    // パッシブ (STEP8-a)
+    // パッシブ (STEP8-a/8-b)
     PASSIVE_DEFS, // 8系統の定義 (UI表示・加算値)
-    PASSIVE_SLOTS, // 1個体の枠数 (=4)
-    passiveBonus, // 4枠配列 → ステ加算/メカニクス係数の合算 (プレイヤー側でも使う)
-    setPassive, // デバッグ/付与: uid の slot に 系統+段 をセット
+    PASSIVE_SLOTS, // 採用できる枠数 (=4)
+    PASSIVE_GRANT, // 解放時付与の調整値 (箱→候補 / 個数)
+    INHERIT, // 昇華の調整値 (素材数 / 段上限)
+    passiveBonus, // パッシブ配列 → ステ加算/メカニクス係数の合算 (プレイヤー側でも使う)
+    countEquipped, // 個体の採用中パッシブ数
+    grantPassive, // 付与: プールに1個追加 (空き枠なら採用)
+    setPassiveEquipped, // 取捨選択: 枠の採用/解除 (4枠まで)
+    removePassive, // 取捨選択: プールから1個破棄
+    // ロック / 継承昇華 (STEP8-b)
+    isLocked,
+    toggleLock,
+    inheritInfo, // 対象個体の各パッシブの昇華可否 (UI用)
+    inheritMaterialUids, // 指定ファミリーの継承素材候補 uid
+    inheritUpgrade, // 昇華実行 (素材消費 → 段+1)
     // 経験値・レベル
     expValueFor, // 敵idの付与経験値
     awardDeployedExp, // 編成中の全個体に経験値分配 → レベルup uid配列

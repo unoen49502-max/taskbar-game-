@@ -346,6 +346,7 @@
       #stageselect,
       #mapwindow,
       #fusewindow,
+      #inheritwindow,
       #settings {
         background: none;
         border: 12px solid transparent;
@@ -712,6 +713,26 @@
         box-shadow: inset 0 0 0 2px rgba(255, 121, 180, 0.45);
       }
 
+      /* ===== パッシブ昇華・枠ウィンドウ (合成窓と同じ作り) ===== */
+      #inheritwindow {
+        position: fixed; left: 0; bottom: 96px;
+        width: 284px; height: min(500px, calc(100vh - 104px));
+        box-sizing: border-box; display: none; flex-direction: column; z-index: 70;
+      }
+      #ihClose { background: transparent; border: none; font-size: 15px; cursor: pointer; color: #fff; text-shadow: 1px 1px 0 #a8316e; }
+      .ihChips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+      .ihChip {
+        font-size: 10px; padding: 3px 6px; border: none; border-radius: 5px; cursor: pointer;
+        background: rgba(23, 61, 45, 0.6); color: #eafaf0; box-shadow: inset 0 0 0 1px rgba(255, 121, 180, 0.25);
+      }
+      .ihChip.sel { background: rgba(255, 121, 180, 0.35); box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.8); }
+      .ihHead { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 2px 4px; }
+      .ihName { font-weight: 800; color: #ffe7f2; flex: 1; }
+      .ihSlots { font-size: 11px; color: #9fd9c0; }
+      .ihTier { min-width: 64px; font-size: 11px; color: #cfe9da; }
+      .ihTier.on { color: #ffd24b; font-weight: 700; }
+      .ihMax { font-size: 10px; color: #9aa6a2; font-style: italic; }
+
       /* ===== serpentine world map (inside the window) ===== */
       .ssMap {
         position: relative;
@@ -822,6 +843,7 @@
     <script src="inventory.js"></script>
     <script src="stageselect.js"></script>
     <script src="fusewindow.js"></script>
+    <script src="inheritwindow.js"></script>
     <script src="offline.js"></script>
     <script src="settings.js"></script>
     <script src="loop.js"></script>

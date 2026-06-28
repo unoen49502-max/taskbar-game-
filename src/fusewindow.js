@@ -76,7 +76,9 @@
           '<div class="fwResSub">を入手！</div></div>' +
         '</div>'
       : '<div class="fwHint">同レアを ' + need + ' 個集めると合成できます。<br>ロック中・装着中は素材になりません。</div>';
-    body.innerHTML = '<div class="fwIntro">同レア ' + need + ' 個 → 1段上 1個</div>' + rows + result;
+    // 下の余白に工房の背景イラストを飾る (margin-top:auto で下端に寄せ、文字とは被らない)
+    body.innerHTML = '<div class="fwIntro">同レア ' + need + ' 個 → 1段上 1個</div>' + rows + result +
+      '<div class="fwArt" aria-hidden="true"></div>';
     body.querySelectorAll('.fw-fuse').forEach((b) => {
       b.addEventListener('click', () => {
         const made = Eq.fuse(b.dataset.fuse);

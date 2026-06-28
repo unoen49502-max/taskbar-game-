@@ -235,7 +235,9 @@
       rows += '<div class="ihLegRow">' +
         '<span class="ihBadge" style="background:' + col + '">' + defs[f].short + '</span>' +
         '<b class="ihLegName">' + defs[f].name + '</b>' +
-        '<span class="ihLegEff">' + C.passiveTierLabel(1) + ': ' + C.passiveEffectAt(f, 1) + '<br>' + C.passiveTierLabel(2) + ': ' + C.passiveEffectAt(f, 2) + '</span>' +
+        '<span class="ihLegEff">' + C.passiveTierLabel(1) + ': ' + C.passiveEffectAt(f, 1) + '<br>' +
+          C.passiveTierLabel(2) + ': ' + C.passiveEffectAt(f, 2) + '<br>' +
+          '<span class="ihLeg3">' + C.passiveTierLabel(3) + ': ' + C.passiveEffectAt(f, 3) + '</span></span>' +
         '</div>';
     }
     return '<button class="ihLegToggle" data-legtog>' + (legendOpen ? '▼' : '▶') + ' パッシブの効果一覧</button>' +

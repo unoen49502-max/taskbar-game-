@@ -1282,6 +1282,11 @@ class BattleScene extends Phaser.Scene {
       erodeMul: stats.erodeMul != null ? stats.erodeMul : 1, // パッシブ蝕み: 状態異常 強度/持続
       graceMul: stats.graceMul != null ? stats.graceMul : 1, // パッシブ慈雨: 回復・支援量
       greedMul: stats.greedMul != null ? stats.greedMul : 1, // パッシブ強欲: ドロップ/欠片 (暫定)
+      t3: stats.tier3 || {}, // ★3条件効果フラグ {power,guard,vigor,...}
+      combo: 0, comboTimer: 0, // フルパワー★3: 連続ヒット数とリセット用タイマー
+      swiftTimer: 0, swiftBurst: 0, // はやあし★3: バースト周期/残り時間
+      hasteMul: 1, // はやあし★3バースト中の攻撃CT加速 (1=通常。毎フレーム再計算)
+      moveBurstMul: 1, // はやあし★3バースト中の移動加速 (1=通常)
       lungeMul: 1, // 踏み込み量の倍率 (種族で差別化)
       moveVel: 0, // 現在の接近速度 (加速して詰めるためのイージング用)
       vx: 0, // knockback velocity (world units/sec), decays via friction
@@ -1360,6 +1365,7 @@ class BattleScene extends Phaser.Scene {
       erodeMul: s.erodeMul != null ? s.erodeMul : 1,
       graceMul: s.graceMul != null ? s.graceMul : 1,
       greedMul: s.greedMul != null ? s.greedMul : 1,
+      tier3: s.tier3 || {}, // ★3条件効果フラグ
       // 攻撃頻度(atkSpd)を攻撃クールタイムに変換。速いほど短い間隔。
       cooldown: Phaser.Math.Clamp(1.4 - s.atkSpd * 0.04, 0.4, 1.6),
     };
@@ -1421,6 +1427,7 @@ class BattleScene extends Phaser.Scene {
         a.maxHp = ns.maxHp; a.atk = ns.atk; a.def = ns.def; a.magic = ns.magic; a.magicRes = ns.magicRes;
         a.critRate = ns.critRate; a.critDmg = ns.critDmg;
         a.erodeMul = ns.erodeMul; a.graceMul = ns.graceMul; a.greedMul = ns.greedMul;
+        a.t3 = ns.tier3 || {};
         a.baseInterval = ns.cooldown; // 俊敏パッシブで攻撃間隔が縮む
         if (a.hp > a.maxHp) a.hp = a.maxHp;
       }
@@ -1870,6 +1877,7 @@ class BattleScene extends Phaser.Scene {
       this.stepEnter(dt); // walk in from the left edge (camera held)
     } else if (this.state === 'fighting') {
       this.stepKnockback(dt); // integrate launch velocity + hop first
+      this.tickTier3(dt); // ★3条件効果(連続ヒット減衰/加速バースト/低HP回復)の時間処理
       this.stepBattle(dt); // group brawl: each unit chases its nearest target and strikes
     } else if (this.state === 'clear') {
       this.timer -= dt; // hold on the STAGE CLEAR celebration, then walk off
@@ -2048,7 +2056,7 @@ class BattleScene extends Phaser.Scene {
       // 再設置)。加えて、攻撃手段ゼロを補うため弱い魔法弾も撃つ(設置とは独立したCT)。
       if (h.setter) {
         if (h !== this.player) this.holdFormation(h, dt);
-        h.cooldown -= dt * h.slowMul;
+        h.cooldown -= dt * h.slowMul * (h.hasteMul || 1);
         if (this.isOnScreen(h)) {
           if (!h.activeField || h.activeField.life <= 0) { this.triggerAttackMotion(h); this.placeField(h); }
           this.supportShot(h);
@@ -2060,7 +2068,7 @@ class BattleScene extends Phaser.Scene {
         this.holdFormation(h, dt);
         continue;
       }
-      h.cooldown -= dt * h.slowMul; // 鈍足エリア内は攻撃も遅くなる
+      h.cooldown -= dt * h.slowMul * (h.hasteMul || 1); // 鈍足で遅く / はやあし★3バーストで速く
       const t = h.target;
       // orb(遠隔/後衛): 後方の持ち場をキープしたまま、射程内の敵へ弾を撃つ。前に出ない。
       if (h.ranged) {
@@ -2086,7 +2094,7 @@ class BattleScene extends Phaser.Scene {
         if (!this.isRecoiling(h)) {
           // 初速(speed×startFrac)から加速して詰める。0から這わず・急発進もしない。
           h.moveVel = Math.min(h.speed, Math.max(h.moveVel || 0, h.speed * MOVE.startFrac) + MOVE.accel * dt);
-          let step = Math.sign(gap) * Math.min(h.moveVel * dt * h.slowMul, Math.abs(gap) - h.attackRange);
+          let step = Math.sign(gap) * Math.min(h.moveVel * dt * h.slowMul * (h.moveBurstMul || 1), Math.abs(gap) - h.attackRange);
           // プレイヤーは後方に敵がいる間は前進しない (置き去り防止)。後退は許可するので、
           // 後ろの敵が最寄りになれば振り向いて倒し、片付いたら再び前進する。
           if (h === this.player && step > 0 && this.hasEnemyBehind()) step = 0;
@@ -2150,6 +2158,33 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
+  // ★3条件効果の毎フレーム処理 (味方側のみ)。連続ヒットの減衰・はやあし加速バースト・
+  // タフの低HP小回復。effect量は collection の PASSIVE_DEFS.*.t3 (変数管理) を参照。
+  tickTier3(dt) {
+    const PD = window.Collection && window.Collection.PASSIVE_DEFS;
+    if (!PD) return;
+    for (const u of this.actors()) {
+      if (!u || !u.t3) continue;
+      // フルパワー★3: 一定時間ヒットが無ければ連続ヒット数をリセット
+      if (u.comboTimer > 0) { u.comboTimer -= dt; if (u.comboTimer <= 0) u.combo = 0; }
+      // はやあし★3: 周期ごとに一定時間バースト(攻撃CT/移動を加速)
+      if (u.t3.swift) {
+        const st = PD.swift.t3;
+        u.swiftTimer -= dt;
+        if (u.swiftTimer <= 0) {
+          u.swiftBurst = st.dur; u.swiftTimer = st.period;
+          this.spawnBonusPopup(this.worldToScreenX(u.worldX), SPRITE_BASELINE_Y - 42, '加速!', '#7be0ff');
+        }
+        if (u.swiftBurst > 0) { u.swiftBurst -= dt; u.hasteMul = st.haste; u.moveBurstMul = st.moveMul; }
+        else { u.hasteMul = 1; u.moveBurstMul = 1; }
+      } else { u.hasteMul = 1; u.moveBurstMul = 1; }
+      // タフ★3: 低HP時に毎秒わずかに自動回復 (粘り)
+      if (u.t3.vigor && u.hp > 0 && u.maxHp && u.hp / u.maxHp <= PD.vigor.t3.loHp) {
+        u.hp = Math.min(u.maxHp, u.hp + u.maxHp * PD.vigor.t3.regenPerSec * dt);
+      }
+    }
+  }
+
   // 攻撃の実行 (skillType で分岐する1か所)。ここを差し替えれば field/ult の本来の
   // 挙動も後から足しやすい。クールタイムと攻撃モーションは共通でリセット。
   performAttack(attacker, victim) {
@@ -2194,6 +2229,14 @@ class BattleScene extends Phaser.Scene {
     const raw = power * mul;
     // 軽減カーブ: 耐性が高いほど通りにくいが、最低 minFrac は必ず通す(完全無効化を防ぐ)
     let dmg = Math.max(raw * COMBAT_CALC.minFrac, raw * (COMBAT_CALC.mitK / (COMBAT_CALC.mitK + resist)));
+    // ★3条件効果 (与ダメ側)。PD = パッシブ定義 (効果量は collection 側で変数管理)。
+    const PD = window.Collection && window.Collection.PASSIVE_DEFS;
+    if (PD && attacker.t3) {
+      // フルパワー★3: 現在の連続ヒット数に応じてダメージ加速 (上限あり)
+      if (attacker.t3.power) dmg *= 1 + Math.min((attacker.combo || 0) * PD.power.t3.perHit, PD.power.t3.max);
+      // しんしょく★3: 状態異常(鈍足エリア)中の敵への与ダメUP
+      if (attacker.t3.erode && victim.slowMul != null && victim.slowMul < 1) dmg *= 1 + PD.erode.t3.bonus;
+    }
     // クリティカル: critRate% で発生し、ダメージに critDmg(倍率)を乗算 (物理/魔法どちらも)
     const crit = Math.random() * 100 < (attacker.critRate || 0);
     if (crit) dmg *= (attacker.critDmg || 150) / 100;
@@ -2203,8 +2246,17 @@ class BattleScene extends Phaser.Scene {
   // 命中処理: ダメージ・被弾リアクション・エフェクト・ノックバック・ヒットスタン。
   // 近接でも遠隔(着弾時)でも共通で使う。攻撃側の前進はここではしない(隊列維持)。
   applyHit(attacker, victim, dmg, kbOverride, crit) {
+    // ★3条件効果 (被ダメ側)。てっぺき=一定割合カット / タフ=低HP時カット。軽減したら青く光らせる。
+    const PD = window.Collection && window.Collection.PASSIVE_DEFS;
+    let mitigated = false;
+    if (PD && victim.t3) {
+      if (victim.t3.guard) { dmg = Math.max(1, Math.round(dmg * (1 - PD.guard.t3.cut))); mitigated = true; }
+      if (victim.t3.vigor && victim.maxHp && victim.hp / victim.maxHp <= PD.vigor.t3.loHp) {
+        dmg = Math.max(1, Math.round(dmg * (1 - PD.vigor.t3.cut))); mitigated = true;
+      }
+    }
     victim.hp -= dmg;
-    this.flash(victim.sprite, crit ? 0xffe066 : 0xff6666); // クリは黄色く強く光らせる
+    this.flash(victim.sprite, crit ? 0xffe066 : (mitigated ? 0x66aaff : 0xff6666)); // クリ=黄 / 軽減=青 / 通常=赤
     if (crit) this.spawnCritPopup(victim, dmg); // クリだけダメージ数字を大きく表示
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
@@ -2228,6 +2280,14 @@ class BattleScene extends Phaser.Scene {
     const stunCeil = Math.max(victim.cooldown, KNOCK.stunCap);
     victim.cooldown = Math.min(victim.cooldown + KNOCK.stunExtend, stunCeil);
     victim.cooldownMax = Math.max(victim.cooldownMax, victim.cooldown); // バー整合(無制限に伸びない)
+    // ★3条件効果 (攻撃側のヒット時)。フルパワー=連続ヒット数を加算 / ねらいうち=クリ時に小回復。
+    if (PD && attacker.t3) {
+      if (attacker.t3.power) { attacker.combo = (attacker.combo || 0) + 1; attacker.comboTimer = PD.power.t3.window; }
+      if (crit && attacker.t3.crit && attacker.hp > 0) {
+        attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.round(attacker.maxHp * PD.crit.t3.healFrac));
+        this.flash(attacker.sprite, 0x66ff99); // 回復を緑で示す
+      }
+    }
     if (victim.hp <= 0) this.onDefeated(victim);
   }
 
@@ -2347,16 +2407,20 @@ class BattleScene extends Phaser.Scene {
       const t = attacker.target;
       cx = t && this.fieldTargetAlive(t) ? t.worldX : attacker.worldX + attacker.facing * FIELD.slowAheadX;
     }
+    // パッシブ反映: 慈雨(grace)=回復量↑ / 蝕み(erode)=鈍足エリアの持続↑。
+    // さらに ちりょう★3 = 回復エリアの持続・範囲を延長 (設置者のフラグで上書き)。
+    const PD = window.Collection && window.Collection.PASSIVE_DEFS;
+    const graceT3 = kind === 'heal' && attacker.t3 && attacker.t3.grace && PD ? PD.grace.t3 : null;
+    const erodeMul = kind === 'slow' ? (attacker.erodeMul || 1) : 1;
+    const dur = cfg.duration * erodeMul * (graceT3 ? graceT3.durMul : 1);
+    const radius = cfg.radius * (graceT3 ? graceT3.radiusMul : 1);
     // 仮表示: 地面に楕円(塗り＋外周リングで境界をはっきり)。回復=ミント/鈍足=紫。
     const gfx = this.add
-      .ellipse(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 2, cfg.radius * 2, FIELD.bandH, cfg.color, cfg.fillAlpha)
+      .ellipse(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 2, radius * 2, FIELD.bandH, cfg.color, cfg.fillAlpha)
       .setStrokeStyle(FIELD.ringW, cfg.ring, cfg.ringAlpha)
       .setDepth(FIELD.depth);
-    // パッシブ反映: 慈雨(grace)=回復量↑ / 蝕み(erode)=鈍足エリアの持続↑ (設置者の係数で上書き)。
-    const erodeMul = kind === 'slow' ? (attacker.erodeMul || 1) : 1;
-    const dur = cfg.duration * erodeMul;
     const f = {
-      x: cx, kind, enemySide, radius: cfg.radius, life: dur, maxLife: dur, gfx,
+      x: cx, kind, enemySide, radius: radius, life: dur, maxLife: dur, gfx,
       hps: FIELD.heal.hps * (kind === 'heal' ? (attacker.graceMul || 1) : 1), // 回復エリアの毎秒回復量
     };
     attacker.activeField = f; // 設置者は同時に1つだけ (消えるまで再設置しない)
@@ -2542,6 +2606,7 @@ class BattleScene extends Phaser.Scene {
     ally.critRate = ns.critRate;
     ally.critDmg = ns.critDmg;
     ally.erodeMul = ns.erodeMul; ally.graceMul = ns.graceMul; ally.greedMul = ns.greedMul;
+    ally.t3 = ns.tier3 || {};
     ally.baseInterval = ns.cooldown;
     ally.hp = ns.maxHp; // レベルアップで全回復
     this.spawnLevelPopup(ally);
@@ -2596,6 +2661,12 @@ class BattleScene extends Phaser.Scene {
     AttackFx.shock(this, x, SPRITE_BASELINE_Y - 24, { scale: 3 });
   }
 
+  // 編成(プレイヤー＋ダウンしていない仲間)に、指定★3系統を持つ個体がいるか。
+  partyHasT3(fam) {
+    if (this.player && this.player.t3 && this.player.t3[fam]) return true;
+    return !!(this.allies && this.allies.some((a) => a.t3 && a.t3[fam] && !(a.downTimer > 0)));
+  }
+
   onDefeated(victim) {
     const ei = this.enemies.indexOf(victim);
     if (ei >= 0) {
@@ -2614,6 +2685,12 @@ class BattleScene extends Phaser.Scene {
         } else {
           const got = window.Collection.recordDefeat(foeId);
           if (got > 0) this.spawnShardPopup(dropX, dropY, got);
+        }
+        // ハイラック★3: 編成にいると撃破時 確率で追加ドロップ (対応メカニクスの効くところだけ)
+        const greedT3 = window.Collection.PASSIVE_DEFS && window.Collection.PASSIVE_DEFS.greed.t3;
+        if (greedT3 && this.partyHasT3('greed') && Math.random() < greedT3.extraRate && window.Collection.addShards) {
+          const extra = window.Collection.addShards(foeId, 1);
+          if (extra > 0) this.spawnShardPopup(dropX, dropY - 16, extra);
         }
       }
       this.gainXp(LEVEL.xpPerKill); // 主人公の XP -> level up (raises HP/ATK)
@@ -2703,6 +2780,10 @@ class BattleScene extends Phaser.Scene {
     p.maxHp = PLAYER_STATS.maxHp + (lvl - 1) * LEVEL.hpPerLevel + pb.hp; // HP=素+レベル+パッシブ(装備にhp無し)
     p.atk = PLAYER_STATS.atk + (lvl - 1) * LEVEL.atkPerLevel + b('atk') + pb.atk;
     p.def = PLAYER_STATS.def + b('def') + pb.def;
+    // ★3条件効果フラグ。てっぺき★3=防御の一部を攻撃へ還元 (派生ステ)。
+    p.t3 = (window.Collection && window.Collection.passiveTier3) ? window.Collection.passiveTier3(this.playerPassives) : {};
+    const guardT3 = window.Collection && window.Collection.PASSIVE_DEFS.guard.t3;
+    if (p.t3.guard && guardT3) p.atk += Math.round(p.def * guardT3.convFrac);
     p.magic = PLAYER_STATS.magic + b('magic') + pb.magic;
     p.magicRes = PLAYER_STATS.magicRes + b('magicRes') + pb.magicRes;
     p.critRate = PLAYER_STATS.critRate + b('critRate') + pb.critRate;

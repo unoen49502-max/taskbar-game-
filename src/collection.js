@@ -139,20 +139,40 @@
   // 5系統(剛力/鉄壁/頑健/俊敏/痛打)は9種ステへ直反映。蝕み/慈雨/強欲は対応メカニクスへ反映
   // (薄い箇所は数値だけ保持。本格化は段3〜4)。
   // name/short は「表示名」マッピング (プレイヤーに見える名前)。内部キー(power 等)は不変。
-  // 表示名だけ世界観に合うポップな呼称へ。ここ1箇所を変えれば全UIに反映される。
+  // stats/special = ★1/★2 の数値効果 [★1,★2]。★3 で値は据え置き(★2と同値を継続: passiveBonus
+  // が tier を2でクランプ)、加えて t3 の「条件・複合効果」が乗る。t3 = ★3効果の説明＋効果量
+  // (8-c)。効果量は変数管理。★3の実処理は game.js が t3 のパラメータを読んで行う(分岐は1箇所)。
   const PASSIVE_DEFS = {
-    power: { name: 'フルパワー', short: 'フ', stats: { atk: [4, 10] } }, // 攻撃力↑
-    guard: { name: 'てっぺき', short: 'て', stats: { def: [3, 8] } }, // 物理防御↑
-    vigor: { name: 'タフ', short: 'タ', stats: { hp: [30, 80] } }, // 最大HP↑
-    swift: { name: 'はやあし', short: 'は', stats: { atkSpd: [2, 5], moveSpd: [1, 2] } }, // 攻撃速度(+移動)↑
-    crit: { name: 'ねらいうち', short: 'ね', stats: { critRate: [4, 10], critDmg: [15, 40] } }, // クリ率/倍率↑
-    erode: { name: 'しんしょく', short: 'し', special: { erode: [0.25, 0.6] } }, // 状態異常の強度/持続↑
-    grace: { name: 'ちりょう', short: 'ち', special: { grace: [0.25, 0.6] } }, // 回復・支援量↑
-    greed: { name: 'ハイラック', short: 'ハ', special: { greed: [0.2, 0.5] } }, // ドロップ/欠片↑(暫定保持)
+    power: { name: 'フルパワー', short: 'フ', stats: { atk: [4, 10] }, // 攻撃力↑
+      t3: { text: '連続ヒットでダメージUP(最大+60%)', perHit: 0.08, max: 0.6, window: 2.0 } },
+    guard: { name: 'てっぺき', short: 'て', stats: { def: [3, 8] }, // 物理防御↑
+      t3: { text: '被ダメ-15% ／ 防御の50%を攻撃に加算', cut: 0.15, convFrac: 0.5 } },
+    vigor: { name: 'タフ', short: 'タ', stats: { hp: [30, 80] }, // 最大HP↑
+      t3: { text: 'HP30%以下で被ダメ-35% ＋ 小回復', loHp: 0.3, cut: 0.35, regenPerSec: 0.01 } },
+    swift: { name: 'はやあし', short: 'は', stats: { atkSpd: [2, 5], moveSpd: [1, 2] }, // 攻撃速度(+移動)↑
+      t3: { text: '8秒ごとに3秒 加速(攻撃/移動UP)', period: 8, dur: 3, haste: 1.7, moveMul: 1.4 } },
+    crit: { name: 'ねらいうち', short: 'ね', stats: { critRate: [4, 10], critDmg: [15, 40] }, // クリ率/倍率↑
+      t3: { text: 'クリ時にHPを5%回復', healFrac: 0.05 } },
+    erode: { name: 'しんしょく', short: 'し', special: { erode: [0.25, 0.6] }, // 状態異常の強度/持続↑
+      t3: { text: '状態異常中の敵への与ダメ+30%', bonus: 0.3 } },
+    grace: { name: 'ちりょう', short: 'ち', special: { grace: [0.25, 0.6] }, // 回復・支援量↑
+      t3: { text: '回復エリアの持続+50% ／ 範囲+30%', durMul: 1.5, radiusMul: 1.3 } },
+    greed: { name: 'ハイラック', short: 'ハ', special: { greed: [0.2, 0.5] }, // ドロップ/欠片↑
+      t3: { text: '撃破時15%で追加ドロップ', extraRate: 0.15 } },
   };
   // 段(内部数値 1/2/3/4)の表示ラベル。「段N」→「★N」。内部数値は不変、表示だけ★に。
   function passiveTierLabel(tier) {
     return '★' + Math.max(1, tier || 1);
+  }
+  // 採用中(equipped)パッシブのうち ★3以上の系統フラグを返す。game.js が条件効果の有無判定に使う。
+  function passiveTier3(passives) {
+    const f = {};
+    if (!passives) return f;
+    for (const p of passives) {
+      if (!p || !p.family || p.equipped === false) continue;
+      if ((p.tier || 1) >= 3) f[p.family] = true;
+    }
+    return f;
   }
   // パッシブ効果の表示用ラベル (UIで「どんな効果か」を見せる)。
   const PASSIVE_STAT_LABEL = {
@@ -164,6 +184,7 @@
   function passiveEffectAt(family, tier) {
     const def = PASSIVE_DEFS[family];
     if (!def) return '';
+    if ((tier || 1) >= 3 && def.t3) return def.t3.text; // ★3 = 条件・複合効果の説明
     const ti = Math.max(1, Math.min(2, tier || 1)) - 1;
     const parts = [];
     if (def.stats) for (const k in def.stats) {
@@ -192,7 +213,7 @@
       allround: ['power', 'guard', 'vigor', 'swift', 'crit', 'erode', 'grace', 'greed'], // 万能 → 全般(縛り緩め)
     },
   };
-  const INHERIT = { need: 2, maxTier: 2 }; // 昇華: 同パッシブ個体を need 体消費で段+1 / 上限段 (8-bは段2まで)
+  const INHERIT = { need: 2, maxTier: 3 }; // 昇華: 同パッシブ個体を need 体消費で段+1 / 上限段 (8-cで★3まで解禁)
 
   // パッシブ1個 = { family, tier(1|2), equipped(枠採用中か) }。個体は「持っているパッシブの
   // 一覧(プール)」を passives 配列に持ち、そのうち equipped=true の最大4つだけがステに乗る。
@@ -204,7 +225,7 @@
       if (!p || !p.family || !PASSIVE_DEFS[p.family]) continue;
       const on = p.equipped !== false && eq < PASSIVE_SLOTS; // 4枠を超える採用は外す
       if (on) eq++;
-      pool.push({ family: p.family, tier: Math.max(1, Math.min(2, p.tier || 1)), equipped: on });
+      pool.push({ family: p.family, tier: Math.max(1, Math.min(4, p.tier || 1)), equipped: on }); // 段は最大★4まで保持
     }
     return pool;
   }
@@ -414,10 +435,15 @@
       Math.round(STAT_BASE[key] * tpl[key] * rmul * (useLevel ? m : 1) * (ivv == null ? 1 : ivv));
     // パッシブ4枠の加算/係数を合算 (素ステ + パッシブ)。装備はメインのみなのでここでは乗せない。
     const pb = passiveBonus(ind.passives);
+    const t3 = passiveTier3(ind.passives); // ★3条件効果のフラグ(戦闘側で使用)
+    let atk = g('atk', true, iv.atk) + pb.atk; // 物理攻撃力
+    const def = g('def', true, iv.def) + pb.def; // 物理防御力
+    // てっぺき★3: 防御の一部を攻撃へ還元 (派生ステ。tooltip/戦闘で同じ値になるようここで合算)。
+    if (t3.guard && PASSIVE_DEFS.guard.t3) atk += Math.round(def * PASSIVE_DEFS.guard.t3.convFrac);
     return {
       hp: g('hp', true, iv.hp) + pb.hp,
-      atk: g('atk', true, iv.atk) + pb.atk, // 物理攻撃力
-      def: g('def', true, iv.def) + pb.def, // 物理防御力
+      atk: atk,
+      def: def,
       magic: g('magic', true, iv.atk) + pb.magic, // 魔法攻撃力
       magicRes: g('magicRes', true, iv.def) + pb.magicRes, // 魔法耐性
       moveSpd: g('moveSpd', false, iv.spd) + pb.moveSpd, // 移動速度 (レベル非依存)
@@ -428,6 +454,7 @@
       erodeMul: 1 + pb.erode,
       graceMul: 1 + pb.grace,
       greedMul: 1 + pb.greed,
+      tier3: t3, // ★3条件効果フラグ {power,guard,vigor,...}
     };
   }
 
@@ -656,6 +683,7 @@
     inheritUpgrade, // 昇華実行 (素材消費 → 段+1)
     passiveEffectAt, // 指定ファミリー・段の効果テキスト
     passiveTierLabel, // 段(数値) → 表示ラベル ★N
+    passiveTier3, // 採用中の★3系統フラグ {power,guard,...} (戦闘側で条件効果判定)
     // 経験値・レベル
     expValueFor, // 敵idの付与経験値
     awardDeployedExp, // 編成中の全個体に経験値分配 → レベルup uid配列

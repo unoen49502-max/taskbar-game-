@@ -56,9 +56,6 @@
     panel.innerHTML =
       // 閉じる: タイトルを中央寄せにするため別出しでパネル右上に固定 (一番大きいウィンドウの角)
       '<button id="invClose" title="閉じる">✕</button>' +
-      // 四隅のポップ装飾 (お花)
-      '<span class="corner tl"></span><span class="corner tr"></span>' +
-      '<span class="corner bl"></span><span class="corner br"></span>' +
       '<div id="invHeader"><span id="invTitle">インベントリ</span></div>' +
       // --- ヒーローパネル: 左に大きな立ち絵(主役)、右に装備＋ステータスを整理して配置 ---
       '<div id="invHero">' +

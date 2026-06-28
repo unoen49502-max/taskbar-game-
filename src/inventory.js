@@ -235,7 +235,8 @@
   function passiveSlotsText(ind) {
     const defs = (Collection && Collection.PASSIVE_DEFS) || {};
     const arr = (ind && ind.passives) || [];
-    const label = (p) => (defs[p.family] ? defs[p.family].name : p.family) + (p.tier || 1);
+    const tl = (t) => (Collection.passiveTierLabel ? Collection.passiveTierLabel(t) : '★' + (t || 1));
+    const label = (p) => (defs[p.family] ? defs[p.family].name : p.family) + tl(p.tier);
     const on = arr.filter((p) => p && p.equipped).map(label);
     const off = arr.filter((p) => p && !p.equipped).map((p) => '(' + label(p) + ')');
     if (!on.length && !off.length) return 'なし';
@@ -675,7 +676,7 @@
       : '';
     // パッシブ昇華・枠管理ウィンドウを開くツール行 (装備合成と同じ作りの別窓)。
     const tools = '<div class="invTools"><div class="toolRow">' +
-      '<button class="eqAction" data-inhopen>✨ パッシブ昇華・枠</button>' +
+      '<button class="eqAction" data-inhopen>✨ パッシブ パワーアップ・枠</button>' +
       '<span class="toolLbl">右クリックでロック</span>' +
       '</div></div>';
     let html = '';

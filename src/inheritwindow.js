@@ -21,7 +21,7 @@
     win = document.createElement('div');
     win.id = 'inheritwindow';
     win.innerHTML =
-      '<div id="fwHeader"><span id="fwTitle">パッシブ昇華・枠</span>' +
+      '<div id="fwHeader"><span id="fwTitle">パッシブ パワーアップ・枠</span>' +
       '<button id="ihClose" title="閉じる">✕</button></div>' +
       '<div id="fwBody"></div>';
     document.body.appendChild(win);
@@ -107,7 +107,7 @@
     // --- 主役のパッシブ一覧 (効果テキストつき・クリックで昇華対象に) ---
     const info = C.inheritInfo(selUid);
     if (selIdx != null && !info[selIdx]) selIdx = null;
-    let rows = '<div class="ihSecLbl">② パッシブ (クリックで昇華対象を選択)</div>';
+    let rows = '<div class="ihSecLbl">② パッシブ (クリックでパワーアップ対象を選択)</div>';
     if (!info.length) {
       rows += '<div class="fwHint">この個体はパッシブを持っていません。</div>';
     } else {
@@ -118,12 +118,12 @@
           ? '<button class="eqAction sm" data-eq="0" data-i="' + it.index + '">外す</button>'
           : '<button class="eqAction sm' + (equipped < slots ? '' : ' off') + '" data-eq="1" data-i="' + it.index + '"' + (equipped < slots ? '' : ' disabled') + '>採用</button>';
         const tag = it.atMax
-          ? '<span class="ihMax">段' + it.tier + '(最大)</span>'
+          ? '<span class="ihMax">' + C.passiveTierLabel(it.tier) + '(最大)</span>'
           : '<span class="ihCanTag' + (it.canUpgrade ? ' ok' : '') + '">素材 ' + it.matCount + '/' + it.need + '</span>';
         rows += '<div class="ihPass' + picked + '" data-sel="' + it.index + '">' +
           '<span class="ihBadge" style="background:' + col + '">' + (defs[it.family] ? defs[it.family].short : '?') + '</span>' +
           '<div class="ihPassMid">' +
-            '<div class="ihPassTop"><b>' + it.name + '</b> <span class="ihTier">段' + it.tier + '</span>' + (it.equipped ? '<span class="ihEq">採用中</span>' : '') + '</div>' +
+            '<div class="ihPassTop"><b>' + it.name + '</b> <span class="ihTier">' + C.passiveTierLabel(it.tier) + '</span>' + (it.equipped ? '<span class="ihEq">採用中</span>' : '') + '</div>' +
             '<div class="ihEff">' + it.effectNow + '</div>' +
           '</div>' + tag + eqBtn +
           '</div>';
@@ -135,8 +135,8 @@
     if (selIdx != null && info[selIdx]) {
       const it = info[selIdx];
       if (it.atMax) {
-        preview = '<div class="ihPrev"><div class="ihSecLbl">③ 昇華</div>' +
-          '<div class="fwHint">この「' + it.name + '」は段' + it.tier + '（最大）です。<br>段3の効果は今後実装予定です。</div></div>';
+        preview = '<div class="ihPrev"><div class="ihSecLbl">③ パワーアップ</div>' +
+          '<div class="fwHint">この「' + it.name + '」は' + C.passiveTierLabel(it.tier) + '（最大）です。<br>' + C.passiveTierLabel(it.tier + 1) + 'の効果は今後実装予定です。</div></div>';
       } else {
         const mats = C.inheritMaterialList(selUid, it.family);
         // 消費される素材 = 手動選択(need 個) があればそれ、無ければ先頭から need 個
@@ -158,23 +158,23 @@
         }
         const enough = mats.length >= it.need;
         preview =
-          '<div class="ihPrev"><div class="ihSecLbl">③ 昇華プレビュー</div>' +
+          '<div class="ihPrev"><div class="ihSecLbl">③ パワーアップ プレビュー</div>' +
           '<div class="ihFlow">' +
             '<div class="ihCard">' + thumbHtml(sp ? sp.thumb : '', 'ihCardPic') +
               '<div class="ihCardName">' + (sp ? sp.name : '') + '</div>' +
-              '<div class="ihCardP" style="color:' + col + '">' + it.name + ' 段' + it.tier + '</div>' +
+              '<div class="ihCardP" style="color:' + col + '">' + it.name + ' ' + C.passiveTierLabel(it.tier) + '</div>' +
               '<div class="ihCardEff">' + it.effectNow + '</div></div>' +
             '<div class="ihArrowBig">→</div>' +
             '<div class="ihCard res">' + thumbHtml(sp ? sp.thumb : '', 'ihCardPic') +
               '<div class="ihCardName">' + (sp ? sp.name : '') + '</div>' +
-              '<div class="ihCardP" style="color:' + col + '">' + it.name + ' 段' + (it.tier + 1) + ' ✨</div>' +
+              '<div class="ihCardP" style="color:' + col + '">' + it.name + ' ' + C.passiveTierLabel(it.tier + 1) + ' ✨</div>' +
               '<div class="ihCardEff up">' + it.effectNext + '</div></div>' +
           '</div>' +
           '<div class="ihMatLbl">素材に使う個体 ' + Math.min(consume.length, it.need) + '/' + it.need +
             (auto && mats.length ? ' <span class="ihAuto">(自動選択中・クリックで指定)</span>' : '') + '</div>' +
           '<div class="ihMats">' + matPics + '</div>' +
           '<button class="eqAction big' + (enough ? ' go' : '') + '" data-up="' + it.index + '"' + (enough ? '' : ' disabled') + '>' +
-            (enough ? '✨ ' + it.name + ' を段' + (it.tier + 1) + 'へ昇華する' : '素材が足りません (' + mats.length + '/' + it.need + ')') +
+            (enough ? '✨ ' + it.name + ' を' + C.passiveTierLabel(it.tier + 1) + 'へパワーアップ' : '素材が足りません (' + mats.length + '/' + it.need + ')') +
           '</button>' +
           '</div>';
       }
@@ -218,8 +218,8 @@
       const chosen = [...matSel].filter((u) => eligible.has(u));
       const res = C.inheritUpgrade(selUid, idx, chosen.length ? chosen : null);
       msg = res.ok
-        ? '✨ ' + (defs[res.family] ? defs[res.family].name : res.family) + ' を段' + res.tier + 'へ昇華！ (素材 ' + res.consumed + '体を継承)'
-        : '昇華できません: ' + res.reason;
+        ? '✨ ' + (defs[res.family] ? defs[res.family].name : res.family) + ' を' + C.passiveTierLabel(res.tier) + 'へパワーアップ！ (素材 ' + res.consumed + '体)'
+        : 'パワーアップできません: ' + res.reason;
       matSel.clear();
       render();
     });
@@ -235,7 +235,7 @@
       rows += '<div class="ihLegRow">' +
         '<span class="ihBadge" style="background:' + col + '">' + defs[f].short + '</span>' +
         '<b class="ihLegName">' + defs[f].name + '</b>' +
-        '<span class="ihLegEff">段1: ' + C.passiveEffectAt(f, 1) + '<br>段2: ' + C.passiveEffectAt(f, 2) + '</span>' +
+        '<span class="ihLegEff">' + C.passiveTierLabel(1) + ': ' + C.passiveEffectAt(f, 1) + '<br>' + C.passiveTierLabel(2) + ': ' + C.passiveEffectAt(f, 2) + '</span>' +
         '</div>';
     }
     return '<button class="ihLegToggle" data-legtog>' + (legendOpen ? '▼' : '▶') + ' パッシブの効果一覧</button>' +

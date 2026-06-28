@@ -138,16 +138,22 @@
   // (1+合算 で倍率化): erode=状態異常の強度/持続 / grace=回復・支援量 / greed=ドロップ/欠片。
   // 5系統(剛力/鉄壁/頑健/俊敏/痛打)は9種ステへ直反映。蝕み/慈雨/強欲は対応メカニクスへ反映
   // (薄い箇所は数値だけ保持。本格化は段3〜4)。
+  // name/short は「表示名」マッピング (プレイヤーに見える名前)。内部キー(power 等)は不変。
+  // 表示名だけ世界観に合うポップな呼称へ。ここ1箇所を変えれば全UIに反映される。
   const PASSIVE_DEFS = {
-    power: { name: '剛力', short: '力', stats: { atk: [4, 10] } }, // 攻撃力↑
-    guard: { name: '鉄壁', short: '壁', stats: { def: [3, 8] } }, // 物理防御↑
-    vigor: { name: '頑健', short: '健', stats: { hp: [30, 80] } }, // 最大HP↑
-    swift: { name: '俊敏', short: '俊', stats: { atkSpd: [2, 5], moveSpd: [1, 2] } }, // 攻撃速度(+移動)↑
-    crit: { name: '痛打', short: '痛', stats: { critRate: [4, 10], critDmg: [15, 40] } }, // クリ率/倍率↑
-    erode: { name: '蝕み', short: '蝕', special: { erode: [0.25, 0.6] } }, // 状態異常の強度/持続↑
-    grace: { name: '慈雨', short: '慈', special: { grace: [0.25, 0.6] } }, // 回復・支援量↑
-    greed: { name: '強欲', short: '欲', special: { greed: [0.2, 0.5] } }, // ドロップ/欠片↑(暫定保持)
+    power: { name: 'フルパワー', short: 'フ', stats: { atk: [4, 10] } }, // 攻撃力↑
+    guard: { name: 'てっぺき', short: 'て', stats: { def: [3, 8] } }, // 物理防御↑
+    vigor: { name: 'タフ', short: 'タ', stats: { hp: [30, 80] } }, // 最大HP↑
+    swift: { name: 'はやあし', short: 'は', stats: { atkSpd: [2, 5], moveSpd: [1, 2] } }, // 攻撃速度(+移動)↑
+    crit: { name: 'ねらいうち', short: 'ね', stats: { critRate: [4, 10], critDmg: [15, 40] } }, // クリ率/倍率↑
+    erode: { name: 'しんしょく', short: 'し', special: { erode: [0.25, 0.6] } }, // 状態異常の強度/持続↑
+    grace: { name: 'ちりょう', short: 'ち', special: { grace: [0.25, 0.6] } }, // 回復・支援量↑
+    greed: { name: 'ハイラック', short: 'ハ', special: { greed: [0.2, 0.5] } }, // ドロップ/欠片↑(暫定保持)
   };
+  // 段(内部数値 1/2/3/4)の表示ラベル。「段N」→「★N」。内部数値は不変、表示だけ★に。
+  function passiveTierLabel(tier) {
+    return '★' + Math.max(1, tier || 1);
+  }
   // パッシブ効果の表示用ラベル (UIで「どんな効果か」を見せる)。
   const PASSIVE_STAT_LABEL = {
     atk: '攻撃力', def: '物理防御', hp: '最大HP', magic: '魔攻', magicRes: '魔防',
@@ -316,7 +322,7 @@
     const ind = indByUid(uid);
     if (!ind || !ind.passives || !ind.passives[index]) return { ok: false, reason: 'なし' };
     const p = ind.passives[index];
-    if (p.tier >= INHERIT.maxTier) return { ok: false, reason: '段' + INHERIT.maxTier + 'が上限 (段3は今後実装)' };
+    if (p.tier >= INHERIT.maxTier) return { ok: false, reason: '★' + INHERIT.maxTier + 'が上限 (★' + (INHERIT.maxTier + 1) + 'は今後実装)' };
     const eligible = inheritMaterialUids(uid, p.family);
     let consume;
     if (materialUids && materialUids.length) {
@@ -649,6 +655,7 @@
     inheritMaterialList, // 継承素材候補(サムネ/名前/Lv つき)
     inheritUpgrade, // 昇華実行 (素材消費 → 段+1)
     passiveEffectAt, // 指定ファミリー・段の効果テキスト
+    passiveTierLabel, // 段(数値) → 表示ラベル ★N
     // 経験値・レベル
     expValueFor, // 敵idの付与経験値
     awardDeployedExp, // 編成中の全個体に経験値分配 → レベルup uid配列

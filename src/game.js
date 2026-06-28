@@ -765,7 +765,11 @@ class BattleScene extends Phaser.Scene {
       depth: DEPTH.player, // main character always drawn in front of the others
     });
     if (restored && typeof restored.worldX === 'number') this.player.worldX = restored.worldX; // 前進位置を復元
-    this.applyPlayerStats(true); // 素ステ+レベル+装備でステータス確定 + 満タン
+    // メインキャラのパッシブ4枠 (仲間個体は Collection 側、メインは進行データに保存)。
+    this.playerPassives = (restored && Array.isArray(restored.playerPassives))
+      ? restored.playerPassives.slice(0, 4) : [null, null, null, null];
+    while (this.playerPassives.length < 4) this.playerPassives.push(null);
+    this.applyPlayerStats(true); // 素ステ+レベル+装備+パッシブでステータス確定 + 満タン
     // 装備の着脱でプレイヤーのステータスを即再計算 (装着が戦闘に反映される)
     if (window.Equipment && window.Equipment.onChange) {
       window.Equipment.onChange(() => this.applyPlayerStats(false));
@@ -863,8 +867,6 @@ class BattleScene extends Phaser.Scene {
       window.Collection.grantOrb('accmarl'); // dev: instant-recruit one ally
       this.syncParty();
     }
-
-
 
     // dev background-snapshot mode: hide every sprite/HUD so only the biome
     // background paints (used to grab each biome's battle backdrop for the map).
@@ -973,6 +975,7 @@ class BattleScene extends Phaser.Scene {
       defeated: this.defeated,
       stageKills: this.stageKills,
       worldX: this.player ? this.player.worldX : 0,
+      playerPassives: (this.playerPassives || []).slice(), // メインキャラのパッシブ4枠 (仲間は Collection 側)
     };
   }
 
@@ -1005,6 +1008,31 @@ class BattleScene extends Phaser.Scene {
     const amt = window.Collection.debugGrantAllShards(n == null ? 10 : n);
     this.showBanner('DEBUG  全仲間の欠片 +' + amt);
     return amt;
+  }
+
+  // debug: パッシブを付与/解除して動作確認する (正規入手は STEP8-b)。
+  //   who  : 'player' | 仲間の uid | 編成インデックス(0..)
+  //   slot : 0..3 (枠)
+  //   family: 'power'|'guard'|'vigor'|'swift'|'crit'|'erode'|'grace'|'greed' (null で外す)
+  //   tier : 1 | 2
+  // 例) TBHGame.debugSetPassive('player', 0, 'power', 2)  / TBHGame.debugSetPassive(0, 1, 'vigor', 2)
+  debugSetPassive(who, slot, family, tier) {
+    slot = slot || 0;
+    const label = (family && window.Collection && window.Collection.PASSIVE_DEFS && window.Collection.PASSIVE_DEFS[family])
+      ? window.Collection.PASSIVE_DEFS[family].name + (tier || 1) : '空';
+    if (who === 'player') {
+      if (!this.playerPassives) this.playerPassives = [null, null, null, null];
+      this.playerPassives[slot] = family ? { family, tier: tier || 1 } : null;
+      this.applyPlayerStats(false);
+      this.showBanner('DEBUG  主人公 枠' + (slot + 1) + '=' + label);
+      return true;
+    }
+    let uid = who;
+    if (typeof who === 'number') { const a = this.allies && this.allies[who]; uid = a && a.uid; }
+    if (!uid || !window.Collection || !window.Collection.setPassive) return false;
+    const ok = window.Collection.setPassive(uid, slot, family || null, tier || 1); // emit→syncParty で再計算
+    if (ok) this.showBanner('DEBUG  仲間 枠' + (slot + 1) + '=' + label);
+    return ok;
   }
 
   // --- player stats API (called from the DOM menu) ---
@@ -1251,6 +1279,9 @@ class BattleScene extends Phaser.Scene {
       ultWindup: 0, // 大技の溜め残り秒 (>0=溜め中。通常攻撃を止める)
       kbMul: 1, // 被ノックバック倍率 (重い=小, 軽い=大)。種族で差別化
       kbPower: 1, // 与ノックバック倍率 (重いキャラほど飛ばす)。種族で差別化
+      erodeMul: stats.erodeMul != null ? stats.erodeMul : 1, // パッシブ蝕み: 状態異常 強度/持続
+      graceMul: stats.graceMul != null ? stats.graceMul : 1, // パッシブ慈雨: 回復・支援量
+      greedMul: stats.greedMul != null ? stats.greedMul : 1, // パッシブ強欲: ドロップ/欠片 (暫定)
       lungeMul: 1, // 踏み込み量の倍率 (種族で差別化)
       moveVel: 0, // 現在の接近速度 (加速して詰めるためのイージング用)
       vx: 0, // knockback velocity (world units/sec), decays via friction
@@ -1325,8 +1356,12 @@ class BattleScene extends Phaser.Scene {
       magicRes: s.magicRes,
       critRate: s.critRate,
       critDmg: s.critDmg,
+      // パッシブ由来のメカニクス係数 (1=効果なし)。回復/状態異常エリア等で参照。
+      erodeMul: s.erodeMul != null ? s.erodeMul : 1,
+      graceMul: s.graceMul != null ? s.graceMul : 1,
+      greedMul: s.greedMul != null ? s.greedMul : 1,
       // 攻撃頻度(atkSpd)を攻撃クールタイムに変換。速いほど短い間隔。
-      cooldown: Phaser.Math.Clamp(1.4 - s.atkSpd * 0.04, 0.6, 1.6),
+      cooldown: Phaser.Math.Clamp(1.4 - s.atkSpd * 0.04, 0.4, 1.6),
     };
   }
 
@@ -1378,6 +1413,17 @@ class BattleScene extends Phaser.Scene {
     // 攻撃間隔(interval)も skillType の cdMul を反映 (flurry は速い等)。
     const seen = {};
     for (const a of this.allies) {
+      // 既存仲間の戦闘ステを最新の個体(レベル/パッシブ)から再計算。全回復はせず上限のみクランプ
+      // (パッシブ付与/変更が即反映される。emit経由で本関数が呼ばれる)。
+      const indNow = window.Collection.indByUid(a.uid);
+      if (indNow) {
+        const ns = this.allyStatsFor(indNow);
+        a.maxHp = ns.maxHp; a.atk = ns.atk; a.def = ns.def; a.magic = ns.magic; a.magicRes = ns.magicRes;
+        a.critRate = ns.critRate; a.critDmg = ns.critDmg;
+        a.erodeMul = ns.erodeMul; a.graceMul = ns.graceMul; a.greedMul = ns.greedMul;
+        a.baseInterval = ns.cooldown; // 俊敏パッシブで攻撃間隔が縮む
+        if (a.hp > a.maxHp) a.hp = a.maxHp;
+      }
       a.tierIndex = seen[a.tier] = (seen[a.tier] == null ? 0 : seen[a.tier] + 1);
       const sk = SKILLS[a.skill] || SKILLS[DEFAULT_SKILL];
       a.attackRange = a.ranged
@@ -2306,7 +2352,13 @@ class BattleScene extends Phaser.Scene {
       .ellipse(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 2, cfg.radius * 2, FIELD.bandH, cfg.color, cfg.fillAlpha)
       .setStrokeStyle(FIELD.ringW, cfg.ring, cfg.ringAlpha)
       .setDepth(FIELD.depth);
-    const f = { x: cx, kind, enemySide, radius: cfg.radius, life: cfg.duration, maxLife: cfg.duration, gfx };
+    // パッシブ反映: 慈雨(grace)=回復量↑ / 蝕み(erode)=鈍足エリアの持続↑ (設置者の係数で上書き)。
+    const erodeMul = kind === 'slow' ? (attacker.erodeMul || 1) : 1;
+    const dur = cfg.duration * erodeMul;
+    const f = {
+      x: cx, kind, enemySide, radius: cfg.radius, life: dur, maxLife: dur, gfx,
+      hps: FIELD.heal.hps * (kind === 'heal' ? (attacker.graceMul || 1) : 1), // 回復エリアの毎秒回復量
+    };
     attacker.activeField = f; // 設置者は同時に1つだけ (消えるまで再設置しない)
     this.fields.push(f);
   }
@@ -2337,7 +2389,7 @@ class BattleScene extends Phaser.Scene {
       for (const u of pool) {
         if (!u || u.hp <= 0) continue;
         if (Math.abs(u.worldX - f.x) > f.radius) continue;
-        if (f.kind === 'heal') u.hp = Math.min(u.maxHp, u.hp + FIELD.heal.hps * dt);
+        if (f.kind === 'heal') u.hp = Math.min(u.maxHp, u.hp + (f.hps != null ? f.hps : FIELD.heal.hps) * dt);
         else u.slowMul = Math.min(u.slowMul, FIELD.slow.mul); // 範囲内は鈍足
       }
     }
@@ -2489,6 +2541,8 @@ class BattleScene extends Phaser.Scene {
     ally.magicRes = ns.magicRes;
     ally.critRate = ns.critRate;
     ally.critDmg = ns.critDmg;
+    ally.erodeMul = ns.erodeMul; ally.graceMul = ns.graceMul; ally.greedMul = ns.greedMul;
+    ally.baseInterval = ns.cooldown;
     ally.hp = ns.maxHp; // レベルアップで全回復
     this.spawnLevelPopup(ally);
   }
@@ -2641,23 +2695,31 @@ class BattleScene extends Phaser.Scene {
     const lvl = this.level;
     const eq = (window.Equipment && window.Equipment.bonusTotals) ? window.Equipment.bonusTotals() : {};
     const b = (k) => eq[k] || 0;
+    // パッシブ4枠の加算 (メインキャラもパッシブを持つ)。素ステ + 装備 + パッシブ を合算。
+    const pb = (window.Collection && window.Collection.passiveBonus)
+      ? window.Collection.passiveBonus(this.playerPassives)
+      : { hp: 0, atk: 0, def: 0, magic: 0, magicRes: 0, moveSpd: 0, atkSpd: 0, critRate: 0, critDmg: 0, erode: 0, grace: 0, greed: 0 };
     const p = this.player;
-    p.maxHp = PLAYER_STATS.maxHp + (lvl - 1) * LEVEL.hpPerLevel; // HP は装備加算なし(affixにhp無し)
-    p.atk = PLAYER_STATS.atk + (lvl - 1) * LEVEL.atkPerLevel + b('atk');
-    p.def = PLAYER_STATS.def + b('def');
-    p.magic = PLAYER_STATS.magic + b('magic');
-    p.magicRes = PLAYER_STATS.magicRes + b('magicRes');
-    p.critRate = PLAYER_STATS.critRate + b('critRate');
-    p.critDmg = PLAYER_STATS.critDmg + b('critDmg');
-    // atkSpd → 攻撃間隔 (速いほど短い。素 + 装備)。攻撃が速くなる = 敵を倒すのが速くなる。
-    const atkSpd = (PLAYER_STATS.atkSpd || 0) + b('atkSpd');
+    p.maxHp = PLAYER_STATS.maxHp + (lvl - 1) * LEVEL.hpPerLevel + pb.hp; // HP=素+レベル+パッシブ(装備にhp無し)
+    p.atk = PLAYER_STATS.atk + (lvl - 1) * LEVEL.atkPerLevel + b('atk') + pb.atk;
+    p.def = PLAYER_STATS.def + b('def') + pb.def;
+    p.magic = PLAYER_STATS.magic + b('magic') + pb.magic;
+    p.magicRes = PLAYER_STATS.magicRes + b('magicRes') + pb.magicRes;
+    p.critRate = PLAYER_STATS.critRate + b('critRate') + pb.critRate;
+    p.critDmg = PLAYER_STATS.critDmg + b('critDmg') + pb.critDmg;
+    // atkSpd → 攻撃間隔 (速いほど短い。素 + 装備 + パッシブ)。攻撃が速くなる = 敵を倒すのが速くなる。
+    const atkSpd = (PLAYER_STATS.atkSpd || 0) + b('atkSpd') + pb.atkSpd;
     p.interval = Phaser.Math.Clamp(1.4 - atkSpd * 0.04, 0.4, 1.6);
     p.baseInterval = p.interval;
     if (p.cooldownMax < p.interval) p.cooldownMax = p.interval;
     if (p.cooldown > p.interval) p.cooldown = p.interval;
     // moveSpd → 接近速度を穏やかに上げる / knockback → 与ノックバック倍率(%加算)
-    p.speed = MOVE.PLAYER_SPEED * (1 + b('moveSpd') * 0.03);
+    p.speed = MOVE.PLAYER_SPEED * (1 + (b('moveSpd') + pb.moveSpd) * 0.03);
     p.kbPower = 1 + b('knockback') / 100;
+    // パッシブ蝕み/慈雨/強欲のメカニクス係数 (1=効果なし)。回復/状態異常エリア等で参照。
+    p.erodeMul = 1 + pb.erode;
+    p.graceMul = 1 + pb.grace;
+    p.greedMul = 1 + pb.greed;
     p.hp = heal ? p.maxHp : Math.min(p.hp, p.maxHp);
   }
 

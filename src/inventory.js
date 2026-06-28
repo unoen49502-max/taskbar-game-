@@ -230,6 +230,19 @@
     placeTip(rect);
   }
   // 仲間タブ: 個体ごとのツールチップ (Lv / ステータス / スキル / 編成状態)
+  // 個体のパッシブ4枠を「剛力2 / 頑健1 / 空 / 空」のように整形 (空枠も表示)。
+  function passiveSlotsText(ind) {
+    const defs = (Collection && Collection.PASSIVE_DEFS) || {};
+    const n = (Collection && Collection.PASSIVE_SLOTS) || 4;
+    const arr = (ind && ind.passives) || [];
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const p = arr[i];
+      out.push(p && defs[p.family] ? defs[p.family].name + (p.tier || 1) : '空');
+    }
+    return out.join(' / ');
+  }
+
   function showPartyTip(uid, rect) {
     if (!tipEl) return;
     const ind = Collection.indByUid(uid);
@@ -252,6 +265,7 @@
       '<span class="statK">攻速</span><span>' + st.atkSpd + '</span>' +
       '<span class="statK">クリ</span><span>' + st.critRate + '% ×' + (st.critDmg / 100).toFixed(2) + '</span>' +
       '</div>' +
+      '<div class="tipMeta">パッシブ: ' + passiveSlotsText(ind) + '</div>' +
       '<div class="tipMeta">スキル: （未実装）</div>' +
       (cdSeconds() > 0
         ? '<div class="tipMeta">編成 ' + (dep ? slot + '番' : '外') +

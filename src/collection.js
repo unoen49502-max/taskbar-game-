@@ -130,6 +130,51 @@
   };
   const EXP = { base: 5, perRarity: 6 }; // 敵1体の付与経験値 = base + rarity*perRarity
 
+  // === パッシブ (STEP8-a: 器＋段1〜2の数値効果) ================================
+  // 各個体のパッシブ4枠に入る「系統＋段(1/2)」。8系統。段2は段1より強い。加算値/倍率は
+  // ここで一元管理(調整しやすい)。stats=9種ステへの直加算 [段1,段2]。special=メカニクス係数
+  // (1+合算 で倍率化): erode=状態異常の強度/持続 / grace=回復・支援量 / greed=ドロップ/欠片。
+  // 5系統(剛力/鉄壁/頑健/俊敏/痛打)は9種ステへ直反映。蝕み/慈雨/強欲は対応メカニクスへ反映
+  // (薄い箇所は数値だけ保持。本格化は段3〜4)。
+  const PASSIVE_DEFS = {
+    power: { name: '剛力', short: '力', stats: { atk: [4, 10] } }, // 攻撃力↑
+    guard: { name: '鉄壁', short: '壁', stats: { def: [3, 8] } }, // 物理防御↑
+    vigor: { name: '頑健', short: '健', stats: { hp: [30, 80] } }, // 最大HP↑
+    swift: { name: '俊敏', short: '俊', stats: { atkSpd: [2, 5], moveSpd: [1, 2] } }, // 攻撃速度(+移動)↑
+    crit: { name: '痛打', short: '痛', stats: { critRate: [4, 10], critDmg: [15, 40] } }, // クリ率/倍率↑
+    erode: { name: '蝕み', short: '蝕', special: { erode: [0.25, 0.6] } }, // 状態異常の強度/持続↑
+    grace: { name: '慈雨', short: '慈', special: { grace: [0.25, 0.6] } }, // 回復・支援量↑
+    greed: { name: '強欲', short: '欲', special: { greed: [0.2, 0.5] } }, // ドロップ/欠片↑(暫定保持)
+  };
+  const PASSIVE_SLOTS = 4; // 1個体あたりのパッシブ枠数
+
+  // 4枠のパッシブ配列を集計。9種ステへの加算と、メカニクス係数(生の合算値)を返す。
+  // 各枠は null か { family, tier(1|2) }。同系統の重ね掛けも合算される。
+  function passiveBonus(passives) {
+    const b = { hp: 0, atk: 0, def: 0, magic: 0, magicRes: 0, moveSpd: 0, atkSpd: 0, critRate: 0, critDmg: 0, erode: 0, grace: 0, greed: 0 };
+    if (!passives) return b;
+    for (const p of passives) {
+      if (!p || !p.family) continue;
+      const def = PASSIVE_DEFS[p.family];
+      if (!def) continue;
+      const ti = Math.max(1, Math.min(2, p.tier || 1)) - 1; // 0=段1 / 1=段2
+      if (def.stats) for (const k in def.stats) b[k] += def.stats[k][ti] || 0;
+      if (def.special) for (const k in def.special) b[k] += def.special[k][ti] || 0;
+    }
+    return b;
+  }
+
+  // デバッグ/付与用: 指定個体の指定枠へ系統+段をセット (family=null で外す)。変更を emit。
+  function setPassive(uid, slot, family, tier) {
+    const ind = indByUid(uid);
+    if (!ind || slot < 0 || slot >= PASSIVE_SLOTS) return false;
+    if (family && !PASSIVE_DEFS[family]) return false;
+    if (!ind.passives) ind.passives = [null, null, null, null];
+    ind.passives[slot] = family ? { family, tier: Math.max(1, Math.min(2, tier || 1)) } : null;
+    emit();
+    return true;
+  }
+
   // === 9種ステータス: ロール別テンプレで自動算出 =================================
   // 79体すべてに手で設定せず、role に応じたテンプレ(係数)× レアリティ補正 × レベル成長 ×
   // 個体値 から9種を算出する。テンプレ/補正を変えれば全キャラの傾向が変わる(1箇所集約)。
@@ -200,16 +245,22 @@
     const iv = ind.ivs;
     const g = (key, useLevel, ivv) =>
       Math.round(STAT_BASE[key] * tpl[key] * rmul * (useLevel ? m : 1) * (ivv == null ? 1 : ivv));
+    // パッシブ4枠の加算/係数を合算 (素ステ + パッシブ)。装備はメインのみなのでここでは乗せない。
+    const pb = passiveBonus(ind.passives);
     return {
-      hp: g('hp', true, iv.hp),
-      atk: g('atk', true, iv.atk), // 物理攻撃力
-      def: g('def', true, iv.def), // 物理防御力
-      magic: g('magic', true, iv.atk), // 魔法攻撃力
-      magicRes: g('magicRes', true, iv.def), // 魔法耐性
-      moveSpd: g('moveSpd', false, iv.spd), // 移動速度 (レベル非依存)
-      atkSpd: g('atkSpd', false, iv.spd), // 攻撃頻度 (レベル非依存; クールタイムに対応)
-      critRate: tpl.critRate, // クリティカル率(%)
-      critDmg: tpl.critDmg, // クリティカル倍率(%。150=1.5倍)
+      hp: g('hp', true, iv.hp) + pb.hp,
+      atk: g('atk', true, iv.atk) + pb.atk, // 物理攻撃力
+      def: g('def', true, iv.def) + pb.def, // 物理防御力
+      magic: g('magic', true, iv.atk) + pb.magic, // 魔法攻撃力
+      magicRes: g('magicRes', true, iv.def) + pb.magicRes, // 魔法耐性
+      moveSpd: g('moveSpd', false, iv.spd) + pb.moveSpd, // 移動速度 (レベル非依存)
+      atkSpd: g('atkSpd', false, iv.spd) + pb.atkSpd, // 攻撃頻度 (レベル非依存; クールタイムに対応)
+      critRate: tpl.critRate + pb.critRate, // クリティカル率(%)
+      critDmg: tpl.critDmg + pb.critDmg, // クリティカル倍率(%。150=1.5倍)
+      // メカニクス係数 (1+合算)。erode=状態異常 / grace=回復 / greed=ドロップ。戦闘側で使用。
+      erodeMul: 1 + pb.erode,
+      graceMul: 1 + pb.grace,
+      greedMul: 1 + pb.greed,
     };
   }
 
@@ -417,6 +468,11 @@
     dumpSpecies, // デバッグ: 設計書タグ一覧
     makeIndividual,
     statsOf,
+    // パッシブ (STEP8-a)
+    PASSIVE_DEFS, // 8系統の定義 (UI表示・加算値)
+    PASSIVE_SLOTS, // 1個体の枠数 (=4)
+    passiveBonus, // 4枠配列 → ステ加算/メカニクス係数の合算 (プレイヤー側でも使う)
+    setPassive, // デバッグ/付与: uid の slot に 系統+段 をセット
     // 経験値・レベル
     expValueFor, // 敵idの付与経験値
     awardDeployedExp, // 編成中の全個体に経験値分配 → レベルup uid配列

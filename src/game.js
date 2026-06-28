@@ -617,7 +617,8 @@ const ULT = {
 // hit-stun extension are easy to watch; shorten later for real tempo.
 // 主人公・敵の素ステータス(9種体系)。仲間は collection.js のロール別テンプレから算出、
 // こちらは主人公/敵ぶん。物理(atk/def)・魔法(magic/magicRes)・クリ(critRate/critDmg) を持つ。
-const PLAYER_STATS = { maxHp: 100, atk: 12, def: 5, magic: 8, magicRes: 5, cooldown: 0.9, critRate: 5, critDmg: 150 }; // cooldown in seconds
+// atkSpd は攻撃頻度ステータス。素の値 12.5 で interval=1.4-12.5*0.04=0.9秒 (従来の cooldown を保つ)。
+const PLAYER_STATS = { maxHp: 100, atk: 12, def: 5, magic: 8, magicRes: 5, cooldown: 0.9, atkSpd: 12.5, critRate: 5, critDmg: 150 };
 const ENEMY_STATS = { maxHp: 44, atk: 8, def: 4, magic: 8, magicRes: 4, cooldown: 1.1, critRate: 5, critDmg: 150 };
 // ダメージ計算の集約パラメータ(物理/魔法共通の軽減カーブ)。装備STEPではここに affix を乗せる。
 const COMBAT_CALC = {
@@ -739,7 +740,11 @@ class BattleScene extends Phaser.Scene {
       attackRange: PLAYER_RANGE,
       depth: DEPTH.player, // main character always drawn in front of the others
     });
-    this.applyPlayerLevel(true); // apply level bonuses (none at Lv1) + full HP
+    this.applyPlayerStats(true); // 素ステ+レベル+装備でステータス確定 + 満タン
+    // 装備の着脱でプレイヤーのステータスを即再計算 (装着が戦闘に反映される)
+    if (window.Equipment && window.Equipment.onChange) {
+      window.Equipment.onChange(() => this.applyPlayerStats(false));
+    }
 
     // --- foes stream in from ahead (continuous spawn via maintainSpawns) ---
     this.defeated = 0;
@@ -2472,11 +2477,32 @@ class BattleScene extends Phaser.Scene {
     return LEVEL.xpBase + (this.level - 1) * LEVEL.xpStep;
   }
 
-  // Recompute player HP/ATK from base + level. `heal` tops HP up (on level-up).
-  applyPlayerLevel(heal) {
-    this.player.maxHp = PLAYER_STATS.maxHp + (this.level - 1) * LEVEL.hpPerLevel;
-    this.player.atk = PLAYER_STATS.atk + (this.level - 1) * LEVEL.atkPerLevel;
-    this.player.hp = heal ? this.player.maxHp : Math.min(this.player.hp, this.player.maxHp);
+  // プレイヤーの戦闘ステータスを「素ステ(PLAYER_STATS + レベル成長) + 装備合算」で再計算する
+  // 1か所。装備の着脱・レベルアップ時に走り、9-aで集約した computeHit がこの結果を参照する
+  // (= 武器の atk が攻撃力を上げ、防具の def が軽減を上げる、等が戦闘に効く)。
+  // heal=true で満タンに (レベルアップ時)。装備変更時は false (HP維持・上限クランプのみ)。
+  applyPlayerStats(heal) {
+    const lvl = this.level;
+    const eq = (window.Equipment && window.Equipment.bonusTotals) ? window.Equipment.bonusTotals() : {};
+    const b = (k) => eq[k] || 0;
+    const p = this.player;
+    p.maxHp = PLAYER_STATS.maxHp + (lvl - 1) * LEVEL.hpPerLevel; // HP は装備加算なし(affixにhp無し)
+    p.atk = PLAYER_STATS.atk + (lvl - 1) * LEVEL.atkPerLevel + b('atk');
+    p.def = PLAYER_STATS.def + b('def');
+    p.magic = PLAYER_STATS.magic + b('magic');
+    p.magicRes = PLAYER_STATS.magicRes + b('magicRes');
+    p.critRate = PLAYER_STATS.critRate + b('critRate');
+    p.critDmg = PLAYER_STATS.critDmg + b('critDmg');
+    // atkSpd → 攻撃間隔 (速いほど短い。素 + 装備)。攻撃が速くなる = 敵を倒すのが速くなる。
+    const atkSpd = (PLAYER_STATS.atkSpd || 0) + b('atkSpd');
+    p.interval = Phaser.Math.Clamp(1.4 - atkSpd * 0.04, 0.4, 1.6);
+    p.baseInterval = p.interval;
+    if (p.cooldownMax < p.interval) p.cooldownMax = p.interval;
+    if (p.cooldown > p.interval) p.cooldown = p.interval;
+    // moveSpd → 接近速度を穏やかに上げる / knockback → 与ノックバック倍率(%加算)
+    p.speed = MOVE.PLAYER_SPEED * (1 + b('moveSpd') * 0.03);
+    p.kbPower = 1 + b('knockback') / 100;
+    p.hp = heal ? p.maxHp : Math.min(p.hp, p.maxHp);
   }
 
   gainXp(n) {
@@ -2488,7 +2514,7 @@ class BattleScene extends Phaser.Scene {
       leveled = true;
     }
     if (leveled) {
-      this.applyPlayerLevel(true);
+      this.applyPlayerStats(true);
       this.showBanner('LEVEL UP!  Lv ' + this.level);
     }
   }

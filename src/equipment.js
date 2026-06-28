@@ -53,7 +53,9 @@
   const PCT_STATS = { critRate: true, critDmg: true, knockback: true };
 
   // === 内部状態 ===============================================================
-  const items = []; // 所持装備 (上限は今は無し)
+  const items = []; // 所持装備 (未装着のストック。上限は今は無し)
+  // メインキャラの装着状態 (スロットごとに1個。null=空)。仲間スロットは作らない。
+  const equipped = { weapon: null, armor: null, accessory: null };
   let idSeq = 0;
   const listeners = [];
   const emit = () => listeners.forEach((fn) => fn());
@@ -136,6 +138,60 @@
     return items.length;
   }
 
+  // === 装着 / 付け替え / ロック (STEP9-b) ======================================
+  // ストック・装着の両方から id で検索 (ツールチップ/ロックは装着中にも効く)。
+  function byId(id) {
+    const inStock = items.find((i) => i.id === id);
+    if (inStock) return inStock;
+    for (const s of SLOTS) if (equipped[s] && equipped[s].id === id) return equipped[s];
+    return null;
+  }
+  // 1個の base+affix を stat ごとに合算 (差分比較・ステータス加算の素)。
+  function itemTotals(item) {
+    const t = {};
+    if (item) {
+      for (const k in item.base) t[k] = (t[k] || 0) + item.base[k];
+      for (const a of item.affixes) t[a.stat] = (t[a.stat] || 0) + a.value;
+    }
+    return t;
+  }
+  // 装着中の全装備の合算 (プレイヤーの素ステータスにこれを単純加算する)。
+  function bonusTotals() {
+    const t = {};
+    for (const s of SLOTS) {
+      const tt = itemTotals(equipped[s]);
+      for (const k in tt) t[k] = (t[k] || 0) + tt[k];
+    }
+    return t;
+  }
+  // ストックの装備を該当スロットに装着。元の装着品はストックへ戻す。
+  function equip(id) {
+    const i = items.findIndex((x) => x.id === id);
+    if (i < 0) return false;
+    const it = items[i];
+    items.splice(i, 1);
+    if (equipped[it.slot]) items.push(equipped[it.slot]); // 旧装備はインベントリへ
+    equipped[it.slot] = it;
+    emit();
+    return true;
+  }
+  // スロットを空に戻す (装備をストックへ)。
+  function unequip(slot) {
+    if (!equipped[slot]) return false;
+    items.push(equipped[slot]);
+    equipped[slot] = null;
+    emit();
+    return true;
+  }
+  // お気に入りロックの切替 (ストック/装着どちらの装備でも)。次STEPの合成保護で効く。
+  function toggleLock(id) {
+    const it = byId(id);
+    if (!it) return false;
+    it.locked = !it.locked;
+    emit();
+    return it.locked;
+  }
+
   global.Equipment = {
     RARITIES,
     RARITY_JP,
@@ -145,14 +201,23 @@
     PCT_STATS,
     DROP, // 確率(変数管理)を外から触れるよう公開
     iconPath: (key) => '../assets/equipment/' + key + '.png',
+    SLOTS,
     rollRarity,
     makeItem,
     add,
     rollAndAddDrop,
     debugGrantAll,
-    list: () => items.slice(),
+    list: () => items.slice(), // 未装着のストック
     count: () => items.length,
-    byId: (id) => items.find((i) => i.id === id) || null,
+    byId,
+    // 装着 / 付け替え / ロック / ステータス合算 (STEP9-b)
+    equip,
+    unequip,
+    toggleLock,
+    getEquipped: (slot) => equipped[slot] || null,
+    equippedList: () => SLOTS.map((s) => equipped[s]).filter(Boolean),
+    itemTotals,
+    bonusTotals, // 装着中の全装備合算 → プレイヤー素ステに加算
     onChange: (fn) => listeners.push(fn),
   };
 })(window);

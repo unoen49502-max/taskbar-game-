@@ -13,6 +13,7 @@
   let listEl = null;
   let toggleBtn = null;
   let currentTab = 'inv'; // 'inv' (items) | 'party' (仲間) | 'dex' (図鑑) | 'stage'
+  let equipSlot = null; // 装備タブで「スロット選択中」のスロット (weapon/armor/accessory)。null=一覧
   let tipEl = null; // hover tooltip for items
   let statTimer = null; // refreshes the stats panel while the menu is open
   const GRID_MIN = 15; // pad the grid out to at least this many slots
@@ -64,9 +65,9 @@
       '<div id="invEquip">' +
       '<div class="eqTitle">そうび</div>' +
       '<div class="eqSlots">' +
-      '<div class="eqSlot empty" title="ぶき（みそうび）"><span class="eqHint">ぶき</span></div>' +
-      '<div class="eqSlot empty" title="ぼうぐ（みそうび）"><span class="eqHint">ぼうぐ</span></div>' +
-      '<div class="eqSlot empty" title="そうしょく（みそうび）"><span class="eqHint">かざり</span></div>' +
+      '<div class="eqSlot empty" data-eqslot="weapon" title="ぶき"><span class="eqHint">ぶき</span></div>' +
+      '<div class="eqSlot empty" data-eqslot="armor" title="ぼうぐ"><span class="eqHint">ぼうぐ</span></div>' +
+      '<div class="eqSlot empty" data-eqslot="accessory" title="かざり"><span class="eqHint">かざり</span></div>' +
       '</div>' +
       '<div class="eqTitle">ステータス</div>' +
       '<div class="statRows">' +
@@ -108,8 +109,23 @@
     panel.querySelectorAll('.invTab').forEach((b) => {
       b.addEventListener('click', () => {
         currentTab = b.dataset.tab;
+        equipSlot = null; // タブ切替で装備の選択状態を解除
         render();
       });
+    });
+    // メインキャラの装備スロット: クリックでそのスロットの装着候補一覧へ。ホバーで装備中の詳細。
+    panel.querySelectorAll('.eqSlot[data-eqslot]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const slot = el.dataset.eqslot;
+        equipSlot = equipSlot === slot ? null : slot; // 同じスロット再クリックで解除(トグル)
+        currentTab = 'inv';
+        render();
+      });
+      el.addEventListener('mouseover', () => {
+        const it = global.Equipment && global.Equipment.getEquipped(el.dataset.eqslot);
+        if (it) showEquipTip(it.id, el.getBoundingClientRect());
+      });
+      el.addEventListener('mouseout', (e) => { if (!el.contains(e.relatedTarget)) hideTip(); });
     });
 
     bindClickThrough();
@@ -324,6 +340,7 @@
 
   function render() {
     if (!listEl) return;
+    updateEquipSlots(); // 右パネルの装備スロット表示を最新化
     // tab highlight + title
     panel.querySelectorAll('.invTab').forEach((b) => b.classList.toggle('on', b.dataset.tab === currentTab));
     const titleEl = panel.querySelector('#invTitle');
@@ -382,35 +399,111 @@
     });
   }
 
-  // インベントリ: 所持している装備品を仮アイコン＋レアリティ色枠で並べる。仲間のカケラは
-  // 図鑑が担うのでここには出さない。ホバーで詳細(slot/rarity/base/affixes)を表示。
-  // ※ 付け替え(装着)は次STEP。今は溜まって・見られるだけ。
-  function renderInventory() {
+  // 右パネルのメインキャラ装備スロット(3個)を最新化。装備中ならアイコン＋色枠＋ロック印、
+  // 空ならヒント。選択中(候補一覧を開いている)スロットは強調。
+  function updateEquipSlots() {
     const Eq = global.Equipment;
-    const list = Eq ? Eq.list() : [];
-    if (!list.length) {
-      listEl.innerHTML = '<div class="invEmpty">装備品はまだありません。<br>敵を倒すとドロップします。</div>';
-      return;
-    }
-    // 新しく拾ったものが先頭に来るよう逆順 (id 連番の降順)。
-    let html = '';
-    for (let i = list.length - 1; i >= 0; i--) {
-      const it = list[i];
-      const kind = Eq.SLOT_JP[it.slot] || it.slot;
-      html +=
-        '<div class="invSlot eq rar-' + it.rarity + '" data-eq="' + it.id + '">' +
-        '<img class="slotThumb" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
-        '<span class="slotTag slotkind">' + kind + '</span>' +
-        '</div>';
-    }
-    listEl.innerHTML = pad(html, list.length);
-    listEl.querySelectorAll('.invSlot[data-eq]').forEach((el) => {
-      el.addEventListener('mouseover', () => showEquipTip(el.dataset.eq, el.getBoundingClientRect()));
-      el.addEventListener('mouseout', (e) => { if (!el.contains(e.relatedTarget)) hideTip(); });
+    if (!Eq || !panel) return;
+    const HINT = { weapon: 'ぶき', armor: 'ぼうぐ', accessory: 'かざり' };
+    panel.querySelectorAll('.eqSlot[data-eqslot]').forEach((el) => {
+      const slot = el.dataset.eqslot;
+      const it = Eq.getEquipped(slot);
+      const sel = equipSlot === slot ? ' selslot' : '';
+      if (it) {
+        el.className = 'eqSlot eq rar-' + it.rarity + sel;
+        el.innerHTML =
+          '<img class="slotThumb sm" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
+          (it.locked ? '<span class="slotTag lock">🔒</span>' : '');
+      } else {
+        el.className = 'eqSlot empty' + sel;
+        el.innerHTML = '<span class="eqHint">' + HINT[slot] + '</span>';
+      }
     });
   }
 
-  // 装備の詳細ツールチップ: 名前(レアリティ色) / 種別 / 基礎値 / affix一覧 / 特殊効果。
+  // 装備タイル1個のHTML (アイコン＋レアリティ色枠＋種別タグ＋ロック印)。
+  function eqTileHtml(Eq, it) {
+    return (
+      '<div class="invSlot eq rar-' + it.rarity + '" data-eq="' + it.id + '">' +
+      '<img class="slotThumb" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
+      '<span class="slotTag slotkind">' + (Eq.SLOT_JP[it.slot] || it.slot) + '</span>' +
+      (it.locked ? '<span class="slotTag lock">🔒</span>' : '') +
+      '</div>'
+    );
+  }
+
+  // インベントリ(装備)タブ。スロット未選択=全装備の一覧、スロット選択中=そのスロットの
+  // 装着候補のみ(＋外す)。タイルをクリックで装着、右クリックでお気に入りロック切替。
+  // ホバーで詳細＋(候補なら現装備との差分↑↓)を表示。
+  function renderInventory() {
+    const Eq = global.Equipment;
+    if (!Eq) { listEl.innerHTML = '<div class="invEmpty">装備システム未読込</div>'; return; }
+    const all = Eq.list();
+
+    // --- スロット選択中: 候補一覧モード ---
+    if (equipSlot) {
+      const cands = all.filter((it) => it.slot === equipSlot);
+      const cur = Eq.getEquipped(equipSlot);
+      let html =
+        '<div class="chooserBar">' +
+        '<button class="eqAction back">← もどる</button>' +
+        '<span class="chooserTitle">' + (Eq.SLOT_JP[equipSlot] || equipSlot) + ' を選ぶ</span>' +
+        (cur ? '<button class="eqAction off">外す</button>' : '') +
+        '</div>';
+      let grid = '';
+      for (let i = cands.length - 1; i >= 0; i--) grid += eqTileHtml(Eq, cands[i]);
+      html += '<div class="chooserGrid">' + (grid || '<div class="invEmpty">このスロットの装備はありません。</div>') + '</div>';
+      listEl.innerHTML = html;
+      listEl.classList.remove('grid');
+      const back = listEl.querySelector('.eqAction.back');
+      if (back) back.addEventListener('click', () => { equipSlot = null; render(); });
+      const off = listEl.querySelector('.eqAction.off');
+      if (off) off.addEventListener('click', () => { Eq.unequip(equipSlot); render(); });
+      bindEqTiles(Eq, true);
+      return;
+    }
+
+    // --- 未選択: 全装備の一覧 ---
+    listEl.classList.add('grid');
+    if (!all.length) {
+      listEl.innerHTML = '<div class="invEmpty">装備品はまだありません。<br>敵を倒すとドロップします。<br>右のスロットを選ぶと装着できます。</div>';
+      return;
+    }
+    let html = '';
+    for (let i = all.length - 1; i >= 0; i--) html += eqTileHtml(Eq, all[i]); // 新しい順
+    listEl.innerHTML = pad(html, all.length);
+    bindEqTiles(Eq, false);
+  }
+
+  // 装備タイルの操作: 左クリック=装着 / 右クリック=ロック切替 / ホバー=詳細(＋差分)。
+  function bindEqTiles(Eq, chooser) {
+    listEl.querySelectorAll('.invSlot[data-eq]').forEach((el) => {
+      const id = el.dataset.eq;
+      el.addEventListener('mouseover', () => showEquipTip(id, el.getBoundingClientRect()));
+      el.addEventListener('mouseout', (e) => { if (!el.contains(e.relatedTarget)) hideTip(); });
+      el.addEventListener('click', () => { if (Eq.equip(id)) { equipSlot = null; hideTip(); render(); } });
+      el.addEventListener('contextmenu', (e) => { e.preventDefault(); Eq.toggleLock(id); showEquipTip(id, el.getBoundingClientRect()); render(); });
+    });
+  }
+
+  // 候補と現装備(同slot)の差分: 変化する stat だけ {stat, d} で返す。
+  function diffVsEquipped(Eq, cand) {
+    const cur = Eq.getEquipped(cand.slot);
+    if (cur && cur.id === cand.id) return null; // 装備中アイテム自身
+    const ct = Eq.itemTotals(cand);
+    const et = cur ? Eq.itemTotals(cur) : {};
+    const keys = {};
+    Object.keys(ct).forEach((k) => (keys[k] = 1));
+    Object.keys(et).forEach((k) => (keys[k] = 1));
+    const rows = [];
+    for (const k of Object.keys(keys)) {
+      const d = (ct[k] || 0) - (et[k] || 0);
+      if (d !== 0) rows.push({ stat: k, d });
+    }
+    return rows;
+  }
+
+  // 装備の詳細ツールチップ: 名前(レアリティ色)/種別/基礎値/affix/特殊効果/差分(↑↓)/ロック。
   function showEquipTip(id, rect) {
     const Eq = global.Equipment;
     if (!tipEl || !Eq) return;
@@ -418,7 +511,6 @@
     if (!it) return;
     const col = Eq.RARITY_COLOR[it.rarity] || '#fff';
     const fmt = (stat, v) => (Eq.STAT_JP[stat] || stat) + ' +' + v + (Eq.PCT_STATS[stat] ? '%' : '');
-    // 基礎値 (weapon=atk / armor=def)。accessory は base なし。
     const baseKeys = Object.keys(it.base);
     const baseHtml = baseKeys.length
       ? '<div class="tipBase">基礎 ' + baseKeys.map((k) => fmt(k, it.base[k])).join(' / ') + '</div>'
@@ -429,10 +521,28 @@
     const specialHtml = it.special
       ? '<div class="tipMeta gold">特殊: ' + it.special + '</div>'
       : '<div class="tipMeta">特殊効果スロット: なし</div>';
+    // 現装備との差分 (変化する stat だけ ↑↓)。装備中アイテム自身なら「装備中」。
+    const cur = Eq.getEquipped(it.slot);
+    let diffHtml = '';
+    if (cur && cur.id === it.id) {
+      diffHtml = '<div class="tipMeta gold">― 装備中 ―</div>';
+    } else {
+      const rows = diffVsEquipped(Eq, it);
+      const head = '<div class="tipMeta">' + (cur ? '持ち替え差分' : '新規装着') + '</div>';
+      diffHtml = head + (rows && rows.length
+        ? rows.map((r) => {
+            const up = r.d > 0;
+            const v = (up ? '+' : '') + r.d + (Eq.PCT_STATS[r.stat] ? '%' : '');
+            return '<div class="tipAffix ' + (up ? 'diffUp' : 'diffDown') + '">' +
+              (Eq.STAT_JP[r.stat] || r.stat) + ' ' + v + (up ? ' ↑' : ' ↓') + '</div>';
+          }).join('')
+        : '<div class="tipAffix">変化なし</div>');
+    }
+    const lockHtml = '<div class="tipMeta">' + (it.locked ? '🔒 ロック中 (右クリックで解除)' : '右クリックでロック') + '</div>';
     tipEl.innerHTML =
-      '<div class="tipName" style="color:' + col + '">' + it.name + '</div>' +
+      '<div class="tipName" style="color:' + col + '">' + it.name + (it.locked ? ' 🔒' : '') + '</div>' +
       '<div class="tipMeta">' + (Eq.SLOT_JP[it.slot] || it.slot) + ' ・ ' + (Eq.RARITY_JP[it.rarity] || it.rarity) + '</div>' +
-      baseHtml + affixHtml + specialHtml;
+      baseHtml + affixHtml + specialHtml + diffHtml + lockHtml;
     placeTip(rect);
   }
 

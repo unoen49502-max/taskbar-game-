@@ -377,6 +377,7 @@ const HURT = {
   lean: 6, // px of render-only recoil offset, in the knockback direction
 };
 const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above ground)
+const BAR_TOP_MARGIN = 5; // HP/CDバーがこれより上に行かないようにする上端 (大型キャラのはみ出し防止)
 const DAMAGE_ANIM_TIME = 0.32; // how long the damage animation holds before returning
 // Player attack motion: pick one of two sheets at random and stretch its
 // playback to the attack pace (a fraction of the cooldown interval), clamped so
@@ -1160,7 +1161,9 @@ class BattleScene extends Phaser.Scene {
     const hpH = 4;
     const cdH = 2;
     const frame = 0x0d1a16;
-    const hpY = SPRITE_BASELINE_Y - headHeightPx - 6; // just above the head
+    // 通常は頭の少し上。ただし大型キャラ(ヒュドラ等)は頭が帯の上にはみ出すため、バーが画面外
+    // に行かないよう上端でクランプして帯内に収める。
+    const hpY = Math.max(BAR_TOP_MARGIN, SPRITE_BASELINE_Y - headHeightPx - 6);
     const cdY = hpY + 5;
     const d = depth + BAR_DEPTH_OFFSET;
     const track = (y, h, fill) =>

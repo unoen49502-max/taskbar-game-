@@ -716,22 +716,81 @@
       /* ===== パッシブ昇華・枠ウィンドウ (合成窓と同じ作り) ===== */
       #inheritwindow {
         position: fixed; left: 0; bottom: 96px;
-        width: 284px; height: min(500px, calc(100vh - 104px));
+        width: 284px; height: min(540px, calc(100vh - 104px));
         box-sizing: border-box; display: none; flex-direction: column; z-index: 70;
       }
       #ihClose { background: transparent; border: none; font-size: 15px; cursor: pointer; color: #fff; text-shadow: 1px 1px 0 #a8316e; }
+      .ihSecLbl { font-size: 11px; color: #ffb3d6; font-weight: 700; margin: 4px 0 2px; }
+      .eqAction.sm { font-size: 10px; padding: 2px 6px; }
+      .eqAction.big { width: 100%; margin-top: 6px; font-size: 12px; padding: 7px; }
+      .ihBadge {
+        flex: 0 0 auto; width: 20px; height: 20px; border-radius: 5px; color: #15241d;
+        font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 0 0 1px rgba(0,0,0,.3);
+      }
+      /* 主役セレクタ (サムネチップ) */
       .ihChips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
       .ihChip {
-        font-size: 10px; padding: 3px 6px; border: none; border-radius: 5px; cursor: pointer;
-        background: rgba(23, 61, 45, 0.6); color: #eafaf0; box-shadow: inset 0 0 0 1px rgba(255, 121, 180, 0.25);
+        position: relative; padding: 2px; border: none; border-radius: 6px; cursor: pointer;
+        background: rgba(23, 61, 45, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 121, 180, 0.25); line-height: 0;
       }
-      .ihChip.sel { background: rgba(255, 121, 180, 0.35); box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.8); }
-      .ihHead { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 2px 4px; }
-      .ihName { font-weight: 800; color: #ffe7f2; flex: 1; }
-      .ihSlots { font-size: 11px; color: #9fd9c0; }
-      .ihTier { min-width: 64px; font-size: 11px; color: #cfe9da; }
-      .ihTier.on { color: #ffd24b; font-weight: 700; }
+      .ihChip.sel { background: rgba(255, 210, 74, 0.3); box-shadow: 0 0 0 2px #ffd24b; }
+      .ihChipPic { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
+      .ihChipLk { position: absolute; right: -2px; top: -3px; font-size: 9px; }
+      /* 主役カード */
+      .ihHero {
+        display: flex; align-items: center; gap: 8px; padding: 5px; border-radius: 8px;
+        background: rgba(255, 121, 180, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 121, 180, 0.4);
+      }
+      .ihHeroPic { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; }
+      .ihHeroInfo { flex: 1; min-width: 0; }
+      .ihName { font-weight: 800; color: #ffe7f2; font-size: 13px; }
+      .ihSub { font-size: 10px; color: #9fd9c0; }
+      /* パッシブ行 (効果テキストつき) */
+      .ihPass {
+        display: flex; align-items: center; gap: 7px; padding: 5px 7px; margin-top: 4px; cursor: pointer;
+        background: rgba(23, 61, 45, 0.5); border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(255, 121, 180, 0.2);
+      }
+      .ihPass.picked { box-shadow: 0 0 0 2px #ffd24b; background: rgba(255, 210, 74, 0.12); }
+      .ihPassMid { flex: 1; min-width: 0; }
+      .ihPassTop { font-size: 12px; color: #eafaf0; }
+      .ihTier { color: #cfe9da; font-size: 11px; }
+      .ihEq { color: #ffd24b; font-size: 10px; margin-left: 4px; }
+      .ihEff { font-size: 10px; color: #9fd9c0; }
+      .ihCanTag { font-size: 10px; color: #cfe9da; min-width: 50px; text-align: right; }
+      .ihCanTag.ok { color: #ffd24b; font-weight: 700; }
       .ihMax { font-size: 10px; color: #9aa6a2; font-style: italic; }
+      /* 昇華プレビュー (主役 → 結果 ＋ 素材) */
+      .ihPrev { margin-top: 6px; padding: 6px; border-radius: 8px; background: rgba(13, 34, 28, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.4); }
+      .ihFlow { display: flex; align-items: stretch; gap: 4px; }
+      .ihCard { flex: 1; text-align: center; padding: 5px 3px; border-radius: 7px; background: rgba(23, 61, 45, 0.6); }
+      .ihCard.res { background: rgba(255, 210, 74, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.6); }
+      .ihCardPic { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; }
+      .ihCardName { font-size: 10px; color: #eafaf0; font-weight: 700; }
+      .ihCardP { font-size: 11px; font-weight: 800; }
+      .ihCardEff { font-size: 9px; color: #9fd9c0; }
+      .ihCardEff.up { color: #ffe7a0; font-weight: 700; }
+      .ihArrowBig { display: flex; align-items: center; color: #ffd24b; font-size: 20px; font-weight: 900; }
+      .ihMatLbl { font-size: 10px; color: #ffb3d6; margin: 6px 0 3px; }
+      .ihAuto { color: #9aa6a2; font-style: italic; }
+      .ihMats { display: flex; flex-wrap: wrap; gap: 4px; }
+      .ihMat {
+        position: relative; padding: 2px; border: none; border-radius: 6px; cursor: pointer; line-height: 0;
+        background: rgba(23, 61, 45, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 121, 180, 0.25);
+      }
+      .ihMat.use { box-shadow: 0 0 0 2px #ff7b6b; background: rgba(255, 123, 107, 0.2); }
+      .ihMatPic { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
+      .ihMatTag {
+        position: absolute; left: 0; right: 0; bottom: 0; font-size: 8px; color: #fff;
+        background: rgba(255, 79, 79, 0.85); border-radius: 0 0 5px 5px; line-height: 1.3;
+      }
+      .ihNoMat { font-size: 10px; color: #cfe9da; padding: 6px 2px; text-align: center; }
+      /* 効果一覧 (凡例) */
+      .ihLegToggle { margin-top: 8px; background: transparent; border: none; color: #ffb3d6; font-size: 11px; cursor: pointer; text-align: left; padding: 2px; }
+      .ihLeg { padding: 2px; }
+      .ihLegRow { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+      .ihLegName { font-size: 11px; color: #eafaf0; min-width: 40px; }
+      .ihLegEff { font-size: 9px; color: #9fd9c0; line-height: 1.4; }
 
       /* ===== serpentine world map (inside the window) ===== */
       .ssMap {

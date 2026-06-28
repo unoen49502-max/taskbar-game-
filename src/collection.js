@@ -148,6 +148,27 @@
     grace: { name: '慈雨', short: '慈', special: { grace: [0.25, 0.6] } }, // 回復・支援量↑
     greed: { name: '強欲', short: '欲', special: { greed: [0.2, 0.5] } }, // ドロップ/欠片↑(暫定保持)
   };
+  // パッシブ効果の表示用ラベル (UIで「どんな効果か」を見せる)。
+  const PASSIVE_STAT_LABEL = {
+    atk: '攻撃力', def: '物理防御', hp: '最大HP', magic: '魔攻', magicRes: '魔防',
+    moveSpd: '移動速度', atkSpd: '攻撃速度', critRate: 'クリ率', critDmg: 'クリダメージ',
+  };
+  const PASSIVE_SPECIAL_LABEL = { erode: '状態異常 強度/持続', grace: '回復・支援量', greed: 'ドロップ・欠片' };
+  // 指定ファミリーの段(1|2)効果を「攻撃力 +10」のような文字列にする。critRate/special は % 付き。
+  function passiveEffectAt(family, tier) {
+    const def = PASSIVE_DEFS[family];
+    if (!def) return '';
+    const ti = Math.max(1, Math.min(2, tier || 1)) - 1;
+    const parts = [];
+    if (def.stats) for (const k in def.stats) {
+      const v = def.stats[k][ti];
+      parts.push(PASSIVE_STAT_LABEL[k] + ' +' + v + (k === 'critRate' || k === 'critDmg' ? '%' : ''));
+    }
+    if (def.special) for (const k in def.special) {
+      parts.push(PASSIVE_SPECIAL_LABEL[k] + ' +' + Math.round(def.special[k][ti] * 100) + '%');
+    }
+    return parts.join(' / ');
+  }
   const PASSIVE_SLOTS = 4; // 採用できる枠数 (4 < 欲しい数: ここが取捨選択になる)
 
   // STEP8-b: 入手(解放時付与) と 継承昇華 の調整値 (変数管理)。
@@ -263,6 +284,14 @@
         (i.passives || []).some((p) => p && p.family === family))
       .map((i) => i.uid);
   }
+  // 継承素材の候補を表示用情報つきで返す (サムネ/名前/レベル)。誰が素材になるか見せる用。
+  function inheritMaterialList(targetUid, family) {
+    return inheritMaterialUids(targetUid, family).map((uid) => {
+      const i = indByUid(uid);
+      const sp = i && speciesById(i.speciesId);
+      return { uid, num: i ? i.num : 0, level: i ? i.level : 1, name: sp ? sp.name : (i ? i.speciesId : uid), thumb: sp ? sp.thumb : '' };
+    });
+  }
   // 対象個体の各パッシブについて、昇華の可否情報を返す(UI用)。
   function inheritInfo(uid) {
     const ind = indByUid(uid);
@@ -273,21 +302,31 @@
       return {
         index, family: p.family, tier: p.tier, equipped: !!p.equipped,
         name: PASSIVE_DEFS[p.family] ? PASSIVE_DEFS[p.family].name : p.family,
+        effectNow: passiveEffectAt(p.family, p.tier),
+        effectNext: atMax ? '' : passiveEffectAt(p.family, p.tier + 1),
         matCount: mats.length, need: INHERIT.need, atMax,
         canUpgrade: !atMax && mats.length >= INHERIT.need,
       };
     });
   }
   // 昇華実行: 対象個体の index のパッシブを段+1。段上限/素材不足ならfalse。
-  // 成功時、素材 need 体を消費(individuals から削除)して emit。
-  function inheritUpgrade(uid, index) {
+  // materialUids 指定があればそれを消費(対象ファミリーの有効素材のみ)、無ければ先頭から need 体。
+  // 成功時、素材を消費(individuals から削除)して emit。
+  function inheritUpgrade(uid, index, materialUids) {
     const ind = indByUid(uid);
     if (!ind || !ind.passives || !ind.passives[index]) return { ok: false, reason: 'なし' };
     const p = ind.passives[index];
     if (p.tier >= INHERIT.maxTier) return { ok: false, reason: '段' + INHERIT.maxTier + 'が上限 (段3は今後実装)' };
-    const mats = inheritMaterialUids(uid, p.family);
-    if (mats.length < INHERIT.need) return { ok: false, reason: '素材不足' };
-    const consume = mats.slice(0, INHERIT.need);
+    const eligible = inheritMaterialUids(uid, p.family);
+    let consume;
+    if (materialUids && materialUids.length) {
+      consume = materialUids.filter((m) => eligible.indexOf(m) >= 0); // 有効素材だけ採用
+      if (consume.length < INHERIT.need) return { ok: false, reason: '素材不足' };
+      consume = consume.slice(0, INHERIT.need);
+    } else {
+      if (eligible.length < INHERIT.need) return { ok: false, reason: '素材不足' };
+      consume = eligible.slice(0, INHERIT.need);
+    }
     for (const muid of consume) {
       const k = individuals.findIndex((i) => i.uid === muid);
       if (k >= 0) individuals.splice(k, 1);
@@ -607,7 +646,9 @@
     toggleLock,
     inheritInfo, // 対象個体の各パッシブの昇華可否 (UI用)
     inheritMaterialUids, // 指定ファミリーの継承素材候補 uid
+    inheritMaterialList, // 継承素材候補(サムネ/名前/Lv つき)
     inheritUpgrade, // 昇華実行 (素材消費 → 段+1)
+    passiveEffectAt, // 指定ファミリー・段の効果テキスト
     // 経験値・レベル
     expValueFor, // 敵idの付与経験値
     awardDeployedExp, // 編成中の全個体に経験値分配 → レベルup uid配列

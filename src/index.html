@@ -368,49 +368,46 @@
         background: url("../assets/ui/memphis_bg.png") center/cover no-repeat, #e26d86;
         box-shadow: 0 0 0 4px #ff5fa0, 0 0 0 6px #b53b76, 0 8px 22px rgba(0, 0, 0, 0.45);
       }
-      /* ===== 英雄パネル風レイアウト (立ち絵中央＋装備を左右端、両脇にステータス、下に大グリッド) ===== */
+      /* ===== 英雄パネル風レイアウト (左=大きな立ち絵、右=装備＋ステータス、下=大グリッド) ===== */
       /* タイトルは中央寄せの独立プレート(別枠)としてパネル最上部に置く (参考UIのリボン風) */
-      #invHeader { align-self: center; width: auto; min-width: 150px; justify-content: center; gap: 16px; margin: 0 0 7px; padding: 1px 22px; }
-      #invHero { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 6px; flex: 0 0 auto; }
-      .heroEquip { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
-      /* 空いていた装備の脇にステータスを2枠ぶん配置 (クリーム地で読みやすく) */
-      .heroStats {
-        flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px;
-        background: rgba(255, 247, 250, 0.92); border-radius: 8px; padding: 5px 7px;
-        box-shadow: inset 0 0 0 2px #ff8fc0;
+      #invHeader { align-self: center; width: auto; min-width: 150px; justify-content: center; gap: 16px; margin: 0 0 8px; padding: 1px 22px; }
+      #invHero { display: flex; align-items: stretch; gap: 12px; margin-bottom: 8px; flex: 0 0 auto; }
+      /* 立ち絵: 主役として大きく。後ろに柔らかいスポット(ハロー)を敷いて浮き立たせる */
+      .heroPortrait {
+        position: relative; flex: 0 0 144px; height: 150px;
+        display: flex; align-items: flex-end; justify-content: center;
+        background: radial-gradient(ellipse at 50% 38%, rgba(255, 247, 250, 0.55), rgba(255, 247, 250, 0) 68%);
       }
-      .hStat { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; gap: 5px; }
-      .hStat .statK { color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
-      .hStat .statV { color: #5a2233; font-weight: 800; }
-      .heroCenter { position: relative; flex: 0 0 auto; display: flex; align-items: flex-end; justify-content: center; min-width: 108px; }
-      /* 立ち絵: 英雄パネル用に高さ固定で中央に置く (右サイドのmax-height指定を上書き) */
       #menuPortrait {
-        width: auto; height: 106px; max-height: 106px; flex: none;
+        width: auto; height: 146px; max-height: 146px; flex: none;
         object-fit: contain; object-position: bottom center;
         pointer-events: none; -webkit-user-drag: none; user-select: none;
         filter: drop-shadow(1.5px 0 0 #0e221b) drop-shadow(-1.5px 0 0 #0e221b)
                 drop-shadow(0 1.5px 0 #0e221b) drop-shadow(0 -1.5px 0 #0e221b);
       }
       .heroLv {
-        position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+        position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
         background: #b53b76; color: #fff; font-family: "Melonano", "MPLUSRounded1c", sans-serif;
-        font-size: 12px; font-weight: 800; padding: 1px 9px; border-radius: 10px;
+        font-size: 13px; font-weight: 800; padding: 1px 12px; border-radius: 11px;
         box-shadow: 0 0 0 2px #fff0f6; white-space: nowrap;
       }
       .heroLv .statV { color: #fff; }
-      .eqSlot.ph { opacity: 0.45; cursor: default; }
-      /* 下部アクションボタン (丸) */
-      #invActions { display: flex; justify-content: center; gap: 12px; flex: 0 0 auto; padding: 6px 0 2px; margin-top: 4px; }
-      .actBtn { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: none; cursor: pointer; padding: 0; }
-      .actIco {
-        width: 42px; height: 42px; display: flex; align-items: center; justify-content: center;
-        font-size: 19px; border-radius: 50%;
-        background: radial-gradient(circle at 35% 30%, #ff9ec8, #d6336c);
-        box-shadow: 0 0 0 3px #fff0f6, 0 3px 6px rgba(0, 0, 0, 0.4);
+      /* 右側: 装備行＋ステータスカードを縦に整理 */
+      .heroRight { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+      .heroSec { font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 12px; color: #fff;
+        text-shadow: 1px 1px 0 #b53b76, -1px 0 0 #b53b76; letter-spacing: 1px; }
+      .heroEquip { display: flex; gap: 8px; flex: 0 0 auto; }
+      /* 装備スロットは英雄パネルでやや大きく */
+      #invHero .eqSlot { width: 50px; height: 50px; }
+      /* ステータス: 余裕のある2カラムカード (文字が滑らないよう行間・余白を確保) */
+      .heroStats {
+        flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; align-content: center;
+        background: rgba(255, 247, 250, 0.92); border-radius: 10px; padding: 8px 12px;
+        box-shadow: inset 0 0 0 2px #ff8fc0;
       }
-      .actLbl { font-size: 10px; font-weight: 800; color: #fff; text-shadow: 1px 1px 0 #b53b76; font-family: "MPLUSRounded1c", sans-serif; }
-      .actBtn:hover .actIco { filter: brightness(1.08); }
-      .actBtn:active .actIco { transform: translateY(1px); }
+      .hStat { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
+      .hStat .statK { color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
+      .hStat .statV { color: #5a2233; font-weight: 800; }
       #invHeader,
       #ssHeader,
       #mwHeader,

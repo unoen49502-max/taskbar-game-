@@ -56,31 +56,29 @@
     panel.innerHTML =
       '<div id="invHeader"><span id="invTitle">インベントリ</span>' +
       '<button id="invClose" title="閉じる">✕</button></div>' +
-      // --- ヒーローパネル: 立ち絵を中央に、装備スロットを左右端に、空いていた両脇にステータスを ---
+      // --- ヒーローパネル: 左に大きな立ち絵(主役)、右に装備＋ステータスを整理して配置 ---
       '<div id="invHero">' +
-      '<div class="heroEquip">' +
-      '<div class="eqSlot empty" data-eqslot="weapon" title="ぶき"><span class="eqHint">ぶき</span></div>' +
-      '<div class="eqSlot empty" data-eqslot="armor" title="ぼうぐ"><span class="eqHint">ぼうぐ</span></div>' +
-      '</div>' +
-      '<div class="heroStats">' +
-      '<div class="hStat"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
-      '<div class="hStat"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
-      '<div class="hStat"><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
-      '<div class="hStat"><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
-      '</div>' +
-      '<div class="heroCenter">' +
+      '<div class="heroPortrait">' +
       '<img id="menuPortrait" alt="" draggable="false">' +
       '<span class="heroLv">Lv <b class="statV" data-stat="level">-</b></span>' +
       '</div>' +
+      '<div class="heroRight">' +
+      '<div class="heroSec">そうび</div>' +
+      '<div class="heroEquip">' +
+      '<div class="eqSlot empty" data-eqslot="weapon" title="ぶき"><span class="eqHint">ぶき</span></div>' +
+      '<div class="eqSlot empty" data-eqslot="armor" title="ぼうぐ"><span class="eqHint">ぼうぐ</span></div>' +
+      '<div class="eqSlot empty" data-eqslot="accessory" title="かざり"><span class="eqHint">かざり</span></div>' +
+      '</div>' +
       '<div class="heroStats">' +
+      '<div class="hStat"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
+      '<div class="hStat"><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
       '<div class="hStat"><span class="statK">魔攻</span><span class="statV" data-stat="magic">-</span></div>' +
+      '<div class="hStat"><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
       '<div class="hStat"><span class="statK">魔防</span><span class="statV" data-stat="magicRes">-</span></div>' +
       '<div class="hStat"><span class="statK">攻速</span><span class="statV" data-stat="atkSpd">-</span></div>' +
       '<div class="hStat"><span class="statK">クリ</span><span class="statV" data-stat="crit">-</span></div>' +
+      '<div class="hStat"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
       '</div>' +
-      '<div class="heroEquip">' +
-      '<div class="eqSlot empty" data-eqslot="accessory" title="かざり"><span class="eqHint">かざり</span></div>' +
-      '<div class="eqSlot ph" title="今後の拡張枠"><span class="eqHint">＋</span></div>' +
       '</div>' +
       '</div>' +
       // --- タブ ---
@@ -91,14 +89,7 @@
       '<button class="invTab" data-tab="stage">ステージ</button>' +
       '</div>' +
       // --- アイテムグリッド(タブ内容) ---
-      '<div id="invList"></div>' +
-      // --- 下部アクションボタン ---
-      '<div id="invActions">' +
-      '<button class="actBtn" data-act="fuse"><span class="actIco">⚒</span><span class="actLbl">合成</span></button>' +
-      '<button class="actBtn" data-act="convert"><span class="actIco">♻</span><span class="actLbl">変換</span></button>' +
-      '<button class="actBtn" data-act="map"><span class="actIco">🗺</span><span class="actLbl">マップ</span></button>' +
-      '<button class="actBtn" data-act="settings"><span class="actIco">⚙</span><span class="actLbl">設定</span></button>' +
-      '</div>';
+      '<div id="invList"></div>';
     document.body.appendChild(panel);
     listEl = panel.querySelector('#invList');
     // hover tooltip (appended to body so it can overflow the panel)
@@ -143,18 +134,6 @@
       });
       el.addEventListener('mouseout', (e) => { if (!el.contains(e.relatedTarget)) hideTip(); });
     });
-    // 下部アクションボタン: 合成窓 / 変換モード / マップ(ステージ) / 設定 のクイック起動。
-    panel.querySelectorAll('.actBtn[data-act]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const a = b.dataset.act;
-        if (a === 'fuse') { if (global.FuseWindow) global.FuseWindow.open(); return; }
-        if (global.FuseWindow) global.FuseWindow.close();
-        if (a === 'convert') { currentTab = 'inv'; convertMode = true; equipSlot = null; render(); }
-        else if (a === 'map') { currentTab = 'stage'; convertMode = false; equipSlot = null; render(); }
-        else if (a === 'settings') { const st = document.getElementById('settingsToggle'); if (st) st.click(); }
-      });
-    });
-
     bindClickThrough();
     bindBandDrag(document.getElementById('game'));
     // close this panel when another (stage select) opens
@@ -485,10 +464,12 @@
     }
     const msg = toolMsg ? '<div class="toolRow"><span class="toolMsg">' + toolMsg + '</span></div>' : '';
     return '<div class="invTools">' +
-      '<div class="toolRow"><span class="toolLbl">変換</span>' +
-        '<button class="eqAction' + (convertMode ? ' on' : '') + '" data-cmode>' + (convertMode ? '個別変換 ON' : '個別変換') + '</button>' +
+      '<div class="toolRow">' +
+        '<button class="eqAction" data-fuseopen>⚒ 合成</button>' +
+        '<span class="toolLbl">変換</span>' +
+        '<button class="eqAction' + (convertMode ? ' on' : '') + '" data-cmode>' + (convertMode ? '個別 ON' : '個別') + '</button>' +
         '<select class="bulkSel">' + opts + '</select>' +
-        '<button class="eqAction" data-bulk>一括変換</button>' +
+        '<button class="eqAction" data-bulk>一括</button>' +
       '</div>' +
       selBar + confirmBar + msg +
       '</div>';
@@ -497,6 +478,8 @@
   // ツールバーのボタン群を配線。合成/個別変換/一括変換の実行＋経験値付与(game経由)。
   function bindInvTools(Eq) {
     const q = (s) => listEl.querySelector(s);
+    const fopen = q('[data-fuseopen]');
+    if (fopen) fopen.addEventListener('click', () => { if (global.FuseWindow) global.FuseWindow.open(); });
     const cmode = q('[data-cmode]');
     if (cmode) cmode.addEventListener('click', () => { convertMode = !convertMode; convertSel.clear(); pendingBulk = null; toolMsg = ''; render(); });
     const bulk = q('[data-bulk]');

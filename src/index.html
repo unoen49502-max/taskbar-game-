@@ -153,8 +153,8 @@
         left: 0;
         bottom: 96px;
         width: 560px;
-        /* ~2x the old 250 height, but never taller than the window (100vh - band) */
-        height: min(500px, calc(100vh - 104px));
+        /* 英雄パネル(立ち絵＋装備)＋グリッド＋ボタンが収まる高さ。窓は超えない */
+        height: min(560px, calc(100vh - 104px));
         box-sizing: border-box;
         display: none;
         flex-direction: column;
@@ -221,11 +221,11 @@
       }
       .eqHint { font-size: 10px; color: rgba(234, 250, 240, 0.5); }
       .statRows {
-        display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px;
-        background: rgba(255, 247, 250, 0.92); border-radius: 8px; padding: 6px 9px;
-        box-shadow: inset 0 0 0 2px #ff8fc0;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px;
+        background: rgba(255, 247, 250, 0.92); border-radius: 8px; padding: 5px 10px;
+        box-shadow: inset 0 0 0 2px #ff8fc0; flex: 0 0 auto; margin-bottom: 5px;
       }
-      .statRow { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
+      .statRow { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; gap: 6px; }
       .statK { color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
       .statV { color: #eafaf0; font-weight: 800; }
       /* クリーム地のカードでは濃色テキストに (ピンク背景でも読める) */
@@ -368,6 +368,38 @@
         background: url("../assets/ui/memphis_bg.png") center/cover no-repeat, #e26d86;
         box-shadow: 0 0 0 4px #ff5fa0, 0 0 0 6px #b53b76, 0 8px 22px rgba(0, 0, 0, 0.45);
       }
+      /* ===== 英雄パネル風レイアウト (立ち絵中央＋装備を左右、下に大グリッド、最下段にボタン) ===== */
+      #invHero { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 6px; flex: 0 0 auto; }
+      .heroEquip { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+      .heroCenter { position: relative; flex: 0 0 auto; display: flex; align-items: flex-end; justify-content: center; min-width: 120px; }
+      /* 立ち絵: 英雄パネル用に高さ固定で中央に置く (右サイドのmax-height指定を上書き) */
+      #menuPortrait {
+        width: auto; height: 106px; max-height: 106px; flex: none;
+        object-fit: contain; object-position: bottom center;
+        pointer-events: none; -webkit-user-drag: none; user-select: none;
+        filter: drop-shadow(1.5px 0 0 #0e221b) drop-shadow(-1.5px 0 0 #0e221b)
+                drop-shadow(0 1.5px 0 #0e221b) drop-shadow(0 -1.5px 0 #0e221b);
+      }
+      .heroLv {
+        position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+        background: #b53b76; color: #fff; font-family: "Melonano", "MPLUSRounded1c", sans-serif;
+        font-size: 12px; font-weight: 800; padding: 1px 9px; border-radius: 10px;
+        box-shadow: 0 0 0 2px #fff0f6; white-space: nowrap;
+      }
+      .heroLv .statV { color: #fff; }
+      .eqSlot.ph { opacity: 0.45; cursor: default; }
+      /* 下部アクションボタン (丸) */
+      #invActions { display: flex; justify-content: center; gap: 12px; flex: 0 0 auto; padding: 6px 0 2px; margin-top: 4px; }
+      .actBtn { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: none; cursor: pointer; padding: 0; }
+      .actIco {
+        width: 42px; height: 42px; display: flex; align-items: center; justify-content: center;
+        font-size: 19px; border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #ff9ec8, #d6336c);
+        box-shadow: 0 0 0 3px #fff0f6, 0 3px 6px rgba(0, 0, 0, 0.4);
+      }
+      .actLbl { font-size: 10px; font-weight: 800; color: #fff; text-shadow: 1px 1px 0 #b53b76; font-family: "MPLUSRounded1c", sans-serif; }
+      .actBtn:hover .actIco { filter: brightness(1.08); }
+      .actBtn:active .actIco { transform: translateY(1px); }
       #invHeader,
       #ssHeader,
       #mwHeader,

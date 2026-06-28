@@ -111,7 +111,7 @@ const ENEMY_ART = {
   lich: { f: 11, bp: 3, hh: 60 }, phoenix: { f: 11, bp: 3, hh: 57 }, cerberus: { f: 11, bp: 7, hh: 51 },
   sphinx: { f: 11, bp: 8, hh: 49 }, hydra: { f: 13, bp: 3, hh: 57 }, unicorn: { f: 7, bp: 5, hh: 56 },
   harpy: { f: 7, bp: 2, hh: 59 }, minotaur: { f: 7, bp: 3, hh: 57 }, medusa: { f: 7, bp: 6, hh: 52 },
-  naga: { f: 7, bp: 3, hh: 59 }, anubis: { f: 7, bp: 6, hh: 54 }, cyclops: { f: 7, bp: 6, hh: 53 },
+  naga: { f: 7, bp: 3, hh: 59 }, anubis: { f: 7, bp: 6, hh: 54 }, cyclops: { f: 13, bp: 6, hh: 53 },
   candydevil: { f: 9, bp: 8, hh: 49 }, donutmon: { f: 9, bp: 10, hh: 45 }, cupcake: { f: 9, bp: 4, hh: 56 },
   rockgolem: { f: 9, bp: 8, hh: 48 }, peromon: { f: 9, bp: 6, hh: 52 }, gumimon: { f: 9, bp: 4, hh: 55 },
   datten: { f: 13, bp: 4, hh: 56 }, ankoku: { f: 12, bp: 4, hh: 57 }, shito: { f: 13, bp: 6, hh: 58 },
@@ -276,8 +276,8 @@ const RARITY_OVERRIDE = {
 // 攻撃時にこのモーションを再生する (載っていなければ従来どおり idle のまま殴る)。
 const ENEMY_ATTACK = {
   bull: 7, necromancer: 7, crystalem: 7, darkknight: 11, yamidra: 9, griffin: 11,
-  tenshi: 7, demon: 7, lich: 9, phoenix: 9, hydra: 9, gumimon: 9,
-  datten: 9, ankoku: 7, shito: 7, vampire: 11,
+  tenshi: 9, demon: 7, lich: 9, phoenix: 9, hydra: 9, gumimon: 9,
+  datten: 9, ankoku: 7, shito: 7, vampire: 11, cyclops: 9,
 };
 
 for (const [id, name, scale, range] of ENEMY_DEF) {

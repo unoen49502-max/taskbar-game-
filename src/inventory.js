@@ -670,18 +670,26 @@
       if (!sp) continue;
       const dep = Collection.isDeployedUid(ind.uid);
       const slot = Collection.partySlot(ind.uid); // 0 if not deployed
-      const cls = 'invSlot' + (dep ? ' deployed' : '') + (cd > 0 ? ' cooling' : '');
+      const down = global.TBHGame && global.TBHGame.allyDownRemain ? global.TBHGame.allyDownRemain(ind.uid) : 0;
+      const cls = 'invSlot' + (dep ? ' deployed' : '') + (cd > 0 ? ' cooling' : '') + (down > 0 ? ' downed' : '');
       const numBadge = '<span class="slotBadge">No.' + ind.num + '</span>';
       const lvTag = '<span class="slotTag done">Lv' + ind.level + '</span>';
       const slotTag = dep ? '<span class="slotTag party">' + slot + '</span>' : '';
+      const downTag = down > 0 ? '<span class="slotTag downtag">復活 ' + down + '</span>' : '';
       html += '<div class="' + cls + '" data-uid="' + ind.uid + '">' +
-        thumb(sp) + numBadge + lvTag + slotTag + '</div>';
+        thumb(sp) + numBadge + lvTag + slotTag + downTag + '</div>';
       n++;
     }
     listEl.innerHTML = note + pad(html, n);
     listEl.querySelectorAll('.invSlot[data-uid]').forEach((el) => {
       el.addEventListener('click', () => {
-        Collection.toggleDeploy(el.dataset.uid); // クールタイム中は内部で弾かれる
+        const uid = el.dataset.uid;
+        // 復活中の仲間は編成から外せない
+        if (Collection.isDeployedUid(uid) && global.TBHGame && global.TBHGame.isAllyDown && global.TBHGame.isAllyDown(uid)) {
+          render();
+          return;
+        }
+        Collection.toggleDeploy(uid); // クールタイム中は内部で弾かれる
         render();
       });
     });
@@ -689,8 +697,12 @@
 
   // while the 仲間 tab is open and a switch cooldown is ticking, refresh the
   // countdown label; re-render once when it ends to re-enable the slots.
+  let lastDownSig = '';
   function tickParty() {
     if (!expanded || currentTab !== 'party' || !panel) return;
+    // 復活中の仲間のカウント/ロック状態が変わったら再描画
+    const sig = global.TBHGame && global.TBHGame.partyDownInfo ? global.TBHGame.partyDownInfo() : '';
+    if (sig !== lastDownSig) { lastDownSig = sig; render(); return; }
     const note = panel.querySelector('#partyCd');
     const cd = cdSeconds();
     if (cd > 0) {

@@ -277,6 +277,9 @@
         left: auto; right: -3px; top: -4px; background: #46d6ff; color: #0e2a33;
       }
       .invSlot.deployed { box-shadow: 0 0 0 2px #46d6ff, 0 0 8px rgba(70, 214, 255, 0.6); }
+      /* 復活待ちの仲間: 灰色がかって外せない(クリック不可)ことを示す */
+      .invSlot.downed { filter: grayscale(0.7) brightness(0.8); cursor: not-allowed; }
+      .slotTag.downtag { left: -3px; bottom: -4px; top: auto; right: auto; background: #d6455f; color: #fff; }
       #invClose {
         background: transparent;
         border: none;

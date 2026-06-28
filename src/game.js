@@ -663,6 +663,7 @@ const CAM = {
 };
 
 const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before reviving
+const REVIVE_DELAY = 20; // 仲間がやられてから復活するまでの秒数。その間は戦闘から外れ、編成も外せない
 
 // --- party / formation (STEP 5: allies auto-join behind the player) ---
 const PARTY_MAX = 5; // 編成枠 (max allies; must match collection.js)
@@ -902,6 +903,18 @@ class BattleScene extends Phaser.Scene {
   }
 
   // --- player stats API (called from the DOM menu) ---
+  // 仲間のダウン(復活待ち)状態を DOM メニューへ公開する。復活中は編成から外せない。
+  allyDownRemain(uid) {
+    const a = this.allies && this.allies.find((x) => x.uid === uid);
+    return a && a.downTimer > 0 ? Math.ceil(a.downTimer) : 0;
+  }
+  isAllyDown(uid) { return this.allyDownRemain(uid) > 0; }
+  // 復活中の仲間uidと残り秒の署名 (変化したらメニュー側が再描画してカウントを更新)
+  partyDownInfo() {
+    if (!this.allies) return '';
+    return this.allies.filter((a) => a.downTimer > 0).map((a) => a.uid + ':' + Math.ceil(a.downTimer)).join(',');
+  }
+
   getPlayerStats() {
     const p = this.player;
     return {
@@ -1288,7 +1301,8 @@ class BattleScene extends Phaser.Scene {
 
   // 攻撃に参加するユニット(プレイヤー + 近接段の仲間)。ターゲット割り当てに使う。
   attackers() {
-    return [this.player].concat(this.allies.filter((a) => !a.noAttack));
+    // ダウン中(復活待ち)の仲間は攻撃せず、敵のターゲットにもならない
+    return [this.player].concat(this.allies.filter((a) => !a.noAttack && !(a.downTimer > 0)));
   }
 
   // 待機中の仲間を隊列位置へゆるく寄せる。ただし:
@@ -1315,6 +1329,8 @@ class BattleScene extends Phaser.Scene {
       a.hp = a.maxHp;
       a.cooldown = a.interval;
       a.cooldownMax = a.interval;
+      // ステージ開始/リセット時はダウン状態を解除して全快で並ぶ
+      if (a.downTimer > 0) { a.downTimer = 0; a.sprite.setAlpha(1); for (const s of a.outline) s.setAlpha(1); if (a.downLabel) a.downLabel.setVisible(false); }
     }
   }
 
@@ -1864,6 +1880,21 @@ class BattleScene extends Phaser.Scene {
     this.updateFields(dt); // エリアの寿命/表示/効果(回復・鈍足) を先に処理し slowMul を確定
     // ally side (player + allies)
     for (const h of this.actors()) {
+      // ダウン中の仲間: 復活カウントを進め、終わったら全回復して復帰。間は何もしない(その場待機)。
+      if (h !== this.player && h.downTimer > 0) {
+        h.downTimer -= dt;
+        h.vx = 0; h.moveVel = 0;
+        if (h.downTimer <= 0) {
+          h.downTimer = 0;
+          h.hp = h.maxHp;
+          h.cooldown = h.interval;
+          h.cooldownMax = h.interval;
+          h.sprite.setAlpha(1);
+          for (const s of h.outline) s.setAlpha(1);
+          this.spawnBonusPopup(this.worldToScreenX(h.worldX), SPRITE_BASELINE_Y - h.cfg.headHeight * h.scale - 4, '復活!', '#9dffd9');
+        }
+        continue;
+      }
       // 設置型(field heal/slow): 前に出ず持ち場でエリアを置く(前のエリアが消えたら画面内で
       // 再設置)。加えて、攻撃手段ゼロを補うため弱い魔法弾も撃つ(設置とは独立したCT)。
       if (h.setter) {
@@ -2467,10 +2498,13 @@ class BattleScene extends Phaser.Scene {
       this.player.hp = 0;
       this.statusText.setText('やられ…').setVisible(true);
     } else {
-      // an ally fell — revive it in place (party-wipe / ally KO is a later STEP)
-      victim.hp = victim.maxHp;
-      victim.cooldown = victim.interval;
-      victim.cooldownMax = victim.interval;
+      // 仲間がやられた: その場で「ダウン」状態に。REVIVE_DELAY 秒後に復活する。ダウン中は
+      // 戦闘から外れ(攻撃しない/敵に狙われない)、編成からも外せない(下記 isAllyDown)。
+      victim.hp = 0;
+      victim.downTimer = REVIVE_DELAY;
+      victim.vx = 0;
+      victim.moveVel = 0;
+      this.spawnBonusPopup(this.worldToScreenX(victim.worldX), SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale - 4, 'ダウン…', '#ff8f9e');
     }
   }
 
@@ -2598,6 +2632,7 @@ class BattleScene extends Phaser.Scene {
     unit.shadow.destroy();
     for (const s of unit.outline) s.destroy();
     unit.sprite.destroy();
+    if (unit.downLabel) unit.downLabel.destroy();
     unit.bars.hpBg.destroy();
     unit.bars.hpFill.destroy();
     unit.bars.cdBg.destroy();
@@ -2721,6 +2756,21 @@ class BattleScene extends Phaser.Scene {
     this.updateUnitAnim(unit);
 
     const sx = this.worldToScreenX(unit.worldX);
+    // ダウン中の仲間: 薄く表示し、頭上に復活カウントダウンを出す (alphaの復帰は復活時に行う)
+    if (unit.downTimer > 0) {
+      unit.sprite.setAlpha(0.32);
+      for (const s of unit.outline) s.setAlpha(0.22);
+      if (!unit.downLabel) {
+        unit.downLabel = this.add.text(0, 0, '', {
+          fontFamily: 'MPLUSRounded1c, Segoe UI, sans-serif', fontSize: '11px',
+          color: '#ffd6dd', fontStyle: 'bold', stroke: '#7a2233', strokeThickness: 3,
+        }).setOrigin(0.5).setDepth(50);
+      }
+      unit.downLabel.setVisible(true).setText('復活 ' + Math.ceil(unit.downTimer))
+        .setPosition(sx, SPRITE_BASELINE_Y - unit.cfg.headHeight * unit.scale * 0.45);
+    } else if (unit.downLabel) {
+      unit.downLabel.setVisible(false);
+    }
     // hit reaction (render-only): instant squash that eases back, plus a small
     // recoil lean in the knockback direction. Never affects worldX/combat.
     // squash/lean reaction only for units WITHOUT a damage animation (the player

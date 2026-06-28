@@ -56,31 +56,32 @@
     panel.innerHTML =
       '<div id="invHeader"><span id="invTitle">インベントリ</span>' +
       '<button id="invClose" title="閉じる">✕</button></div>' +
-      // --- ヒーローパネル: 立ち絵を中央に、装備スロットを左右に並べる ---
+      // --- ヒーローパネル: 立ち絵を中央に、装備スロットを左右端に、空いていた両脇にステータスを ---
       '<div id="invHero">' +
       '<div class="heroEquip">' +
       '<div class="eqSlot empty" data-eqslot="weapon" title="ぶき"><span class="eqHint">ぶき</span></div>' +
       '<div class="eqSlot empty" data-eqslot="armor" title="ぼうぐ"><span class="eqHint">ぼうぐ</span></div>' +
       '</div>' +
+      '<div class="heroStats">' +
+      '<div class="hStat"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
+      '<div class="hStat"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
+      '<div class="hStat"><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
+      '<div class="hStat"><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
+      '</div>' +
       '<div class="heroCenter">' +
       '<img id="menuPortrait" alt="" draggable="false">' +
       '<span class="heroLv">Lv <b class="statV" data-stat="level">-</b></span>' +
+      '</div>' +
+      '<div class="heroStats">' +
+      '<div class="hStat"><span class="statK">魔攻</span><span class="statV" data-stat="magic">-</span></div>' +
+      '<div class="hStat"><span class="statK">魔防</span><span class="statV" data-stat="magicRes">-</span></div>' +
+      '<div class="hStat"><span class="statK">攻速</span><span class="statV" data-stat="atkSpd">-</span></div>' +
+      '<div class="hStat"><span class="statK">クリ</span><span class="statV" data-stat="crit">-</span></div>' +
       '</div>' +
       '<div class="heroEquip">' +
       '<div class="eqSlot empty" data-eqslot="accessory" title="かざり"><span class="eqHint">かざり</span></div>' +
       '<div class="eqSlot ph" title="今後の拡張枠"><span class="eqHint">＋</span></div>' +
       '</div>' +
-      '</div>' +
-      // --- ステータス(全幅・コンパクト) ---
-      '<div class="statRows">' +
-      '<div class="statRow"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
-      '<div class="statRow"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
-      '<div class="statRow"><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
-      '<div class="statRow"><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
-      '<div class="statRow"><span class="statK">魔攻</span><span class="statV" data-stat="magic">-</span></div>' +
-      '<div class="statRow"><span class="statK">魔防</span><span class="statV" data-stat="magicRes">-</span></div>' +
-      '<div class="statRow"><span class="statK">攻速</span><span class="statV" data-stat="atkSpd">-</span></div>' +
-      '<div class="statRow"><span class="statK">クリ</span><span class="statV" data-stat="crit">-</span></div>' +
       '</div>' +
       // --- タブ ---
       '<div id="invTabs">' +

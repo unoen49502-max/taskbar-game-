@@ -615,8 +615,15 @@ const ULT = {
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
 // hit-stun extension are easy to watch; shorten later for real tempo.
-const PLAYER_STATS = { maxHp: 100, atk: 12, cooldown: 0.9 }; // cooldown in seconds
-const ENEMY_STATS = { maxHp: 44, atk: 8, cooldown: 1.1 };
+// 主人公・敵の素ステータス(9種体系)。仲間は collection.js のロール別テンプレから算出、
+// こちらは主人公/敵ぶん。物理(atk/def)・魔法(magic/magicRes)・クリ(critRate/critDmg) を持つ。
+const PLAYER_STATS = { maxHp: 100, atk: 12, def: 5, magic: 8, magicRes: 5, cooldown: 0.9, critRate: 5, critDmg: 150 }; // cooldown in seconds
+const ENEMY_STATS = { maxHp: 44, atk: 8, def: 4, magic: 8, magicRes: 4, cooldown: 1.1, critRate: 5, critDmg: 150 };
+// ダメージ計算の集約パラメータ(物理/魔法共通の軽減カーブ)。装備STEPではここに affix を乗せる。
+const COMBAT_CALC = {
+  mitK: 80, // 軽減の効き: ダメージ ×= mitK/(mitK+耐性)。耐性=mitK でダメージ半減。小さいほど防御が強い
+  minFrac: 0.15, // どれだけ硬くても素ダメージのこの割合は必ず通す(完全無効化を防ぐ)
+};
 
 // --- knockback physics + tempo advantage (world units / seconds) ---
 // The victim is LAUNCHED with an initial speed (impulse) and decelerates via
@@ -1088,7 +1095,12 @@ class BattleScene extends Phaser.Scene {
       facing,
       cfg,
       scale, // effective display scale (cfg.scale * scaleMul)
-      atk: stats.atk,
+      atk: stats.atk, // 物理攻撃力
+      def: stats.def != null ? stats.def : 0, // 物理防御力
+      magic: stats.magic != null ? stats.magic : stats.atk, // 魔法攻撃力 (未指定は atk 同等)
+      magicRes: stats.magicRes != null ? stats.magicRes : 0, // 魔法耐性
+      critRate: stats.critRate != null ? stats.critRate : 0, // クリ率(%)
+      critDmg: stats.critDmg != null ? stats.critDmg : 150, // クリ倍率(%)
       maxHp: stats.maxHp,
       hp: stats.maxHp,
       interval: stats.cooldown, // base time between attacks (skillType cdMul applied later)
@@ -1169,12 +1181,17 @@ class BattleScene extends Phaser.Scene {
   // base combat stats for an ally from its species master (no IV reflection yet)
   // combat stats for a deployed individual (species base × その個体のIV)
   allyStatsFor(ind) {
-    const s = window.Collection.statsOf(ind);
-    const sp = window.Collection.speciesById(ind.speciesId);
+    const s = window.Collection.statsOf(ind); // ロール別テンプレ由来の9種
     return {
       maxHp: s.hp,
       atk: s.atk,
-      cooldown: Phaser.Math.Clamp(1.4 - s.spd * 0.04, 0.6, 1.6), // faster spd -> quicker swings
+      def: s.def,
+      magic: s.magic,
+      magicRes: s.magicRes,
+      critRate: s.critRate,
+      critDmg: s.critDmg,
+      // 攻撃頻度(atkSpd)を攻撃クールタイムに変換。速いほど短い間隔。
+      cooldown: Phaser.Math.Clamp(1.4 - s.atkSpd * 0.04, 0.6, 1.6),
     };
   }
 
@@ -1399,6 +1416,23 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 1100, ease: 'Quad.Out', onComplete: () => t.destroy() });
   }
 
+  // クリティカル時の見た目フィードバック: 被弾者の頭上にダメージ数字を大きく・黄色で表示。
+  // 通常ヒットでは出さない(クリと分かれば十分)。少し跳ねて消える。
+  spawnCritPopup(victim, dmg) {
+    const x = this.worldToScreenX(victim.worldX);
+    const y = SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale * 0.7;
+    const t = this.add
+      .text(x, y, dmg + '!', {
+        fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+        fontSize: '20px', color: '#ffe066', fontStyle: 'bold', stroke: '#7a3b00', strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(49);
+    t.setScale(0.6);
+    this.tweens.add({ targets: t, scaleX: 1, scaleY: 1, duration: 130, ease: 'Back.Out' });
+    this.tweens.add({ targets: t, y: y - 26, alpha: 0, duration: 750, delay: 130, ease: 'Quad.Out', onComplete: () => t.destroy() });
+  }
+
   // 同時に前方へ存在させたい敵数 (地域進行で序盤少→終盤多)。例: 2〜5。
   targetEnemyCount() {
     return Phaser.Math.Clamp(SPAWN.baseCount + Math.floor(this.stage / SPAWN.perStage), SPAWN.baseCount, SPAWN.maxCount);
@@ -1543,6 +1577,11 @@ class BattleScene extends Phaser.Scene {
     const stats = {
       maxHp: Math.round(base.maxHp * BOSS.hpMul),
       atk: Math.max(1, Math.round(base.atk * BOSS.atkMul)),
+      def: base.def, // ボスも9種を引き継ぐ (攻撃倍率はatk/magicのみ; 防御は等倍)
+      magic: Math.max(1, Math.round(base.magic * BOSS.atkMul)),
+      magicRes: base.magicRes,
+      critRate: base.critRate,
+      critDmg: base.critDmg,
       cooldown: base.cooldown,
     };
     const e = this.makeUnit({
@@ -1918,28 +1957,43 @@ class BattleScene extends Phaser.Scene {
     // ヒット(ダメージ・エフェクト・ノックバック)は接触の瞬間=モーション中盤まで遅延させる。
     // こうしないと「先にダメージ→後からモーション」に見える。
     this.startLunge(attacker, ((SKILLS[skill] && SKILLS[skill].lunge) || 14) * (attacker.lungeMul || 1));
-    const dmg = this.attackDamage(attacker, victim);
+    const hit = this.computeHit(attacker, victim, { magic: false }); // 近接=物理ルート
     const contactMs = Math.max(70, (attacker.attackDurationMs || LUNGE_TIME * 1000) * 0.42);
     this.time.delayedCall(contactMs, () => {
       if (!attacker || attacker.hp <= 0 || !victim || victim.hp <= 0) return; // どちらか退場したら無効
       const valid = victim === this.player || this.enemies.indexOf(victim) >= 0 || this.allies.indexOf(victim) >= 0;
       if (!valid) return;
-      if (dmg == null) { this.spawnAttackFx(attacker, victim); return; } // debug無敵プレイヤー
-      this.applyHit(attacker, victim, dmg);
+      if (hit == null) { this.spawnAttackFx(attacker, victim); return; } // debug無敵プレイヤー
+      this.applyHit(attacker, victim, hit.dmg, null, hit.crit);
     });
   }
 
-  // 与ダメージ算出 (debug: プレイヤー無敵 / プレイヤーは3発で倒す)。
-  attackDamage(attacker, victim) {
-    if (this.debugMode && victim === this.player) return null;
-    return this.debugMode && attacker === this.player ? Math.ceil(victim.maxHp / 3) : attacker.atk;
+  // 命中ダメージ算出を1か所に集約。物理/魔法の2系統＋クリティカル。装備STEPでは affix を
+  // ここに乗せる。opts.magic=true なら魔法ルート(magic vs magicRes)、false なら物理(atk vs def)。
+  // opts.mul=技倍率(ult/弱弾など)。戻り値 {dmg, crit}。debugのプレイヤー無敵/3発キルもここで。
+  computeHit(attacker, victim, opts) {
+    const o = opts || {};
+    if (this.debugMode && victim === this.player) return null; // プレイヤー無敵
+    if (this.debugMode && attacker === this.player) return { dmg: Math.ceil(victim.maxHp / 3), crit: false };
+    const mul = o.mul || 1;
+    // 系統で参照ステータスを切り替え: 物理=atk/def, 魔法=magic/magicRes
+    const power = (o.magic ? (attacker.magic != null ? attacker.magic : attacker.atk) : attacker.atk) || 1;
+    const resist = Math.max(0, (o.magic ? victim.magicRes : victim.def) || 0);
+    const raw = power * mul;
+    // 軽減カーブ: 耐性が高いほど通りにくいが、最低 minFrac は必ず通す(完全無効化を防ぐ)
+    let dmg = Math.max(raw * COMBAT_CALC.minFrac, raw * (COMBAT_CALC.mitK / (COMBAT_CALC.mitK + resist)));
+    // クリティカル: critRate% で発生し、ダメージに critDmg(倍率)を乗算 (物理/魔法どちらも)
+    const crit = Math.random() * 100 < (attacker.critRate || 0);
+    if (crit) dmg *= (attacker.critDmg || 150) / 100;
+    return { dmg: Math.max(1, Math.round(dmg)), crit };
   }
 
   // 命中処理: ダメージ・被弾リアクション・エフェクト・ノックバック・ヒットスタン。
   // 近接でも遠隔(着弾時)でも共通で使う。攻撃側の前進はここではしない(隊列維持)。
-  applyHit(attacker, victim, dmg, kbOverride) {
+  applyHit(attacker, victim, dmg, kbOverride, crit) {
     victim.hp -= dmg;
-    this.flash(victim.sprite, 0xff6666);
+    this.flash(victim.sprite, crit ? 0xffe066 : 0xff6666); // クリは黄色く強く光らせる
+    if (crit) this.spawnCritPopup(victim, dmg); // クリだけダメージ数字を大きく表示
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
     if (victim.cfg.anims.damage) {
@@ -1999,10 +2053,11 @@ class BattleScene extends Phaser.Scene {
   // opts を渡すと弱い魔法弾(サポート用)など別パラメータの弾にできる。未指定は通常 orb。
   fireOrb(attacker, victim, opts) {
     const o = opts || null;
-    const dmgBase = this.attackDamage(attacker, victim);
-    const dmg = dmgBase == null ? null : (o && o.dmgMul != null ? Math.max(1, Math.round(dmgBase * o.dmgMul)) : dmgBase);
+    const hit = this.computeHit(attacker, victim, { magic: true, mul: o && o.dmgMul != null ? o.dmgMul : 1 }); // 遠隔=魔法ルート
+    const dmg = hit == null ? null : hit.dmg;
+    const crit = hit == null ? false : hit.crit;
     if (!this.ensureWfx()) { // weapon-fx 未読込時は即着弾でフォールバック (機能は止めない)
-      if (dmg != null) this.applyHit(attacker, victim, dmg, o ? o.kb : null);
+      if (dmg != null) this.applyHit(attacker, victim, dmg, o ? o.kb : null, crit);
       return;
     }
     const sk = SKILLS.orb;
@@ -2016,7 +2071,7 @@ class BattleScene extends Phaser.Scene {
     b._fxType = fxType;
     if (!this.bullets) this.bullets = [];
     this.bullets.push({
-      spr: b, attacker, target: victim, dmg, fxType,
+      spr: b, attacker, target: victim, dmg, fxType, crit, // crit=着弾時にクリ表示
       speed: o ? o.speed : sk.projSpeed, hitR: o ? o.hitR : sk.hitR, life: o ? o.life : sk.life,
       kb: o ? o.kb : null, // 着弾時のノックバック上書き (null=技の既定 kb)
     });
@@ -2038,7 +2093,7 @@ class BattleScene extends Phaser.Scene {
         const step = o.speed * dt;
         if (d <= o.hitR || d <= step) {
           window.WeaponFX.spawnHitEffect(this, tx, ty, o.fxType);
-          if (o.dmg != null && t.hp > 0) this.applyHit(o.attacker, t, o.dmg, o.kb);
+          if (o.dmg != null && t.hp > 0) this.applyHit(o.attacker, t, o.dmg, o.kb, o.crit);
           o.spr.destroy();
           this.bullets.splice(i, 1);
           continue;
@@ -2173,8 +2228,9 @@ class BattleScene extends Phaser.Scene {
     for (const v of pool) {
       if (!v || v.hp <= 0) continue;
       if (Math.abs(v.worldX - cx) > ULT.radius) continue;
-      const d = this.debugMode && v === this.player ? 0 : Math.max(1, Math.round(caster.atk * ULT.dmgMul));
-      if (d > 0) this.applyHit(caster, v, d);
+      const hit = this.computeHit(caster, v, { magic: false, mul: ULT.dmgMul }); // 大技は今は物理扱い
+      if (hit == null) continue; // debug無敵プレイヤー
+      this.applyHit(caster, v, hit.dmg, null, hit.crit);
     }
   }
 
@@ -2255,9 +2311,14 @@ class BattleScene extends Phaser.Scene {
     const ally = this.allies.find((a) => a.uid === uid);
     const ind = window.Collection.indByUid(uid);
     if (!ally || !ind) return;
-    const ns = this.allyStatsFor(ind); // statsOf(level) ベース → maxHp/atk が成長
+    const ns = this.allyStatsFor(ind); // statsOf(level) ベース → 戦闘ステータスが成長
     ally.maxHp = ns.maxHp;
     ally.atk = ns.atk;
+    ally.def = ns.def;
+    ally.magic = ns.magic;
+    ally.magicRes = ns.magicRes;
+    ally.critRate = ns.critRate;
+    ally.critDmg = ns.critDmg;
     ally.hp = ns.maxHp; // レベルアップで全回復
     this.spawnLevelPopup(ally);
   }
@@ -2367,9 +2428,15 @@ class BattleScene extends Phaser.Scene {
   // --- level system ---
   enemyStatsForStage() {
     const s = this.stage;
+    const grow = 1 + LEVEL.enemyAtkPerStage * (s - 1); // 攻撃系/防御系はステージで底上げ
     return {
       maxHp: Math.round(ENEMY_STATS.maxHp * (1 + LEVEL.enemyHpPerStage * (s - 1))),
-      atk: Math.max(1, Math.round(ENEMY_STATS.atk * (1 + LEVEL.enemyAtkPerStage * (s - 1)))),
+      atk: Math.max(1, Math.round(ENEMY_STATS.atk * grow)),
+      def: Math.round(ENEMY_STATS.def * grow),
+      magic: Math.max(1, Math.round(ENEMY_STATS.magic * grow)),
+      magicRes: Math.round(ENEMY_STATS.magicRes * grow),
+      critRate: ENEMY_STATS.critRate,
+      critDmg: ENEMY_STATS.critDmg,
       cooldown: ENEMY_STATS.cooldown,
     };
   }

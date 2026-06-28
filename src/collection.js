@@ -129,6 +129,25 @@
     xpExp: 1.5, // 必要経験値の伸び (level^xpExp で増える)
   };
   const EXP = { base: 5, perRarity: 6 }; // 敵1体の付与経験値 = base + rarity*perRarity
+
+  // === 9種ステータス: ロール別テンプレで自動算出 =================================
+  // 79体すべてに手で設定せず、role に応じたテンプレ(係数)× レアリティ補正 × レベル成長 ×
+  // 個体値 から9種を算出する。テンプレ/補正を変えれば全キャラの傾向が変わる(1箇所集約)。
+  // 9種: hp / atk(物理攻) / def(物理防) / magic(魔攻) / magicRes(魔防) / moveSpd(移動) /
+  //      atkSpd(攻撃頻度) / critRate(クリ率%) / critDmg(クリ倍率%)。
+  // knockback は game.js の kbPower/kbMul(移動の重さ)で管理し、ここでは二重に持たない。
+  const STAT_BASE = { hp: 40, atk: 8, def: 4, magic: 8, magicRes: 4, moveSpd: 10, atkSpd: 10 };
+  // ロール別の傾向係数。critRate/critDmg は係数でなく実値(%)。
+  const ROLE_TEMPLATE = {
+    physical: { hp: 1.0, atk: 1.3, def: 1.1, magic: 0.4, magicRes: 0.8, moveSpd: 1.05, atkSpd: 1.0, critRate: 5, critDmg: 150 },
+    magic: { hp: 0.85, atk: 0.5, def: 0.75, magic: 1.45, magicRes: 1.15, moveSpd: 1.0, atkSpd: 0.95, critRate: 5, critDmg: 150 },
+    tank: { hp: 1.5, atk: 0.75, def: 1.5, magic: 0.5, magicRes: 1.2, moveSpd: 0.8, atkSpd: 0.9, critRate: 3, critDmg: 150 },
+    wall: { hp: 1.65, atk: 0.6, def: 1.65, magic: 0.5, magicRes: 1.35, moveSpd: 0.75, atkSpd: 0.85, critRate: 3, critDmg: 150 },
+    ailment: { hp: 1.05, atk: 0.9, def: 0.95, magic: 0.95, magicRes: 1.05, moveSpd: 1.0, atkSpd: 1.0, critRate: 5, critDmg: 150 },
+    support: { hp: 1.05, atk: 0.6, def: 0.9, magic: 0.8, magicRes: 1.05, moveSpd: 1.0, atkSpd: 1.0, critRate: 5, critDmg: 150 },
+    allround: { hp: 1.25, atk: 1.15, def: 1.15, magic: 1.15, magicRes: 1.15, moveSpd: 1.1, atkSpd: 1.05, critRate: 8, critDmg: 160 },
+  };
+  const RARITY_STAT_MUL = 0.12; // レアリティ1段ごとに基礎値 +12% (高レアほど全体に高め)
   // レベルによる基礎ステータス倍率。Lv1=1.0、レベルが上がるほどキャップ(capMul)へ漸近。
   function levelMul(level) {
     const f = 1 - 1 / (1 + (Math.max(1, level) - 1) / LEVEL.levelHalf); // 0→1 に漸近
@@ -168,17 +187,29 @@
     return leveled;
   }
 
-  // IV を反映した現在ステータス。レベルで base が成長(キャップ漸近)し、個体値が届き方を
-  // 左右する。spd は移動差別化(applyMoveProfile)と整合させるためレベル成長させない。
+  // 9種ステータスをロール別テンプレから算出。base(係数)× レアリティ補正 × レベル成長 ×
+  // 個体値。個体値は4種(hp/atk/def/spd)なので、magic は atk、magicRes は def、moveSpd/atkSpd
+  // は spd の個体値を流用する(同種でも個体差が出る)。hp/atk/def/magic/magicRes はレベルで成長
+  // (キャップ漸近)、moveSpd/atkSpd はレベル非依存(移動・攻撃頻度をレベルで破綻させない)。
   function statsOf(ind) {
     const sp = speciesById(ind.speciesId);
-    const b = (sp && sp.base) || { hp: 40, atk: 8, def: 3, spd: 10 };
+    const role = (sp && sp.role) || 'physical';
+    const tpl = ROLE_TEMPLATE[role] || ROLE_TEMPLATE.physical;
+    const rmul = 1 + (((sp && sp.rarity) || 1) - 1) * RARITY_STAT_MUL;
     const m = levelMul(ind.level || 1);
+    const iv = ind.ivs;
+    const g = (key, useLevel, ivv) =>
+      Math.round(STAT_BASE[key] * tpl[key] * rmul * (useLevel ? m : 1) * (ivv == null ? 1 : ivv));
     return {
-      hp: Math.round(b.hp * m * ind.ivs.hp),
-      atk: Math.round(b.atk * m * ind.ivs.atk),
-      def: Math.round(b.def * m * ind.ivs.def),
-      spd: Math.round(b.spd * ind.ivs.spd), // 速度はレベル非依存 (移動の個体差は ivs.spd で別途)
+      hp: g('hp', true, iv.hp),
+      atk: g('atk', true, iv.atk), // 物理攻撃力
+      def: g('def', true, iv.def), // 物理防御力
+      magic: g('magic', true, iv.atk), // 魔法攻撃力
+      magicRes: g('magicRes', true, iv.def), // 魔法耐性
+      moveSpd: g('moveSpd', false, iv.spd), // 移動速度 (レベル非依存)
+      atkSpd: g('atkSpd', false, iv.spd), // 攻撃頻度 (レベル非依存; クールタイムに対応)
+      critRate: tpl.critRate, // クリティカル率(%)
+      critDmg: tpl.critDmg, // クリティカル倍率(%。150=1.5倍)
     };
   }
 

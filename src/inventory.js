@@ -208,9 +208,13 @@
       '<div class="tipMeta">Lv ' + ind.level + ' ・ ランク ' + (ind.rank || '-') + '</div>' +
       '<div class="tipStatGrid">' +
       '<span class="statK">HP</span><span>' + st.hp + '</span>' +
-      '<span class="statK">ATK</span><span>' + st.atk + '</span>' +
-      '<span class="statK">DEF</span><span>' + st.def + '</span>' +
-      '<span class="statK">SPD</span><span>' + st.spd + '</span>' +
+      '<span class="statK">物攻</span><span>' + st.atk + '</span>' +
+      '<span class="statK">物防</span><span>' + st.def + '</span>' +
+      '<span class="statK">魔攻</span><span>' + st.magic + '</span>' +
+      '<span class="statK">魔防</span><span>' + st.magicRes + '</span>' +
+      '<span class="statK">移動</span><span>' + st.moveSpd + '</span>' +
+      '<span class="statK">攻速</span><span>' + st.atkSpd + '</span>' +
+      '<span class="statK">クリ</span><span>' + st.critRate + '% ×' + (st.critDmg / 100).toFixed(2) + '</span>' +
       '</div>' +
       '<div class="tipMeta">スキル: （未実装）</div>' +
       (cdSeconds() > 0

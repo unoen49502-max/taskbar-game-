@@ -119,6 +119,7 @@
       if (e.detail !== 'inventory') setExpanded(false, true);
     });
     Collection.onChange(render);
+    if (global.Equipment) global.Equipment.onChange(render); // 装備ドロップで一覧を更新
     render();
     setExpanded(false);
     // the battle scene may finish loading after the menu is built; refresh the
@@ -381,17 +382,58 @@
     });
   }
 
-  // インベントリ: 装備品のみ。仲間のカケラは図鑑が担うのでここには出さない。
-  // (装備アイテムは未実装なので、今は空の装備グリッドを表示する)
+  // インベントリ: 所持している装備品を仮アイコン＋レアリティ色枠で並べる。仲間のカケラは
+  // 図鑑が担うのでここには出さない。ホバーで詳細(slot/rarity/base/affixes)を表示。
+  // ※ 付け替え(装着)は次STEP。今は溜まって・見られるだけ。
   function renderInventory() {
-    let html = '';
-    let n = 0;
-    // TODO: 所持している装備アイテムをここに並べる
-    if (n === 0) {
-      listEl.innerHTML = '<div class="invEmpty">装備品はまだありません。</div>';
+    const Eq = global.Equipment;
+    const list = Eq ? Eq.list() : [];
+    if (!list.length) {
+      listEl.innerHTML = '<div class="invEmpty">装備品はまだありません。<br>敵を倒すとドロップします。</div>';
       return;
     }
-    listEl.innerHTML = pad(html, n);
+    // 新しく拾ったものが先頭に来るよう逆順 (id 連番の降順)。
+    let html = '';
+    for (let i = list.length - 1; i >= 0; i--) {
+      const it = list[i];
+      const kind = Eq.SLOT_JP[it.slot] || it.slot;
+      html +=
+        '<div class="invSlot eq rar-' + it.rarity + '" data-eq="' + it.id + '">' +
+        '<img class="slotThumb" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
+        '<span class="slotTag slotkind">' + kind + '</span>' +
+        '</div>';
+    }
+    listEl.innerHTML = pad(html, list.length);
+    listEl.querySelectorAll('.invSlot[data-eq]').forEach((el) => {
+      el.addEventListener('mouseover', () => showEquipTip(el.dataset.eq, el.getBoundingClientRect()));
+      el.addEventListener('mouseout', (e) => { if (!el.contains(e.relatedTarget)) hideTip(); });
+    });
+  }
+
+  // 装備の詳細ツールチップ: 名前(レアリティ色) / 種別 / 基礎値 / affix一覧 / 特殊効果。
+  function showEquipTip(id, rect) {
+    const Eq = global.Equipment;
+    if (!tipEl || !Eq) return;
+    const it = Eq.byId(id);
+    if (!it) return;
+    const col = Eq.RARITY_COLOR[it.rarity] || '#fff';
+    const fmt = (stat, v) => (Eq.STAT_JP[stat] || stat) + ' +' + v + (Eq.PCT_STATS[stat] ? '%' : '');
+    // 基礎値 (weapon=atk / armor=def)。accessory は base なし。
+    const baseKeys = Object.keys(it.base);
+    const baseHtml = baseKeys.length
+      ? '<div class="tipBase">基礎 ' + baseKeys.map((k) => fmt(k, it.base[k])).join(' / ') + '</div>'
+      : '<div class="tipBase">基礎 なし（特殊効果スロット）</div>';
+    const affixHtml = it.affixes.length
+      ? it.affixes.map((a) => '<div class="tipAffix">＋ ' + fmt(a.stat, a.value) + '</div>').join('')
+      : '<div class="tipAffix">追加効果なし</div>';
+    const specialHtml = it.special
+      ? '<div class="tipMeta gold">特殊: ' + it.special + '</div>'
+      : '<div class="tipMeta">特殊効果スロット: なし</div>';
+    tipEl.innerHTML =
+      '<div class="tipName" style="color:' + col + '">' + it.name + '</div>' +
+      '<div class="tipMeta">' + (Eq.SLOT_JP[it.slot] || it.slot) + ' ・ ' + (Eq.RARITY_JP[it.rarity] || it.rarity) + '</div>' +
+      baseHtml + affixHtml + specialHtml;
+    placeTip(rect);
   }
 
   // 仲間: 入手個体を若い順 (No.昇順) に並べる。各マスに No. と Lv、編成中なら編成枠

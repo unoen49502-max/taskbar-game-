@@ -1,0 +1,158 @@
+/* TBH - STEP 9-a: 装備データ構造 + ドロップ生成 + 所持インベントリ
+ *
+ *  装備1個 = データオブジェクト {id, slot, name, rarity, icon, base, affixes, special, locked}。
+ *  - slot: weapon(武器→base.atk) / armor(防具→base.def) / accessory(アクセ→base控えめ・affix主体)
+ *  - rarity: common/magical/rare/epic/legendary (高レアほど base 高・affix 本数多)
+ *  - affixes: [{stat, value}] 9種ステータスから抽選。本数・値域はレアリティで決まる
+ *  - special: 特殊効果スロット (今は器のみ null。将来アクセのロール変化等を入れる差込口)
+ *  - locked: お気に入りロック (今は false。付け替えSTEPで使う)
+ *
+ *  ここは「落ちる・持つ」までのデータ層。装着/ステータス反映は次STEP(9-b)。
+ *  確率・値域・本数・レアリティ重みは全てここの定数で変数管理する。
+ */
+(function (global) {
+  // === 変数管理: 全チューニング値 =============================================
+  const RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary']; // 5段階(弱→強)
+  const RARITY_JP = { common: 'ふつう', magical: 'マジカル', rare: 'レア', epic: 'エピック', legendary: '伝説' };
+  // レアリティ色 (枠表示用)。inventory.js / ドロップ表示で共有。
+  const RARITY_COLOR = {
+    common: '#d8d8d8', magical: '#5fe06a', rare: '#4aa8ff', epic: '#b95fe0', legendary: '#ffcf3a',
+  };
+
+  const DROP = { rate: 0.35 }; // 敵撃破での装備ドロップ率 (確認しやすいよう高め。後で下げる)
+  // ドロップ時のレアリティ抽選の重み (高レアほど低確率)。
+  const RARITY_WEIGHT = { common: 60, magical: 25, rare: 10, epic: 4, legendary: 1 };
+
+  // スロットの主能力 (base に入る9種ステータスのキー)。accessory は base なし(affix主体)。
+  const SLOT_MAIN = { weapon: 'atk', armor: 'def', accessory: null };
+  const SLOT_JP = { weapon: '武器', armor: '防具', accessory: 'アクセ' };
+  const SLOT_NOUN = { weapon: '剣', armor: '盾', accessory: '指輪' }; // 表示名の語尾
+  const SLOTS = ['weapon', 'armor', 'accessory'];
+
+  // 主能力(base)のレアリティ別レンジ [min,max]。weapon=atk / armor=def に使う。
+  const BASE_RANGE = {
+    common: [3, 5], magical: [5, 8], rare: [8, 12], epic: [12, 18], legendary: [18, 26],
+  };
+  // affix 本数のレアリティ別レンジ [min,max] (このレンジ内でランダム)。
+  const AFFIX_COUNT = {
+    common: [0, 1], magical: [1, 1], rare: [2, 2], epic: [3, 3], legendary: [4, 4],
+  };
+  // affix に乗りうる9種ステータス。
+  const AFFIX_STATS = ['atk', 'def', 'magic', 'magicRes', 'moveSpd', 'atkSpd', 'critRate', 'critDmg', 'knockback'];
+  const STAT_JP = {
+    atk: '物攻', def: '物防', magic: '魔攻', magicRes: '魔防', moveSpd: '移動',
+    atkSpd: '攻速', critRate: 'クリ率', critDmg: 'クリ倍率', knockback: 'ノックバック',
+  };
+  // stat ごとの素の値域 [min,max] (1段ぶん)。レアリティ係数を掛けて最終値にする。
+  const AFFIX_BASE = {
+    atk: [2, 5], def: [2, 5], magic: [2, 5], magicRes: [2, 5], moveSpd: [1, 3],
+    atkSpd: [1, 3], critRate: [2, 5], critDmg: [5, 15], knockback: [5, 15],
+  };
+  const RARITY_AFFIX_MUL = { common: 1, magical: 1.3, rare: 1.7, epic: 2.2, legendary: 3 };
+  // %表記の stat (詳細表示で末尾に % を付ける)。
+  const PCT_STATS = { critRate: true, critDmg: true, knockback: true };
+
+  // === 内部状態 ===============================================================
+  const items = []; // 所持装備 (上限は今は無し)
+  let idSeq = 0;
+  const listeners = [];
+  const emit = () => listeners.forEach((fn) => fn());
+
+  const ri = (min, max) => min + Math.floor(Math.random() * (max - min + 1)); // 整数 [min,max]
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+  function rollRarity() {
+    let total = 0;
+    for (const r of RARITIES) total += RARITY_WEIGHT[r] || 0;
+    let x = Math.random() * total;
+    for (const r of RARITIES) {
+      x -= RARITY_WEIGHT[r] || 0;
+      if (x < 0) return r;
+    }
+    return 'common';
+  }
+
+  // affix を1本生成 (stat 抽選 → レアリティ係数込みで value 生成)。
+  function makeAffix(rarity, used) {
+    const pool = AFFIX_STATS.filter((s) => !used[s]); // 同じ stat の重複は避ける
+    if (!pool.length) return null;
+    const stat = pick(pool);
+    used[stat] = true;
+    const [lo, hi] = AFFIX_BASE[stat];
+    const mul = RARITY_AFFIX_MUL[rarity] || 1;
+    const value = Math.max(1, Math.round(ri(lo, hi) * mul));
+    return { stat, value };
+  }
+
+  // 装備1個を生成 (ドロップ実体)。slot 未指定ならランダム、rarity 未指定なら抽選。
+  function makeItem(opts) {
+    const o = opts || {};
+    const slot = o.slot || pick(SLOTS);
+    const rarity = o.rarity || rollRarity();
+    // base: weapon=atk / armor=def。accessory は base なし({})。
+    const base = {};
+    const mainKey = SLOT_MAIN[slot];
+    if (mainKey) {
+      const [lo, hi] = BASE_RANGE[rarity];
+      base[mainKey] = ri(lo, hi);
+    }
+    // affixes: レアリティ別本数ぶん。重複 stat は避ける。
+    const [clo, chi] = AFFIX_COUNT[rarity];
+    const n = ri(clo, chi);
+    const used = {};
+    const affixes = [];
+    for (let i = 0; i < n; i++) {
+      const a = makeAffix(rarity, used);
+      if (a) affixes.push(a);
+    }
+    return {
+      id: 'eq_' + ++idSeq,
+      slot,
+      name: RARITY_JP[rarity] + 'の' + SLOT_NOUN[slot], // 例: レアの盾
+      rarity,
+      icon: slot + '_' + rarity, // 仮アイコン参照キー (assets/equipment/<key>.png)
+      base, // {atk:N} / {def:N} / {} (accessory)
+      affixes, // [{stat, value}]
+      special: null, // 特殊効果スロット (今は器のみ。将来アクセのロール変化等)
+      locked: false, // お気に入りロック (付け替えSTEPで使用)
+    };
+  }
+
+  function add(item) {
+    items.push(item);
+    emit();
+    return item;
+  }
+
+  // 敵撃破時に呼ぶ: 確率判定で1個ドロップ→所持に追加し、その装備を返す(落ちなければ null)。
+  function rollAndAddDrop(opts) {
+    if (Math.random() >= DROP.rate) return null;
+    return add(makeItem(opts));
+  }
+
+  // デバッグ: 各スロット×各レアリティを1個ずつ付与 (表示確認用)。
+  function debugGrantAll() {
+    for (const slot of SLOTS) for (const rarity of RARITIES) add(makeItem({ slot, rarity }));
+    return items.length;
+  }
+
+  global.Equipment = {
+    RARITIES,
+    RARITY_JP,
+    RARITY_COLOR,
+    SLOT_JP,
+    STAT_JP,
+    PCT_STATS,
+    DROP, // 確率(変数管理)を外から触れるよう公開
+    iconPath: (key) => '../assets/equipment/' + key + '.png',
+    rollRarity,
+    makeItem,
+    add,
+    rollAndAddDrop,
+    debugGrantAll,
+    list: () => items.slice(),
+    count: () => items.length,
+    byId: (id) => items.find((i) => i.id === id) || null,
+    onChange: (fn) => listeners.push(fn),
+  };
+})(window);

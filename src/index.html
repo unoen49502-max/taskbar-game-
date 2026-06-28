@@ -463,6 +463,17 @@
       .slotTag { position: absolute; top: -4px; left: -3px; padding: 0 3px; font-size: 9px; font-weight: 800; border-radius: 3px; color: #fff; }
       .slotTag.ready { background: #ffd24a; color: #5a3a00; }
       .slotTag.done { background: #6fe0a4; color: #0e3320; }
+      /* 装備スロット: レアリティ色の枠 (色で強さが分かる) */
+      .invSlot.eq { cursor: help; }
+      .invSlot.rar-common    { box-shadow: 0 0 0 2px #d8d8d8; }
+      .invSlot.rar-magical   { box-shadow: 0 0 0 2px #5fe06a, 0 0 7px rgba(95,224,106,0.55); }
+      .invSlot.rar-rare      { box-shadow: 0 0 0 2px #4aa8ff, 0 0 7px rgba(74,168,255,0.6); }
+      .invSlot.rar-epic      { box-shadow: 0 0 0 2px #b95fe0, 0 0 8px rgba(185,95,224,0.65); }
+      .invSlot.rar-legendary { box-shadow: 0 0 0 2px #ffcf3a, 0 0 10px rgba(255,207,58,0.75); }
+      .slotTag.slotkind { background: rgba(14,42,32,0.9); color: #cfe9da; left: auto; right: -3px; top: -4px; }
+      /* 装備の詳細ツールチップ */
+      .tipAffix { font-size: 10px; color: #bfe8d6; margin-top: 1px; }
+      .tipBase { font-size: 11px; color: #eafaf0; font-weight: 700; margin-top: 2px; }
       /* stage tiles use the square slot frame (no pill end-caps -> no "「 」" artefacts) */
       /* stage tiles = recessed slot */
       button.ssStage {
@@ -628,6 +639,7 @@
     <script src="maps2/streamerRoom.js"></script>
     <script src="maps2.js"></script>
     <script src="collection.js"></script>
+    <script src="equipment.js"></script>
     <script type="module" src="weaponfx-bridge.js"></script>
     <script src="game.js"></script>
     <script src="inventory.js"></script>

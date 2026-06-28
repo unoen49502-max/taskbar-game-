@@ -1423,6 +1423,21 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 1100, ease: 'Quad.Out', onComplete: () => t.destroy() });
   }
 
+  // 装備ドロップの告知ポップ: レアリティ色で「装備入手: 〇〇」を表示。少し跳ねて消える。
+  spawnEquipPopup(x, y, item) {
+    const col = (window.Equipment && window.Equipment.RARITY_COLOR[item.rarity]) || '#ffffff';
+    const t = this.add
+      .text(x, y, '装備入手: ' + item.name, {
+        fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+        fontSize: '12px', color: col, fontStyle: 'bold', stroke: '#0d2229', strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(48)
+      .setScale(0.7);
+    this.tweens.add({ targets: t, scaleX: 1, scaleY: 1, duration: 160, ease: 'Back.Out' });
+    this.tweens.add({ targets: t, y: y - 30, alpha: 0, delay: 700, duration: 700, ease: 'Quad.Out', onComplete: () => t.destroy() });
+  }
+
   // クリティカル時の見た目フィードバック: 被弾者の頭上にダメージ数字を大きく・黄色で表示。
   // 通常ヒットでは出さない(クリと分かれば十分)。少し跳ねて消える。
   spawnCritPopup(victim, dmg) {
@@ -2409,6 +2424,11 @@ class BattleScene extends Phaser.Scene {
       if (window.Collection && window.Collection.awardDeployedExp) {
         const exp = Math.round(window.Collection.expValueFor(foeId) * expMul);
         for (const uid of window.Collection.awardDeployedExp(exp)) this.refreshAllyLevel(uid);
+      }
+      // 装備ドロップ (STEP9-a): 一定確率で1個ドロップ→インベントリに追加。落ちたらポップ表示。
+      if (window.Equipment && window.Equipment.rollAndAddDrop) {
+        const item = window.Equipment.rollAndAddDrop();
+        if (item) this.spawnEquipPopup(dropX, dropY, item);
       }
       if (victim.isBoss) { // ボス撃破: 専用バーを消し、ステージクリアへ進めるよう記録
         this.boss = null;

@@ -791,23 +791,23 @@ class BattleScene extends Phaser.Scene {
       .text(VIEW_W / 2, VIEW_H / 2 - 6, '', {
         fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
         fontSize: '18px',
-        color: '#ffe08a',
+        color: '#ffb020', // 薄い黄色だと見にくいので濃いめの琥珀色に
         fontStyle: 'bold',
-        stroke: '#0d2229',
-        strokeThickness: 4,
+        stroke: '#3a1c00',
+        strokeThickness: 5,
       })
       .setOrigin(0.5)
       .setDepth(45)
       .setVisible(false);
     // "STAGE CLEAR!" celebration banner (separate object so it can pop/animate)
     this.clearText = this.add
-      .text(VIEW_W / 2, VIEW_H / 2 - 8, 'STAGE CLEAR!', {
+      .text(VIEW_W / 2, VIEW_H / 2 - 8, 'STAGE CLEAR!', {
         fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
         fontSize: '24px',
-        color: '#ffe08a',
+        color: '#ffb020', // 濃いめの琥珀色で視認性UP
         fontStyle: 'bold',
-        stroke: '#5a3a10',
-        strokeThickness: 5,
+        stroke: '#3a1c00',
+        strokeThickness: 6,
       })
       .setOrigin(0.5)
       .setDepth(46)
@@ -866,7 +866,7 @@ class BattleScene extends Phaser.Scene {
     }
 
     this.draw();
-    this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+    this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
     // tell the DOM UI the scene is live (so a menu opened during load refreshes)
     window.dispatchEvent(new CustomEvent('tbh:ready'));
   }
@@ -967,7 +967,7 @@ class BattleScene extends Phaser.Scene {
     this.beginAdvance(); // spawns the first wave (clears any leftover foes)
     this.repositionParty();
     this.state = 'entering'; // ...then walk in from the left
-    this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+    this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
   }
 
   // (Re)build the background for a map. Static maps (meadow) use tiled parallax
@@ -1655,7 +1655,7 @@ class BattleScene extends Phaser.Scene {
     this.boss = e;
     this.enemies.push(e);
     this.showBossBar(cfg.displayName || id);
-    this.showBanner('BOSS  ' + (cfg.displayName || id));
+    this.showBanner('BOSS ' + (cfg.displayName || id));
   }
 
   // --- boss HP bar (画面上部に固定した専用の太いバー) ---
@@ -1777,7 +1777,7 @@ class BattleScene extends Phaser.Scene {
     if (this.loopStage) {
       // farm mode: replay the SAME stage — just reset its kills (keep stage/map)
       this.stageKills = 0;
-      this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+      this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
     } else {
       this.advanceStage(); // bump stage/map (+ swap background), show stage banner
     }
@@ -2496,7 +2496,7 @@ class BattleScene extends Phaser.Scene {
       this.state = 'down';
       this.timer = PLAYER_DOWN_DELAY;
       this.player.hp = 0;
-      this.statusText.setText('やられ…').setVisible(true);
+      this.statusText.setText('負けたんだよね…').setVisible(true);
     } else {
       // 仲間がやられた: その場で「ダウン」状態に。REVIVE_DELAY 秒後に復活する。ダウン中は
       // 戦闘から外れ(攻撃しない/敵に狙われない)、編成からも外せない(下記 isAllyDown)。
@@ -2581,7 +2581,7 @@ class BattleScene extends Phaser.Scene {
       this.mapIndex = newMap;
       this.buildBackground(newMap);
     }
-    this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+    this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
   }
 
   // Spawn the next foe ahead and switch to the "running forward" state. The
@@ -2625,7 +2625,7 @@ class BattleScene extends Phaser.Scene {
     this.beginAdvance(); // spawn the first wave
     this.repositionParty();
     this.state = 'entering'; // walk back in from the left
-    this.showBanner('STAGE ' + this.stage + ' — ' + MAPS[this.mapIndex].name);
+    this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
   }
 
   destroyUnit(unit) {

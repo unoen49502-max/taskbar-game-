@@ -615,6 +615,14 @@ const FIELD = {
   ringW: 2, // 外周ラインの太さ
   depth: 8, // ユニット(10+)より後ろ・前景/地面より前 (帯がキャラの足元に敷かれる)
 };
+// ★4 場効果(オーラ)の見た目。設計の歯止め: キャラ周辺に寄せ・控えめ半透明・範囲は広げすぎない。
+// 効果量/範囲は collection の PASSIVE_DEFS[*].t4 (変数管理)。ここは色と表示の濃さ・奥行きのみ。
+const AURA = {
+  depth: 7, bandH: 26, fillAlpha: 0.16, ringAlpha: 0.5, // 薄い塗り＋細い色リングで色は分かるが氾濫しない
+  color: { grace: 0x5effc0, guard: 0x6ab0ff, swift: 0xffe14b, greed: 0xffc24b }, // 緑/青/黄/金
+  burst: { power: 0xffd24b, crit: 0xff7b6b, erode: 0xb060e0, vigor: 0x6ab0ff }, // 発火リングの色
+};
+const AURA_ORDER = { grace: 0, guard: 1, swift: 2, greed: 3 }; // 同心リングの内側へのずらし順
 
 // ult(大技): 長CT・溜め・前方範囲の高威力一撃。CT中は近接で軽く殴る。今回は汎用1種を
 // 全 ult 持ちで共用 (技別の落岩/ビーム/メテオ等は後STEP)。全て変数管理。
@@ -1283,10 +1291,15 @@ class BattleScene extends Phaser.Scene {
       graceMul: stats.graceMul != null ? stats.graceMul : 1, // パッシブ慈雨: 回復・支援量
       greedMul: stats.greedMul != null ? stats.greedMul : 1, // パッシブ強欲: ドロップ/欠片 (暫定)
       t3: stats.tier3 || {}, // ★3条件効果フラグ {power,guard,vigor,...}
+      t4: stats.tier4 || {}, // ★4場効果フラグ {grace,guard,swift,greed,...}
       combo: 0, comboTimer: 0, // フルパワー★3: 連続ヒット数とリセット用タイマー
       swiftTimer: 0, swiftBurst: 0, // はやあし★3: バースト周期/残り時間
       hasteMul: 1, // はやあし★3バースト中の攻撃CT加速 (1=通常。毎フレーム再計算)
       moveBurstMul: 1, // はやあし★3バースト中の移動加速 (1=通常)
+      auraGfx: {}, // ★4オーラの表示(family→ellipse)。装着キャラに追従して常時展開
+      auraDefMul: 1, auraHaste: 1, auraMoveMul: 1, // ★4フィールドの被影響(毎フレーム再計算)
+      shockTimer: 0, // フルパワー★4 衝撃波の内部CT
+      barrierTimer: 0, barrierCd: 0, // タフ★4 自動バリアの残り/再使用CT
       lungeMul: 1, // 踏み込み量の倍率 (種族で差別化)
       moveVel: 0, // 現在の接近速度 (加速して詰めるためのイージング用)
       vx: 0, // knockback velocity (world units/sec), decays via friction
@@ -1366,6 +1379,7 @@ class BattleScene extends Phaser.Scene {
       graceMul: s.graceMul != null ? s.graceMul : 1,
       greedMul: s.greedMul != null ? s.greedMul : 1,
       tier3: s.tier3 || {}, // ★3条件効果フラグ
+      tier4: s.tier4 || {}, // ★4場効果フラグ
       // 攻撃頻度(atkSpd)を攻撃クールタイムに変換。速いほど短い間隔。
       cooldown: Phaser.Math.Clamp(1.4 - s.atkSpd * 0.04, 0.4, 1.6),
     };
@@ -1428,6 +1442,7 @@ class BattleScene extends Phaser.Scene {
         a.critRate = ns.critRate; a.critDmg = ns.critDmg;
         a.erodeMul = ns.erodeMul; a.graceMul = ns.graceMul; a.greedMul = ns.greedMul;
         a.t3 = ns.tier3 || {};
+        a.t4 = ns.tier4 || {};
         a.baseInterval = ns.cooldown; // 俊敏パッシブで攻撃間隔が縮む
         if (a.hp > a.maxHp) a.hp = a.maxHp;
       }
@@ -1873,6 +1888,8 @@ class BattleScene extends Phaser.Scene {
     // 前方に敵が途切れないよう随時補充 (entering/fighting 中はずっと)
     if (this.state === 'entering' || this.state === 'fighting') this.maintainSpawns(dt);
 
+    this.tickAuras(dt); // ★4 常時オーラの効果適用＋表示更新 (装着者に追従。常駐で見える)
+
     if (this.state === 'entering') {
       this.stepEnter(dt); // walk in from the left edge (camera held)
     } else if (this.state === 'fighting') {
@@ -2056,7 +2073,7 @@ class BattleScene extends Phaser.Scene {
       // 再設置)。加えて、攻撃手段ゼロを補うため弱い魔法弾も撃つ(設置とは独立したCT)。
       if (h.setter) {
         if (h !== this.player) this.holdFormation(h, dt);
-        h.cooldown -= dt * h.slowMul * (h.hasteMul || 1);
+        h.cooldown -= dt * h.slowMul * (h.hasteMul || 1) * (h.auraHaste || 1);
         if (this.isOnScreen(h)) {
           if (!h.activeField || h.activeField.life <= 0) { this.triggerAttackMotion(h); this.placeField(h); }
           this.supportShot(h);
@@ -2068,7 +2085,7 @@ class BattleScene extends Phaser.Scene {
         this.holdFormation(h, dt);
         continue;
       }
-      h.cooldown -= dt * h.slowMul * (h.hasteMul || 1); // 鈍足で遅く / はやあし★3バーストで速く
+      h.cooldown -= dt * h.slowMul * (h.hasteMul || 1) * (h.auraHaste || 1); // 鈍足で遅く / はやあし★3,★4で速く
       const t = h.target;
       // orb(遠隔/後衛): 後方の持ち場をキープしたまま、射程内の敵へ弾を撃つ。前に出ない。
       if (h.ranged) {
@@ -2094,7 +2111,7 @@ class BattleScene extends Phaser.Scene {
         if (!this.isRecoiling(h)) {
           // 初速(speed×startFrac)から加速して詰める。0から這わず・急発進もしない。
           h.moveVel = Math.min(h.speed, Math.max(h.moveVel || 0, h.speed * MOVE.startFrac) + MOVE.accel * dt);
-          let step = Math.sign(gap) * Math.min(h.moveVel * dt * h.slowMul * (h.moveBurstMul || 1), Math.abs(gap) - h.attackRange);
+          let step = Math.sign(gap) * Math.min(h.moveVel * dt * h.slowMul * (h.moveBurstMul || 1) * (h.auraMoveMul || 1), Math.abs(gap) - h.attackRange);
           // プレイヤーは後方に敵がいる間は前進しない (置き去り防止)。後退は許可するので、
           // 後ろの敵が最寄りになれば振り向いて倒し、片付いたら再び前進する。
           if (h === this.player && step > 0 && this.hasEnemyBehind()) step = 0;
@@ -2182,6 +2199,76 @@ class BattleScene extends Phaser.Scene {
       if (u.t3.vigor && u.hp > 0 && u.maxHp && u.hp / u.maxHp <= PD.vigor.t3.loHp) {
         u.hp = Math.min(u.maxHp, u.hp + u.maxHp * PD.vigor.t3.regenPerSec * dt);
       }
+      // ★4 タイマー減衰
+      if (u.shockTimer > 0) u.shockTimer -= dt; // フルパワー★4 衝撃波の内部CT
+      if (u.barrierTimer > 0) u.barrierTimer -= dt;
+      if (u.barrierCd > 0) u.barrierCd -= dt;
+      // タフ★4: 低HPで自動バリア発動 (再使用CTあり。発動時にリング演出)
+      if (u.t4 && u.t4.vigor && u.hp > 0 && u.maxHp && u.hp / u.maxHp <= PD.vigor.t4.loHp && u.barrierCd <= 0) {
+        u.barrierTimer = PD.vigor.t4.dur; u.barrierCd = PD.vigor.t4.cd;
+        this.spawnBurstRing(u.worldX, 44, AURA.burst.vigor);
+        this.spawnBonusPopup(this.worldToScreenX(u.worldX), SPRITE_BASELINE_Y - 42, 'バリア!', '#9ec9ff');
+      }
+    }
+  }
+
+  // ★4 場効果(常時オーラ)の毎フレーム処理。装着者(味方)に追従する持続エリアを展開し、
+  // 範囲内の味方に効果(回復/被ダメ軽減/加速)を与える。greed は撃破時に効くので表示のみ。
+  // 設計の歯止め: 表示は控えめ半透明・範囲控えめ。効果はユーティリティ中心(常時%火力にしない)。
+  tickAuras(dt) {
+    const PD = window.Collection && window.Collection.PASSIVE_DEFS;
+    if (!PD) return;
+    const heroes = this.actors();
+    for (const u of heroes) { u.auraDefMul = 1; u.auraHaste = 1; u.auraMoveMul = 1; } // 毎フレームリセット
+    for (const owner of heroes) {
+      if (!owner) continue;
+      const t4 = (owner.downTimer > 0) ? {} : (owner.t4 || {}); // ダウン中はオーラ停止
+      // 表示(味方周辺に追従する控えめなエリア)
+      this.updateAura(owner, 'grace', t4.grace && PD.grace.t4.radius);
+      this.updateAura(owner, 'guard', t4.guard && PD.guard.t4.radius);
+      this.updateAura(owner, 'swift', t4.swift && PD.swift.t4.radius);
+      this.updateAura(owner, 'greed', t4.greed && PD.greed.t4.radius);
+      // 効果適用 (範囲内の味方へ)
+      if (t4.grace) { const c = PD.grace.t4; for (const u of heroes) if (u.hp > 0 && u.hp < u.maxHp && Math.abs(u.worldX - owner.worldX) <= c.radius) u.hp = Math.min(u.maxHp, u.hp + c.hps * dt); }
+      if (t4.guard) { const c = PD.guard.t4; for (const u of heroes) if (Math.abs(u.worldX - owner.worldX) <= c.radius) u.auraDefMul *= (1 - c.cut); }
+      if (t4.swift) { const c = PD.swift.t4; for (const u of heroes) if (Math.abs(u.worldX - owner.worldX) <= c.radius) { u.auraHaste = Math.max(u.auraHaste, c.haste); u.auraMoveMul = Math.max(u.auraMoveMul, c.moveMul); } }
+      // greed は撃破時(onDefeated)で global に効くため、ここは表示のみ
+    }
+  }
+
+  // オーラ表示を1個管理 (family ごとに1枚の楕円を使い回し、装着者に追従)。radius が偽なら消す。
+  // 複数オーラは同心リングになるよう family ごとに少し内側へずらし、色が潰れず見分けられるようにする。
+  updateAura(owner, family, radius) {
+    if (!owner.auraGfx) owner.auraGfx = {};
+    let g = owner.auraGfx[family];
+    if (!radius) { if (g) { g.destroy(); owner.auraGfx[family] = null; } return; }
+    const inset = (AURA_ORDER[family] || 0) * 7; // 同心リング化 (重なっても色が分かる)
+    const w = Math.max(16, (radius - inset) * 2);
+    if (!g) {
+      g = this.add.ellipse(0, SPRITE_BASELINE_Y - 2, w, Math.max(12, AURA.bandH - inset * 0.5), AURA.color[family], AURA.fillAlpha)
+        .setStrokeStyle(1, AURA.color[family], AURA.ringAlpha).setDepth(AURA.depth);
+      owner.auraGfx[family] = g;
+    }
+    g.x = this.worldToScreenX(owner.worldX);
+    g.setVisible(this.isOnScreen(owner) && owner.hp > 0);
+  }
+
+  // 発火型★4の一時リング演出 (残留させない: 広がって即フェード)。
+  spawnBurstRing(worldX, radius, color) {
+    const e = this.add.ellipse(this.worldToScreenX(worldX), SPRITE_BASELINE_Y - 2, radius, AURA.bandH * 0.7, color, 0.18)
+      .setStrokeStyle(2, color, 0.9).setDepth(AURA.depth + 1);
+    this.tweens.add({ targets: e, scaleX: 2.2, scaleY: 2.2, alpha: 0, duration: 280, onComplete: () => e.destroy() });
+  }
+
+  // 一時の範囲ダメージ (発火型★4の追撃/爆発)。applyHit を介さず直接当てるので連鎖暴発しない。
+  dealAreaDamage(centerX, radius, dmg, hitEnemies, color, exclude) {
+    const pool = hitEnemies ? this.enemies.slice() : this.actors();
+    for (const u of pool) {
+      if (!u || u === exclude || u.hp <= 0) continue;
+      if (Math.abs(u.worldX - centerX) > radius) continue;
+      u.hp -= dmg;
+      this.flash(u.sprite, color || 0xffd24b);
+      if (u.hp <= 0) this.onDefeated(u);
     }
   }
 
@@ -2255,6 +2342,9 @@ class BattleScene extends Phaser.Scene {
         dmg = Math.max(1, Math.round(dmg * (1 - PD.vigor.t3.cut))); mitigated = true;
       }
     }
+    // ★4 場効果(被ダメ側): 防御フィールド内は auraDefMul で軽減 / タフ★4 バリア中は大幅軽減。
+    if (victim.auraDefMul != null && victim.auraDefMul < 1) { dmg = Math.max(1, Math.round(dmg * victim.auraDefMul)); mitigated = true; }
+    if (PD && victim.barrierTimer > 0) { dmg = Math.max(1, Math.round(dmg * (1 - PD.vigor.t4.cut))); mitigated = true; }
     victim.hp -= dmg;
     this.flash(victim.sprite, crit ? 0xffe066 : (mitigated ? 0x66aaff : 0xff6666)); // クリ=黄 / 軽減=青 / 通常=赤
     if (crit) this.spawnCritPopup(victim, dmg); // クリだけダメージ数字を大きく表示
@@ -2288,7 +2378,38 @@ class BattleScene extends Phaser.Scene {
         this.flash(attacker.sprite, 0x66ff99); // 回復を緑で示す
       }
     }
+    // ★4 発火型場効果 (攻撃側)。敵に当てた時のみ・残留させない一時エリア。連鎖暴発しない直接ダメ。
+    const hitEnemy = this.enemies.indexOf(victim) >= 0;
+    if (PD && attacker.t4 && hitEnemy) {
+      // フルパワー★4: 攻撃時に足元へ衝撃波 (内部CTで氾濫を防ぐ)。周囲の敵を追撃。
+      if (attacker.t4.power && (attacker.shockTimer || 0) <= 0) {
+        const c = PD.power.t4; attacker.shockTimer = c.cd;
+        this.spawnBurstRing(victim.worldX, c.radius, AURA.burst.power);
+        this.dealAreaDamage(victim.worldX, c.radius, Math.max(1, Math.round((attacker.atk || 1) * c.dmgFrac)), true, AURA.burst.power, victim);
+      }
+      // ねらいうち★4: クリ時に小範囲爆発 (誘爆)
+      if (crit && attacker.t4.crit) {
+        const c = PD.crit.t4;
+        this.spawnBurstRing(victim.worldX, c.radius, AURA.burst.crit);
+        this.dealAreaDamage(victim.worldX, c.radius, Math.max(1, Math.round((attacker.atk || 1) * c.dmgFrac)), true, AURA.burst.crit, victim);
+      }
+      // しんしょく★4: 状態異常(鈍足)の敵を倒すと鈍足の雲が周囲へ伝播 (一時 slow フィールド)
+      if (attacker.t4.erode && victim.hp <= 0 && victim.slowMul != null && victim.slowMul < 1) {
+        const c = PD.erode.t4;
+        this.spawnBurstRing(victim.worldX, c.radius, AURA.burst.erode);
+        this.spawnTempField(victim.worldX, c.radius, c.dur, c.mul, this.allies.indexOf(attacker) >= 0 || attacker === this.player);
+      }
+    }
     if (victim.hp <= 0) this.onDefeated(victim);
+  }
+
+  // 一時の鈍足フィールドを生成 (しんしょく★4 伝播)。既存 fields の仕組みに相乗りし自動で消える。
+  spawnTempField(worldX, radius, dur, mul, ownerAllies) {
+    if (!this.fields) this.fields = [];
+    const cfg = FIELD.slow;
+    const gfx = this.add.ellipse(this.worldToScreenX(worldX), SPRITE_BASELINE_Y - 2, radius * 2, FIELD.bandH, cfg.color, cfg.fillAlpha)
+      .setStrokeStyle(FIELD.ringW, cfg.ring, cfg.ringAlpha).setDepth(FIELD.depth);
+    this.fields.push({ x: worldX, kind: 'slow', enemySide: !ownerAllies, radius: radius, life: dur, maxLife: dur, gfx, slowMul: mul });
   }
 
   // charge等の「踏み込み」演出。表示だけ(worldXは動かさない)なので隊列は崩れない。
@@ -2454,7 +2575,7 @@ class BattleScene extends Phaser.Scene {
         if (!u || u.hp <= 0) continue;
         if (Math.abs(u.worldX - f.x) > f.radius) continue;
         if (f.kind === 'heal') u.hp = Math.min(u.maxHp, u.hp + (f.hps != null ? f.hps : FIELD.heal.hps) * dt);
-        else u.slowMul = Math.min(u.slowMul, FIELD.slow.mul); // 範囲内は鈍足
+        else u.slowMul = Math.min(u.slowMul, f.slowMul != null ? f.slowMul : FIELD.slow.mul); // 範囲内は鈍足
       }
     }
   }
@@ -2607,6 +2728,7 @@ class BattleScene extends Phaser.Scene {
     ally.critDmg = ns.critDmg;
     ally.erodeMul = ns.erodeMul; ally.graceMul = ns.graceMul; ally.greedMul = ns.greedMul;
     ally.t3 = ns.tier3 || {};
+    ally.t4 = ns.tier4 || {};
     ally.baseInterval = ns.cooldown;
     ally.hp = ns.maxHp; // レベルアップで全回復
     this.spawnLevelPopup(ally);
@@ -2666,6 +2788,10 @@ class BattleScene extends Phaser.Scene {
     if (this.player && this.player.t3 && this.player.t3[fam]) return true;
     return !!(this.allies && this.allies.some((a) => a.t3 && a.t3[fam] && !(a.downTimer > 0)));
   }
+  partyHasT4(fam) {
+    if (this.player && this.player.t4 && this.player.t4[fam]) return true;
+    return !!(this.allies && this.allies.some((a) => a.t4 && a.t4[fam] && !(a.downTimer > 0)));
+  }
 
   onDefeated(victim) {
     const ei = this.enemies.indexOf(victim);
@@ -2686,9 +2812,14 @@ class BattleScene extends Phaser.Scene {
           const got = window.Collection.recordDefeat(foeId);
           if (got > 0) this.spawnShardPopup(dropX, dropY, got);
         }
-        // ハイラック★3: 編成にいると撃破時 確率で追加ドロップ (対応メカニクスの効くところだけ)
-        const greedT3 = window.Collection.PASSIVE_DEFS && window.Collection.PASSIVE_DEFS.greed.t3;
-        if (greedT3 && this.partyHasT3('greed') && Math.random() < greedT3.extraRate && window.Collection.addShards) {
+        // ハイラック★3/★4: 編成にいると撃破時 確率で追加ドロップ。★4(ファームオーラ)はより高率。
+        const PDg = window.Collection.PASSIVE_DEFS && window.Collection.PASSIVE_DEFS.greed;
+        let greedRate = 0;
+        if (PDg) {
+          if (this.partyHasT3('greed')) greedRate = PDg.t3.extraRate;
+          if (this.partyHasT4('greed')) greedRate = Math.max(greedRate, PDg.t4.extraRate);
+        }
+        if (greedRate > 0 && Math.random() < greedRate && window.Collection.addShards) {
           const extra = window.Collection.addShards(foeId, 1);
           if (extra > 0) this.spawnShardPopup(dropX, dropY - 16, extra);
         }
@@ -2782,6 +2913,7 @@ class BattleScene extends Phaser.Scene {
     p.def = PLAYER_STATS.def + b('def') + pb.def;
     // ★3条件効果フラグ。てっぺき★3=防御の一部を攻撃へ還元 (派生ステ)。
     p.t3 = (window.Collection && window.Collection.passiveTier3) ? window.Collection.passiveTier3(this.playerPassives) : {};
+    p.t4 = (window.Collection && window.Collection.passiveTier4) ? window.Collection.passiveTier4(this.playerPassives) : {};
     const guardT3 = window.Collection && window.Collection.PASSIVE_DEFS.guard.t3;
     if (p.t3.guard && guardT3) p.atk += Math.round(p.def * guardT3.convFrac);
     p.magic = PLAYER_STATS.magic + b('magic') + pb.magic;
@@ -2879,6 +3011,7 @@ class BattleScene extends Phaser.Scene {
   destroyUnit(unit) {
     unit.shadow.destroy();
     for (const s of unit.outline) s.destroy();
+    if (unit.auraGfx) for (const k in unit.auraGfx) { if (unit.auraGfx[k]) unit.auraGfx[k].destroy(); }
     unit.sprite.destroy();
     if (unit.downLabel) unit.downLabel.destroy();
     if (unit.wipeBg) unit.wipeBg.destroy();

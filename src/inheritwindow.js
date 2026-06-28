@@ -237,7 +237,8 @@
         '<b class="ihLegName">' + defs[f].name + '</b>' +
         '<span class="ihLegEff">' + C.passiveTierLabel(1) + ': ' + C.passiveEffectAt(f, 1) + '<br>' +
           C.passiveTierLabel(2) + ': ' + C.passiveEffectAt(f, 2) + '<br>' +
-          '<span class="ihLeg3">' + C.passiveTierLabel(3) + ': ' + C.passiveEffectAt(f, 3) + '</span></span>' +
+          '<span class="ihLeg3">' + C.passiveTierLabel(3) + ': ' + C.passiveEffectAt(f, 3) + '</span><br>' +
+          '<span class="ihLeg4">' + C.passiveTierLabel(4) + ': ' + C.passiveEffectAt(f, 4) + '</span></span>' +
         '</div>';
     }
     return '<button class="ihLegToggle" data-legtog>' + (legendOpen ? '▼' : '▶') + ' パッシブの効果一覧</button>' +

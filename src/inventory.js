@@ -37,14 +37,6 @@
     }
   }
 
-  // ステータス1個のチップ: ピクセルアイコン＋数値 (枠付き文字より視認性が高い)。
-  // label は data-stat キー(updateStats が値を入れる)・ホバー時の説明にも使う。
-  function statChip(key, label) {
-    return '<div class="hStat" title="' + label + '">' +
-      '<img class="hIco" src="../assets/ui/stat_' + key + '.png" alt="' + label + '">' +
-      '<span class="statV" data-stat="' + key + '">-</span></div>';
-  }
-
   function build() {
     // open/close button, floating in the transparent area above the band
     // single menu button, parked at the left edge inside the taskbar band
@@ -62,8 +54,12 @@
     // レイアウト(参考: アイドルRPGの英雄パネル): 上=ヒーローパネル(立ち絵中央＋装備を左右に
     // ＋ステータス)、中=タブ＋大きなアイテムグリッド、下=丸いアクションボタン列。
     panel.innerHTML =
-      '<div id="invHeader"><span id="invTitle">インベントリ</span>' +
-      '<button id="invClose" title="閉じる">✕</button></div>' +
+      // 閉じる: タイトルを中央寄せにするため別出しでパネル右上に固定 (一番大きいウィンドウの角)
+      '<button id="invClose" title="閉じる">✕</button>' +
+      // 四隅のポップ装飾 (お花)
+      '<span class="corner tl"></span><span class="corner tr"></span>' +
+      '<span class="corner bl"></span><span class="corner br"></span>' +
+      '<div id="invHeader"><span id="invTitle">インベントリ</span></div>' +
       // --- ヒーローパネル: 左に大きな立ち絵(主役)、右に装備＋ステータスを整理して配置 ---
       '<div id="invHero">' +
       '<div class="heroPortrait">' +
@@ -78,8 +74,14 @@
       '<div class="eqSlot empty" data-eqslot="accessory" title="かざり"><span class="eqHint">かざり</span></div>' +
       '</div>' +
       '<div class="heroStats">' +
-      statChip('hp', 'HP') + statChip('atk', '物攻') + statChip('magic', '魔攻') + statChip('def', '物防') +
-      statChip('magicRes', '魔防') + statChip('atkSpd', '攻速') + statChip('crit', 'クリ') + statChip('xp', 'XP') +
+      '<div class="hStat"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
+      '<div class="hStat"><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
+      '<div class="hStat"><span class="statK">魔攻</span><span class="statV" data-stat="magic">-</span></div>' +
+      '<div class="hStat"><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
+      '<div class="hStat"><span class="statK">魔防</span><span class="statV" data-stat="magicRes">-</span></div>' +
+      '<div class="hStat"><span class="statK">攻速</span><span class="statV" data-stat="atkSpd">-</span></div>' +
+      '<div class="hStat"><span class="statK">クリ</span><span class="statV" data-stat="crit">-</span></div>' +
+      '<div class="hStat"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
       '</div>' +
       '</div>' +
       '</div>' +

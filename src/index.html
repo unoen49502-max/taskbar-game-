@@ -360,16 +360,29 @@
       /* ===== インベントリ: ピンクのドット絵UI (UI_A 参考) ===== */
       /* クリーム地＋ピンクのピクセル枠(px_panel)。box-shadowは使わない(端の見切れ防止) */
       #inventory {
-        border-style: solid; border-width: 15px; border-color: transparent;
+        border-style: solid; border-width: 10px; border-color: transparent;
         border-image-source: url("../assets/ui/px_panel.png");
-        border-image-slice: 5 fill; border-image-width: 15px; border-image-repeat: stretch;
+        border-image-slice: 5; border-image-width: 10px; border-image-repeat: stretch;
         image-rendering: pixelated;
         border-radius: 0;
-        padding: 4px;
+        padding: 5px;
         color: #5a2233;
-        background: none;
+        background: url("../assets/ui/memphis_bg.png") center/cover no-repeat, #e26d86;
         box-shadow: none;
       }
+      /* 四隅のポップ装飾(お花) と 右上の閉じるボタン */
+      .corner { position: absolute; width: 16px; height: 16px; z-index: 4; pointer-events: none;
+        background: url("../assets/ui/px_corner.png") center/contain no-repeat; image-rendering: pixelated; }
+      .corner.tl { top: -4px; left: -4px; } .corner.tr { top: -4px; right: -4px; }
+      .corner.bl { bottom: -4px; left: -4px; } .corner.br { bottom: -4px; right: -4px; }
+      #invClose {
+        position: absolute; top: 5px; right: 30px; z-index: 6;
+        width: 24px; height: 22px; padding: 0; line-height: 1; cursor: pointer;
+        font-size: 14px; font-weight: 800; color: #fff;
+        background: #d6457a; border: 2px solid #fff0f6; border-radius: 0;
+        box-shadow: 0 0 0 2px #b53b76; image-rendering: pixelated;
+      }
+      #invClose:hover { background: #e86a96; }
       /* ===== 英雄パネル風レイアウト (左=大きな立ち絵、右=装備＋ステータス、下=大グリッド) ===== */
       /* タイトルは中央寄せの独立プレート(別枠)としてパネル最上部に置く (参考UIのリボン風) */
       #invHeader { align-self: center; width: auto; min-width: 150px; justify-content: center; gap: 16px; margin: 0 0 8px; padding: 1px 22px; }
@@ -404,13 +417,13 @@
       /* ステータス: 余裕のある2カラムカード (文字が滑らないよう行間・余白を確保) */
       .heroStats {
         flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; align-content: center;
-        border-style: solid; border-width: 12px; border-color: transparent;
+        border-style: solid; border-width: 8px; border-color: transparent;
         border-image-source: url("../assets/ui/px_card.png"); border-image-slice: 4 fill;
-        border-image-width: 12px; border-image-repeat: stretch; image-rendering: pixelated;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
         border-radius: 0; padding: 6px 10px; background: none; box-shadow: none;
       }
-      .hStat { display: flex; justify-content: flex-start; align-items: center; font-size: 12px; gap: 5px; }
-      .hIco { width: 16px; height: 16px; flex: 0 0 auto; image-rendering: pixelated; }
+      .hStat { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
+      .hStat .statK { color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
       .hStat .statV { color: #5a2233; font-weight: 800; }
       #invHeader,
       #ssHeader,
@@ -493,10 +506,11 @@
       /* ---- tabs (ピンクのドット絵ボタン) ---- */
       #invTabs { display: flex; gap: 6px; margin: 0 2px 5px; }
       .invTab {
-        flex: 1; padding: 3px 0; font-size: 12px; font-weight: 800; color: #b53b76;
-        background: none; border-style: solid; border-width: 12px; border-color: transparent;
+        flex: 1; padding: 4px 0; font-size: 15px; font-weight: 800; color: #b53b76;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif; letter-spacing: 1px;
+        background: none; border-style: solid; border-width: 8px; border-color: transparent;
         border-image-source: url("../assets/ui/px_btn.png"); border-image-slice: 4 fill;
-        border-image-width: 12px; border-image-repeat: stretch; image-rendering: pixelated;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
         text-shadow: none; filter: none;
       }
       .invTab.on { color: #fff; filter: none; text-shadow: 1px 1px 0 #a8316e; border-image-source: url("../assets/ui/px_btn_on.png"); }
@@ -548,9 +562,9 @@
       .eqAction[disabled] { opacity: 0.4; cursor: default; }
       /* 合成/変換のツールバー */
       .invTools { flex: 0 0 100%; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px;
-        border-style: solid; border-width: 12px; border-color: transparent;
+        border-style: solid; border-width: 8px; border-color: transparent;
         border-image-source: url("../assets/ui/px_card.png"); border-image-slice: 4 fill;
-        border-image-width: 12px; border-image-repeat: stretch; image-rendering: pixelated;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
         border-radius: 0; padding: 4px 8px; background: none; box-shadow: none; }
       .toolRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
       .toolRow.confirm { background: rgba(255, 160, 80, 0.16); border-radius: 5px; padding: 3px 6px; }

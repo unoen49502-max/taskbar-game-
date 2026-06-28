@@ -14,6 +14,10 @@
   let toggleBtn = null;
   let currentTab = 'inv'; // 'inv' (items) | 'party' (仲間) | 'dex' (図鑑) | 'stage'
   let equipSlot = null; // 装備タブで「スロット選択中」のスロット (weapon/armor/accessory)。null=一覧
+  let convertMode = false; // 経験値変換モード (ON=タイルクリックで選択, OFF=クリックで装着)
+  const convertSel = new Set(); // 個別変換で選択中の装備id
+  let pendingBulk = null; // 一括変換の確認待ち {rarity, ids, count, xp}
+  let toolMsg = ''; // 合成/変換の結果メッセージ (1回表示)
   let tipEl = null; // hover tooltip for items
   let statTimer = null; // refreshes the stats panel while the menu is open
   const GRID_MIN = 15; // pad the grid out to at least this many slots
@@ -110,6 +114,7 @@
       b.addEventListener('click', () => {
         currentTab = b.dataset.tab;
         equipSlot = null; // タブ切替で装備の選択状態を解除
+        convertMode = false; convertSel.clear(); pendingBulk = null;
         render();
       });
     });
@@ -421,15 +426,101 @@
     });
   }
 
-  // 装備タイル1個のHTML (アイコン＋レアリティ色枠＋種別タグ＋ロック印)。
-  function eqTileHtml(Eq, it) {
+  // 装備タイル1個のHTML (アイコン＋レアリティ色枠＋種別タグ＋ロック印)。selected=変換選択中。
+  function eqTileHtml(Eq, it, selected) {
     return (
-      '<div class="invSlot eq rar-' + it.rarity + '" data-eq="' + it.id + '">' +
+      '<div class="invSlot eq rar-' + it.rarity + (selected ? ' sel' : '') + '" data-eq="' + it.id + '">' +
       '<img class="slotThumb" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
       '<span class="slotTag slotkind">' + (Eq.SLOT_JP[it.slot] || it.slot) + '</span>' +
       (it.locked ? '<span class="slotTag lock">🔒</span>' : '') +
+      (selected ? '<span class="selMark">✓</span>' : '') +
       '</div>'
     );
+  }
+
+  // 装備タブ上部のツールバー (合成ボタン / 個別変換モード / 一括変換 / 結果メッセージ)。
+  function renderInvTools(Eq) {
+    // 合成: 非ロック・ストックが need 個以上ある非最上位レアごとにボタン。
+    let fuseBtns = '';
+    for (const r of Eq.RARITIES) {
+      if (Eq.canFuse(r)) {
+        fuseBtns += '<button class="eqAction fuse" data-fuse="' + r + '">' +
+          Eq.RARITY_JP[r] + '×' + Eq.FUSE.need + ' → ' + Eq.RARITY_JP[Eq.nextRarity(r)] + '</button>';
+      }
+    }
+    if (!fuseBtns) fuseBtns = '<span class="toolHint">同レア' + Eq.FUSE.need + '個で合成可</span>';
+    const opts = Eq.RARITIES.map((r) => '<option value="' + r + '">' + Eq.RARITY_JP[r] + '以下</option>').join('');
+    // 個別変換: 選択中バー
+    let selBar = '';
+    if (convertMode) {
+      const pv = Eq.previewIds([...convertSel]);
+      selBar = '<div class="toolRow">' +
+        '<span class="toolLbl">選択 ' + pv.count + '個</span>' +
+        '<button class="eqAction go" data-convsel' + (pv.count ? '' : ' disabled') + '>選択を変換 (+' + pv.xp + ' EXP)</button>' +
+        '<button class="eqAction" data-convclear>クリア</button>' +
+        '</div>';
+    }
+    // 一括変換: 確認待ちバー
+    let confirmBar = '';
+    if (pendingBulk) {
+      confirmBar = '<div class="toolRow confirm">' +
+        '<span class="toolLbl">' + Eq.RARITY_JP[pendingBulk.rarity] + '以下 ' + pendingBulk.count + '個 → +' + pendingBulk.xp + ' EXP</span>' +
+        '<button class="eqAction go" data-bulkrun>実行</button>' +
+        '<button class="eqAction" data-bulkcancel>やめる</button>' +
+        '</div>';
+    }
+    const msg = toolMsg ? '<div class="toolRow"><span class="toolMsg">' + toolMsg + '</span></div>' : '';
+    return '<div class="invTools">' +
+      '<div class="toolRow"><span class="toolLbl">合成</span>' + fuseBtns + '</div>' +
+      '<div class="toolRow"><span class="toolLbl">変換</span>' +
+        '<button class="eqAction' + (convertMode ? ' on' : '') + '" data-cmode>' + (convertMode ? '個別変換 ON' : '個別変換') + '</button>' +
+        '<select class="bulkSel">' + opts + '</select>' +
+        '<button class="eqAction" data-bulk>一括変換</button>' +
+      '</div>' +
+      selBar + confirmBar + msg +
+      '</div>';
+  }
+
+  // ツールバーのボタン群を配線。合成/個別変換/一括変換の実行＋経験値付与(game経由)。
+  function bindInvTools(Eq) {
+    const q = (s) => listEl.querySelector(s);
+    listEl.querySelectorAll('.eqAction.fuse').forEach((b) => b.addEventListener('click', () => {
+      const made = Eq.fuse(b.dataset.fuse);
+      toolMsg = made ? '✨ 合成成功: ' + made.name + ' を入手!' : '合成できません';
+      render();
+    }));
+    const cmode = q('[data-cmode]');
+    if (cmode) cmode.addEventListener('click', () => { convertMode = !convertMode; convertSel.clear(); pendingBulk = null; toolMsg = ''; render(); });
+    const bulk = q('[data-bulk]');
+    if (bulk) bulk.addEventListener('click', () => {
+      const sel = q('.bulkSel');
+      const r = sel ? sel.value : 'common';
+      const ids = Eq.bulkIdsAtOrBelow(r);
+      const pv = Eq.previewIds(ids);
+      if (!pv.count) { toolMsg = '対象なし (ロック中・装着中は除外)'; pendingBulk = null; render(); return; }
+      pendingBulk = { rarity: r, ids, count: pv.count, xp: pv.xp }; // 確認してから実行
+      render();
+    });
+    const convsel = q('[data-convsel]');
+    if (convsel) convsel.addEventListener('click', () => {
+      const res = Eq.convertIds([...convertSel]);
+      convertSel.clear();
+      if (res.count && global.TBHGame) global.TBHGame.awardEquipmentXp(res.xp);
+      toolMsg = res.count ? res.count + '個を変換 → +' + res.xp + ' EXP' : '対象なし';
+      render();
+    });
+    const convclear = q('[data-convclear]');
+    if (convclear) convclear.addEventListener('click', () => { convertSel.clear(); render(); });
+    const brun = q('[data-bulkrun]');
+    if (brun) brun.addEventListener('click', () => {
+      const res = Eq.convertIds(pendingBulk.ids);
+      if (res.count && global.TBHGame) global.TBHGame.awardEquipmentXp(res.xp);
+      toolMsg = res.count + '個を一括変換 → +' + res.xp + ' EXP';
+      pendingBulk = null;
+      render();
+    });
+    const bcancel = q('[data-bulkcancel]');
+    if (bcancel) bcancel.addEventListener('click', () => { pendingBulk = null; render(); });
   }
 
   // インベントリ(装備)タブ。スロット未選択=全装備の一覧、スロット選択中=そのスロットの
@@ -463,25 +554,40 @@
       return;
     }
 
-    // --- 未選択: 全装備の一覧 ---
+    // --- 未選択: ツールバー(合成/変換) + 全装備の一覧 ---
     listEl.classList.add('grid');
+    const tools = renderInvTools(Eq);
     if (!all.length) {
-      listEl.innerHTML = '<div class="invEmpty">装備品はまだありません。<br>敵を倒すとドロップします。<br>右のスロットを選ぶと装着できます。</div>';
+      listEl.innerHTML = tools + '<div class="invEmpty">装備品はまだありません。<br>敵を倒すとドロップします。<br>右のスロットを選ぶと装着できます。</div>';
+      bindInvTools(Eq);
       return;
     }
-    let html = '';
-    for (let i = all.length - 1; i >= 0; i--) html += eqTileHtml(Eq, all[i]); // 新しい順
+    let html = tools;
+    for (let i = all.length - 1; i >= 0; i--) {
+      html += eqTileHtml(Eq, all[i], convertMode && convertSel.has(all[i].id)); // 新しい順
+    }
     listEl.innerHTML = pad(html, all.length);
+    bindInvTools(Eq);
     bindEqTiles(Eq, false);
   }
 
-  // 装備タイルの操作: 左クリック=装着 / 右クリック=ロック切替 / ホバー=詳細(＋差分)。
+  // 装備タイルの操作: ホバー=詳細(＋差分) / 右クリック=ロック切替。
+  // 左クリックは 変換モードON=選択トグル(ロックは不可) / OFF=装着。chooser内は常に装着。
   function bindEqTiles(Eq, chooser) {
     listEl.querySelectorAll('.invSlot[data-eq]').forEach((el) => {
       const id = el.dataset.eq;
       el.addEventListener('mouseover', () => showEquipTip(id, el.getBoundingClientRect()));
       el.addEventListener('mouseout', (e) => { if (!el.contains(e.relatedTarget)) hideTip(); });
-      el.addEventListener('click', () => { if (Eq.equip(id)) { equipSlot = null; hideTip(); render(); } });
+      el.addEventListener('click', () => {
+        if (!chooser && convertMode) {
+          const it = Eq.byId(id);
+          if (it && it.locked) { toolMsg = 'ロック中は変換できません'; render(); return; }
+          if (convertSel.has(id)) convertSel.delete(id); else convertSel.add(id);
+          render();
+          return;
+        }
+        if (Eq.equip(id)) { equipSlot = null; hideTip(); render(); }
+      });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); Eq.toggleLock(id); showEquipTip(id, el.getBoundingClientRect()); render(); });
     });
   }

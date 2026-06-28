@@ -2350,6 +2350,14 @@ class BattleScene extends Phaser.Scene {
     this.spawnLevelPopup(ally);
   }
 
+  // 装備の経験値変換から呼ぶ (DOMメニュー側)。敵撃破と同じ流れで編成中の仲間に経験値を分配し、
+  // レベルアップした個体の戦闘ステータスを再計算する。バナーで獲得量を知らせる。
+  awardEquipmentXp(xp) {
+    if (!xp || xp <= 0 || !window.Collection || !window.Collection.awardDeployedExp) return;
+    for (const uid of window.Collection.awardDeployedExp(xp)) this.refreshAllyLevel(uid);
+    this.showBanner('装備を変換  +' + xp + ' EXP');
+  }
+
   // LV UP の簡易フィードバック (仲間の頭上に短く表示)
   spawnLevelPopup(ally) {
     const x = this.worldToScreenX(ally.worldX);

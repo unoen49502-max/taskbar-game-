@@ -52,6 +52,11 @@
   // %表記の stat (詳細表示で末尾に % を付ける)。
   const PCT_STATS = { critRate: true, critDmg: true, knockback: true };
 
+  // 合成: 同レア need 個 → 1段上のレア1個 (STEP9-c)。need は変数管理(今は9)。
+  const FUSE = { need: 9 };
+  // 経験値変換で得る経験値 (レアリティ別。高レアほど多い。捨てるか格上げか迷う程度に)。変数管理。
+  const CONVERT_XP = { common: 8, magical: 20, rare: 45, epic: 100, legendary: 220 };
+
   // === 内部状態 ===============================================================
   const items = []; // 所持装備 (未装着のストック。上限は今は無し)
   // メインキャラの装着状態 (スロットごとに1個。null=空)。仲間スロットは作らない。
@@ -183,13 +188,75 @@
     emit();
     return true;
   }
-  // お気に入りロックの切替 (ストック/装着どちらの装備でも)。次STEPの合成保護で効く。
+  // お気に入りロックの切替 (ストック/装着どちらの装備でも)。合成/変換の保護で効く。
   function toggleLock(id) {
     const it = byId(id);
     if (!it) return false;
     it.locked = !it.locked;
     emit();
     return it.locked;
+  }
+
+  // === 合成 / 経験値変換 (STEP9-c) ============================================
+  // 合成・変換の素材になりうるのは「ストックにあり、ロックされていない」装備のみ。
+  // 装着中(equipped)は items に無いので自動的に除外される (= うっかり溶かさない)。
+  const rarityIndex = (r) => RARITIES.indexOf(r);
+  function nextRarity(r) {
+    const i = rarityIndex(r);
+    return i >= 0 && i < RARITIES.length - 1 ? RARITIES[i + 1] : null; // legendary は次が無い
+  }
+  function materials() {
+    return items.filter((it) => !it.locked); // 非ロックのストックのみ
+  }
+  // 非ロック・ストックのレアリティ別個数。
+  function countsByRarity() {
+    const c = {};
+    for (const r of RARITIES) c[r] = 0;
+    for (const it of materials()) c[it.rarity]++;
+    return c;
+  }
+  // そのレアが合成可能か (1段上がある & 非ロックが need 個以上)。
+  function canFuse(rarity) {
+    return !!nextRarity(rarity) && countsByRarity()[rarity] >= FUSE.need;
+  }
+  // 合成: 同レア need 個を消費 → 1段上のレアをランダム生成して追加。生成物を返す(不可なら null)。
+  function fuse(rarity) {
+    if (!canFuse(rarity)) return null;
+    const mats = materials().filter((it) => it.rarity === rarity).slice(0, FUSE.need);
+    for (const m of mats) { const i = items.indexOf(m); if (i >= 0) items.splice(i, 1); }
+    const made = makeItem({ rarity: nextRarity(rarity) }); // slot/affix はドロップと同じ抽選
+    items.push(made);
+    emit();
+    return made;
+  }
+  function xpForRarity(rarity) { return CONVERT_XP[rarity] || 0; }
+  // 指定 id 群のうち「ストックにあり非ロック」を経験値化して消費。{count, xp} を返す。
+  // (得た xp の付与は呼出側が game.awardEquipmentXp に渡す。equipment は game に依存しない)
+  function convertIds(ids) {
+    let count = 0, xp = 0;
+    for (const id of ids) {
+      const i = items.findIndex((x) => x.id === id && !x.locked); // 非ロックのみ
+      if (i < 0) continue;
+      xp += xpForRarity(items[i].rarity);
+      items.splice(i, 1);
+      count++;
+    }
+    if (count) emit();
+    return { count, xp };
+  }
+  // 指定レアリティ「以下」(<=) の非ロック・ストック装備の id 一覧 (一括変換の対象)。
+  function bulkIdsAtOrBelow(rarity) {
+    const max = rarityIndex(rarity);
+    return materials().filter((it) => rarityIndex(it.rarity) <= max).map((it) => it.id);
+  }
+  // 消費せず {count, xp} を見積もる (一括変換の確認表示用)。
+  function previewIds(ids) {
+    let count = 0, xp = 0;
+    for (const id of ids) {
+      const it = items.find((x) => x.id === id && !x.locked);
+      if (it) { count++; xp += xpForRarity(it.rarity); }
+    }
+    return { count, xp };
   }
 
   global.Equipment = {
@@ -218,6 +285,18 @@
     equippedList: () => SLOTS.map((s) => equipped[s]).filter(Boolean),
     itemTotals,
     bonusTotals, // 装着中の全装備合算 → プレイヤー素ステに加算
+    // 合成 / 経験値変換 (STEP9-c)
+    FUSE,
+    CONVERT_XP,
+    nextRarity,
+    rarityIndex,
+    countsByRarity, // 非ロック・ストックのレア別個数
+    canFuse,
+    fuse, // 同レア need 個 → 1段上1個 (生成物を返す)
+    xpForRarity,
+    convertIds, // 指定idを変換 → {count, xp}
+    bulkIdsAtOrBelow, // 指定レア以下の非ロック・ストック id
+    previewIds, // 消費せず {count, xp} 見積もり
     onChange: (fn) => listeners.push(fn),
   };
 })(window);

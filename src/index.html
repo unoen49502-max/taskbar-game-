@@ -208,7 +208,8 @@
       }
       .eqTitle {
         font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 13px;
-        color: #ffb3d6; letter-spacing: 1px; margin: 2px 0 0;
+        color: #fff; letter-spacing: 1px; margin: 2px 0 0;
+        text-shadow: 1px 1px 0 #b53b76, -1px 0 0 #b53b76, 0 -1px 0 #b53b76; /* ピンク背景で映える縁取り */
       }
       .eqSlots { display: flex; gap: 6px; }
       .eqSlot {
@@ -221,12 +222,15 @@
       .eqHint { font-size: 10px; color: rgba(234, 250, 240, 0.5); }
       .statRows {
         display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px;
-        background: rgba(23, 61, 45, 0.55); border-radius: 6px; padding: 6px 9px;
-        box-shadow: inset 0 0 0 2px rgba(255, 121, 180, 0.45);
+        background: rgba(255, 247, 250, 0.92); border-radius: 8px; padding: 6px 9px;
+        box-shadow: inset 0 0 0 2px #ff8fc0;
       }
       .statRow { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
       .statK { color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
       .statV { color: #eafaf0; font-weight: 800; }
+      /* クリーム地のカードでは濃色テキストに (ピンク背景でも読める) */
+      .statRows .statK { color: #b53b76; }
+      .statRows .statV { color: #5a2233; }
 
       /* item hover tooltip */
       #invTip {
@@ -253,7 +257,8 @@
       .invEmpty {
         flex: 0 0 100%; width: 100%; box-sizing: border-box;
         padding: 24px 12px; text-align: center;
-        font-size: 12px; color: #cfe9da; line-height: 1.6;
+        font-size: 12px; color: #fff; line-height: 1.6;
+        text-shadow: 1px 1px 0 #b53b76, -1px 0 0 #b53b76; /* ピンク背景で読めるよう縁取り */
         font-family: "MPLUSRounded1c", sans-serif;
       }
       .invNote {
@@ -351,6 +356,17 @@
         color: #eafaf0;
         padding: 6px;
         box-sizing: border-box;
+      }
+      /* ===== インベントリ: ピンク基調のポップ(メンフィス)デザイン ===== */
+      /* ピクセル枠(cpanel)をやめ、メンフィス柄の背景＋白×ピンクのステッカー風枠にする */
+      #inventory {
+        border: 4px solid #fff0f6;
+        border-image: none;
+        border-radius: 14px;
+        padding: 8px;
+        color: #5a2233;
+        background: url("../assets/ui/memphis_bg.png") center/cover no-repeat, #e26d86;
+        box-shadow: 0 0 0 4px #ff5fa0, 0 0 0 6px #b53b76, 0 8px 22px rgba(0, 0, 0, 0.45);
       }
       #invHeader,
       #ssHeader,
@@ -487,12 +503,12 @@
       .eqAction.go { background: #1f7a52; }
       .eqAction[disabled] { opacity: 0.4; cursor: default; }
       /* 合成/変換のツールバー */
-      .invTools { flex: 0 0 100%; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; padding: 6px 8px; background: rgba(23, 61, 45, 0.55); border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 121, 180, 0.35); }
+      .invTools { flex: 0 0 100%; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; padding: 6px 8px; background: rgba(255, 247, 250, 0.92); border-radius: 8px; box-shadow: inset 0 0 0 2px #ff8fc0; }
       .toolRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
       .toolRow.confirm { background: rgba(255, 160, 80, 0.16); border-radius: 5px; padding: 3px 6px; }
-      .toolLbl { font-size: 11px; color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; min-width: 30px; }
-      .toolHint { font-size: 10px; color: #9fd9c0; }
-      .toolMsg { font-size: 11px; color: #ffe08a; font-weight: 700; }
+      .toolLbl { font-size: 11px; color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; min-width: 30px; }
+      .toolHint { font-size: 10px; color: #9c6678; }
+      .toolMsg { font-size: 11px; color: #b85c00; font-weight: 700; }
       .bulkSel { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: #143b2c; color: #eafaf0; border: 1px solid rgba(255,121,180,0.4); }
       /* 変換選択中のタイル */
       .invSlot.sel { outline: 2px solid #ffe066; outline-offset: 1px; }

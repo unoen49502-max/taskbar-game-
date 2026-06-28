@@ -72,5 +72,11 @@
     global.addEventListener('beforeunload', () => save(true)); // ウィンドウ/アプリ終了時に同期保存
   }
 
-  global.Save = { restoreState, collect, save, start, AUTOSAVE_MS, SAVE_VERSION };
+  // 最後に保存した時刻 (オフライン経過時間の算出に使う)。セーブが無ければ null。
+  function lastSavedAt() {
+    const d = rawLoad();
+    return d && typeof d.savedAt === 'number' ? d.savedAt : null;
+  }
+
+  global.Save = { restoreState, collect, save, start, lastSavedAt, AUTOSAVE_MS, SAVE_VERSION };
 })(window);

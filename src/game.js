@@ -407,6 +407,20 @@ const SHADOW = {
 // loops back to stage 1. killsToClear = foes to defeat to clear a stage.
 const STAGE = { perMap: 5, total: 15, killsToClear: 5 };
 
+// --- オフライン放置精算 (閉じてた時間ぶんの報酬。上限8時間) ---
+// レートは「地域(biome)が後半ほど多い」簡易固定。全て変数管理(後で調整)。毎分あたり。
+const OFFLINE = {
+  capHours: 8, // 経過時間の上限(時間)
+  minSeconds: 60, // これ未満の経過は精算しない(誤差)
+  xpBase: 8, // 毎分の基礎経験値 (biome0)
+  xpBiomeStep: 0.45, // 1地域進むごとに基礎の +45%
+  shardBase: 0.5, // 毎分の基礎欠片
+  shardBiomeStep: 0.4, // 1地域ごとに +40%
+  equipPerHour: 0.6, // 1時間あたりの装備ドロップ数 (控えめ)
+  equipMax: 4, // オフライン装備の上限個数
+  defeatedPerMin: 2, // 撃破カウンタの加算(毎分)
+};
+
 // --- stage-clear sequence ---
 const CLEAR = {
   bannerTime: 1.4, // seconds the "STAGE CLEAR!" celebration holds before exit
@@ -879,8 +893,74 @@ class BattleScene extends Phaser.Scene {
     window.dispatchEvent(new CustomEvent('tbh:ready'));
     // セーブ復元時はステージ途中から再開 (入場演出はスキップして乱戦へ)
     if (restored) { this.state = 'fighting'; this.phase = 'inRange'; }
+    // オフライン放置精算 (セーブがあった場合のみ。閉じてた時間ぶんの報酬を一括付与)
+    if (restored && window.Save && window.Save.lastSavedAt) {
+      const report = this.settleOffline(window.Save.lastSavedAt());
+      if (report) {
+        if (window.Offline && window.Offline.show) window.Offline.show(report); // 精算画面
+        if (window.Save.save) window.Save.save(false); // 終了時刻を今に更新→二重精算防止
+      }
+    }
     // 自動保存を開始 (一定間隔 + 終了時)
     if (window.Save && window.Save.start) window.Save.start(this);
+  }
+
+  // オフライン経過時間ぶんの報酬を精算して付与する。報酬があれば report を、無ければ null を返す。
+  // 経過 = 最後の保存時刻〜現在。負/異常値は0扱い、上限 OFFLINE.capHours でクランプ。
+  settleOffline(savedAt) {
+    if (!savedAt) return null;
+    const cap = OFFLINE.capHours * 3600 * 1000;
+    let ms = Date.now() - savedAt;
+    if (!(ms > 0)) ms = 0; // 時計巻き戻し等は0扱い
+    const capped = ms > cap;
+    ms = Math.min(ms, cap);
+    if (ms < OFFLINE.minSeconds * 1000) return null; // 誤差レベルは精算しない
+    const mins = ms / 60000;
+    const bi = this.mapIndex;
+    const xpRate = OFFLINE.xpBase * (1 + bi * OFFLINE.xpBiomeStep);
+    const shardRate = OFFLINE.shardBase * (1 + bi * OFFLINE.shardBiomeStep);
+    const xpGain = Math.max(0, Math.round(mins * xpRate));
+    const shardGain = Math.max(0, Math.round(mins * shardRate));
+
+    // 経験値: 編成中の仲間とメインキャラへ (既存の経験値システムに流す)
+    if (xpGain > 0 && window.Collection && window.Collection.awardDeployedExp) {
+      for (const uid of window.Collection.awardDeployedExp(xpGain)) this.refreshAllyLevel(uid);
+    }
+    if (xpGain > 0) this.gainXp(xpGain);
+
+    // 欠片: 今いる地域に出現する敵の種類へ分配 (簡易: 均等＋余りを先頭へ)
+    if (shardGain > 0 && window.Collection && window.Collection.addShards) {
+      const pool = Array.from(new Set((ENEMY_POOLS[bi] || []).concat(UNIVERSAL)));
+      if (pool.length) {
+        const per = Math.floor(shardGain / pool.length);
+        let rem = shardGain - per * pool.length;
+        for (const id of pool) {
+          const n = per + (rem-- > 0 ? 1 : 0);
+          if (n > 0) window.Collection.addShards(id, n);
+        }
+      }
+    }
+
+    // 装備: 控えめに数個だけ (大量生成を避ける)
+    let equipCount = 0;
+    if (window.Equipment && window.Equipment.makeItem && window.Equipment.add) {
+      equipCount = Math.min(OFFLINE.equipMax, Math.floor((mins / 60) * OFFLINE.equipPerHour));
+      for (let i = 0; i < equipCount; i++) window.Equipment.add(window.Equipment.makeItem({}));
+    }
+
+    // 進行: 撃破カウンタを加算 (座標は進めない)
+    this.defeated += Math.round(mins * OFFLINE.defeatedPerMin);
+
+    const totalMin = Math.floor(mins);
+    return {
+      hours: Math.floor(totalMin / 60),
+      mins: totalMin % 60,
+      capped,
+      capHours: OFFLINE.capHours,
+      xp: xpGain,
+      shards: shardGain,
+      equip: equipCount,
+    };
   }
 
   // セーブ用の進行データ (可変の進行のみ。種族マスター等の固定データは含めない)。

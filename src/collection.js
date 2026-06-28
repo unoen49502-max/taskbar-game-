@@ -267,6 +267,13 @@
     emit();
     return amt;
   }
+  // 欠片を id に n 個加算 (オフライン精算等のまとめ付与用)。
+  function addShards(id, n) {
+    if (!(id in shards) || n <= 0) return 0;
+    shards[id] += n;
+    emit();
+    return n;
+  }
   // 同種を何体でも: 必要数たまるたびに解放できる
   function canRelease(id) {
     return (shards[id] || 0) >= needOf(id);
@@ -425,6 +432,7 @@
     markSeen,
     isSeen: (id) => !!seen[id],
     canRelease,
+    addShards, // 欠片をまとめて加算 (オフライン精算)
     release,
     individuals,
     individualsOf,

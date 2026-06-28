@@ -215,9 +215,9 @@
       .eqSlot {
         position: relative; width: 44px; height: 44px; box-sizing: border-box;
         display: flex; align-items: center; justify-content: center;
-        background: none; border-style: solid; border-width: 7px; border-color: transparent;
-        border-image-source: url("../assets/ui/px_slot.png"); border-image-slice: 6 fill;
-        border-image-width: 7px; border-image-repeat: stretch; image-rendering: pixelated;
+        background: none; border-style: solid; border-width: 8px; border-color: transparent;
+        border-image-source: url("../assets/ui/px_slot.png"); border-image-slice: 4 fill;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
       }
       .eqHint { font-size: 10px; color: rgba(176, 96, 122, 0.75); }
       .statRows {
@@ -360,9 +360,9 @@
       /* ===== インベントリ: ピンクのドット絵UI (UI_A 参考) ===== */
       /* クリーム地＋ピンクのピクセル枠(px_panel)。box-shadowは使わない(端の見切れ防止) */
       #inventory {
-        border-style: solid; border-width: 13px; border-color: transparent;
+        border-style: solid; border-width: 15px; border-color: transparent;
         border-image-source: url("../assets/ui/px_panel.png");
-        border-image-slice: 9 fill; border-image-width: 13px; border-image-repeat: stretch;
+        border-image-slice: 5 fill; border-image-width: 15px; border-image-repeat: stretch;
         image-rendering: pixelated;
         border-radius: 0;
         padding: 4px;
@@ -404,13 +404,13 @@
       /* ステータス: 余裕のある2カラムカード (文字が滑らないよう行間・余白を確保) */
       .heroStats {
         flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; align-content: center;
-        border-style: solid; border-width: 9px; border-color: transparent;
-        border-image-source: url("../assets/ui/px_card.png"); border-image-slice: 7 fill;
-        border-image-width: 9px; border-image-repeat: stretch; image-rendering: pixelated;
-        border-radius: 0; padding: 5px 9px; background: none; box-shadow: none;
+        border-style: solid; border-width: 12px; border-color: transparent;
+        border-image-source: url("../assets/ui/px_card.png"); border-image-slice: 4 fill;
+        border-image-width: 12px; border-image-repeat: stretch; image-rendering: pixelated;
+        border-radius: 0; padding: 6px 10px; background: none; box-shadow: none;
       }
-      .hStat { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
-      .hStat .statK { color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
+      .hStat { display: flex; justify-content: flex-start; align-items: center; font-size: 12px; gap: 5px; }
+      .hIco { width: 16px; height: 16px; flex: 0 0 auto; image-rendering: pixelated; }
       .hStat .statV { color: #5a2233; font-weight: 800; }
       #invHeader,
       #ssHeader,
@@ -494,9 +494,9 @@
       #invTabs { display: flex; gap: 6px; margin: 0 2px 5px; }
       .invTab {
         flex: 1; padding: 3px 0; font-size: 12px; font-weight: 800; color: #b53b76;
-        background: none; border-style: solid; border-width: 10px; border-color: transparent;
-        border-image-source: url("../assets/ui/px_btn.png"); border-image-slice: 7 fill;
-        border-image-width: 10px; border-image-repeat: stretch; image-rendering: pixelated;
+        background: none; border-style: solid; border-width: 12px; border-color: transparent;
+        border-image-source: url("../assets/ui/px_btn.png"); border-image-slice: 4 fill;
+        border-image-width: 12px; border-image-repeat: stretch; image-rendering: pixelated;
         text-shadow: none; filter: none;
       }
       .invTab.on { color: #fff; filter: none; text-shadow: 1px 1px 0 #a8316e; border-image-source: url("../assets/ui/px_btn_on.png"); }
@@ -508,9 +508,9 @@
       .invSlot {
         position: relative; width: 50px; height: 50px; box-sizing: border-box;
         display: flex; align-items: center; justify-content: center;
-        background: none; border-style: solid; border-width: 7px; border-color: transparent;
-        border-image-source: url("../assets/ui/px_slot.png"); border-image-slice: 6 fill;
-        border-image-width: 7px; border-image-repeat: stretch; image-rendering: pixelated;
+        background: none; border-style: solid; border-width: 8px; border-color: transparent;
+        border-image-source: url("../assets/ui/px_slot.png"); border-image-slice: 4 fill;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
       }
       .invSlot.empty { filter: saturate(0.55) brightness(0.99); opacity: 0.85; }
       .invSlot.ready { cursor: pointer; box-shadow: 0 0 0 2px #ffd24a, 0 0 8px rgba(255,210,74,0.7); }
@@ -548,9 +548,9 @@
       .eqAction[disabled] { opacity: 0.4; cursor: default; }
       /* 合成/変換のツールバー */
       .invTools { flex: 0 0 100%; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px;
-        border-style: solid; border-width: 9px; border-color: transparent;
-        border-image-source: url("../assets/ui/px_card.png"); border-image-slice: 7 fill;
-        border-image-width: 9px; border-image-repeat: stretch; image-rendering: pixelated;
+        border-style: solid; border-width: 12px; border-color: transparent;
+        border-image-source: url("../assets/ui/px_card.png"); border-image-slice: 4 fill;
+        border-image-width: 12px; border-image-repeat: stretch; image-rendering: pixelated;
         border-radius: 0; padding: 4px 8px; background: none; box-shadow: none; }
       .toolRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
       .toolRow.confirm { background: rgba(255, 160, 80, 0.16); border-radius: 5px; padding: 3px 6px; }

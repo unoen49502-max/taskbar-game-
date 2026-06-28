@@ -37,6 +37,14 @@
     }
   }
 
+  // ステータス1個のチップ: ピクセルアイコン＋数値 (枠付き文字より視認性が高い)。
+  // label は data-stat キー(updateStats が値を入れる)・ホバー時の説明にも使う。
+  function statChip(key, label) {
+    return '<div class="hStat" title="' + label + '">' +
+      '<img class="hIco" src="../assets/ui/stat_' + key + '.png" alt="' + label + '">' +
+      '<span class="statV" data-stat="' + key + '">-</span></div>';
+  }
+
   function build() {
     // open/close button, floating in the transparent area above the band
     // single menu button, parked at the left edge inside the taskbar band
@@ -70,14 +78,8 @@
       '<div class="eqSlot empty" data-eqslot="accessory" title="かざり"><span class="eqHint">かざり</span></div>' +
       '</div>' +
       '<div class="heroStats">' +
-      '<div class="hStat"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
-      '<div class="hStat"><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
-      '<div class="hStat"><span class="statK">魔攻</span><span class="statV" data-stat="magic">-</span></div>' +
-      '<div class="hStat"><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
-      '<div class="hStat"><span class="statK">魔防</span><span class="statV" data-stat="magicRes">-</span></div>' +
-      '<div class="hStat"><span class="statK">攻速</span><span class="statV" data-stat="atkSpd">-</span></div>' +
-      '<div class="hStat"><span class="statK">クリ</span><span class="statV" data-stat="crit">-</span></div>' +
-      '<div class="hStat"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
+      statChip('hp', 'HP') + statChip('atk', '物攻') + statChip('magic', '魔攻') + statChip('def', '物防') +
+      statChip('magicRes', '魔防') + statChip('atkSpd', '攻速') + statChip('crit', 'クリ') + statChip('xp', 'XP') +
       '</div>' +
       '</div>' +
       '</div>' +

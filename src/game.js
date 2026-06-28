@@ -2505,8 +2505,6 @@ class BattleScene extends Phaser.Scene {
       victim.downTimer = REVIVE_DELAY;
       victim.vx = 0;
       victim.moveVel = 0;
-      // ワイプの並び順 (今ダウンしている他の仲間の次の枠)
-      victim.wipeSlot = this.allies.filter((a) => a !== victim && a.downTimer > 0).length;
       this.spawnBonusPopup(this.worldToScreenX(victim.worldX), SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale - 4, 'ダウン…', '#ff8f9e');
     }
   }
@@ -2756,9 +2754,13 @@ class BattleScene extends Phaser.Scene {
     return 1; // heroes face +X (toward the foes)
   }
 
-  // やられた仲間を画面左上の「ワイプ」(灰色の小窓)に描く。隊列の影/枠/HPバーは隠す。
+  // やられた仲間を画面隅の「ワイプ」(灰色の小窓)に描く。隊列の影/枠/HPバーは隠す。
+  // 並び順は「現在ダウン中の仲間の中での順番」で毎フレーム詰めて算出する(復活で隙間が
+  // できても重ならない・常に右端から詰めて並ぶ)。
   drawWipe(unit) {
-    const cx = WIPE.x0 + (unit.wipeSlot || 0) * WIPE.gap;
+    const downed = this.allies.filter((a) => a.downTimer > 0);
+    const idx = Math.max(0, downed.indexOf(unit));
+    const cx = WIPE.x0 + idx * WIPE.gap;
     if (!unit.wipeBg) {
       unit.wipeBg = this.add.rectangle(0, 0, WIPE.boxW, WIPE.boxH, 0x182430, 0.8)
         .setStrokeStyle(2, 0xff8fc0).setDepth(47.9);

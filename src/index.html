@@ -371,10 +371,13 @@
         box-shadow: none;
       }
       /* 四隅のポップ装飾(お花) と 右上の閉じるボタン */
-      .corner { position: absolute; width: 16px; height: 16px; z-index: 4; pointer-events: none;
-        background: url("../assets/ui/px_corner.png") center/contain no-repeat; image-rendering: pixelated; }
-      .corner.tl { top: -4px; left: -4px; } .corner.tr { top: -4px; right: -4px; }
-      .corner.bl { bottom: -4px; left: -4px; } .corner.br { bottom: -4px; right: -4px; }
+      /* 四隅: L字型の彫刻風ブラケット(1枚を90度ずつ回転) */
+      .corner { position: absolute; width: 26px; height: 26px; z-index: 4; pointer-events: none;
+        background: url("../assets/ui/px_corner_l.png") center/contain no-repeat; image-rendering: pixelated; }
+      .corner.tl { top: -3px; left: -3px; transform: rotate(0deg); }
+      .corner.tr { top: -3px; right: -3px; transform: rotate(90deg); }
+      .corner.br { bottom: -3px; right: -3px; transform: rotate(180deg); }
+      .corner.bl { bottom: -3px; left: -3px; transform: rotate(270deg); }
       #invClose {
         position: absolute; top: 5px; right: 30px; z-index: 6;
         width: 24px; height: 22px; padding: 0; line-height: 1; cursor: pointer;
@@ -389,24 +392,26 @@
       #invHero { display: flex; align-items: stretch; gap: 12px; margin-bottom: 8px; flex: 0 0 auto; }
       /* 立ち絵: 主役として大きく。後ろに柔らかいスポット(ハロー)を敷いて浮き立たせる */
       .heroPortrait {
-        position: relative; flex: 0 0 144px; height: 150px;
-        display: flex; align-items: flex-end; justify-content: center;
-        background: radial-gradient(ellipse at 50% 40%, rgba(255, 150, 190, 0.45), rgba(255, 150, 190, 0) 66%);
+        position: relative; flex: 0 0 144px;
+        display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+        background: radial-gradient(ellipse at 50% 36%, rgba(255, 150, 190, 0.45), rgba(255, 150, 190, 0) 64%);
       }
       #menuPortrait {
-        width: auto; height: 146px; max-height: 146px; flex: none;
+        width: auto; height: 126px; max-height: 126px; flex: 0 0 auto;
         object-fit: contain; object-position: bottom center;
         pointer-events: none; -webkit-user-drag: none; user-select: none;
         filter: drop-shadow(1.5px 0 0 #0e221b) drop-shadow(-1.5px 0 0 #0e221b)
                 drop-shadow(0 1.5px 0 #0e221b) drop-shadow(0 -1.5px 0 #0e221b);
       }
+      /* Lv: 立ち絵の下の空きスペースへ。フォントは丸ゴシック太字に変更 */
       .heroLv {
-        position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
-        background: #b53b76; color: #fff; font-family: "Melonano", "MPLUSRounded1c", sans-serif;
-        font-size: 13px; font-weight: 800; padding: 1px 12px; border-radius: 11px;
-        box-shadow: 0 0 0 2px #fff0f6; white-space: nowrap;
+        margin-top: 4px; align-self: center;
+        background: #d6457a; color: #fff;
+        font-family: "MPLUSRounded1c", "Segoe UI", sans-serif; font-size: 13px; font-weight: 800;
+        letter-spacing: 0.5px; padding: 1px 14px; border-radius: 0;
+        box-shadow: 0 0 0 2px #fff0f6, 0 0 0 4px #b53b76; white-space: nowrap;
       }
-      .heroLv .statV { color: #fff; }
+      .heroLv .statV { color: #ffe7a0; font-size: 15px; }
       /* 右側: 装備行＋ステータスカードを縦に整理 */
       .heroRight { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
       .heroSec { font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 12px; color: #fff;

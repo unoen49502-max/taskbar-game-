@@ -725,14 +725,17 @@ class BattleScene extends Phaser.Scene {
     this.fields = []; // 設置中の field エリア (回復/鈍足)
     this.ensureWfx(); // weapon-fx の弾テクスチャを生成 (module 読込が遅れたら fireOrb で再試行)
 
+    // --- セーブ復元 (あれば): Collection/Equipment を戻し、進行データを取得 (無ければ null=新規) ---
+    const restored = window.Save && window.Save.restoreState ? window.Save.restoreState() : null;
+
     // --- stage / map / level state ---
-    this.stage = (window.tbh && window.tbh.startStage) || 1; // dev override via TBH_STAGE
+    this.stage = (restored && restored.stage) || (window.tbh && window.tbh.startStage) || 1;
     this.mapIndex = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
-    this.stageKills = 0;
+    this.stageKills = (restored && restored.stageKills) || 0;
     this.loopStage = false; // farm mode: replay the current stage instead of advancing
     this.debugMode = false; // debug: invincible + 3-hit kills + all stages unlocked
-    this.level = 1;
-    this.xp = 0;
+    this.level = (restored && restored.level) || 1;
+    this.xp = (restored && restored.xp) || 0;
     this.bgTime = 0; // animation clock for live scenery (lava/ocean)
     this.elapsedSec = 0; // real-time clock for map_2/3 anims (init before first draw)
     this.buildBackground(this.mapIndex);
@@ -747,6 +750,7 @@ class BattleScene extends Phaser.Scene {
       attackRange: PLAYER_RANGE,
       depth: DEPTH.player, // main character always drawn in front of the others
     });
+    if (restored && typeof restored.worldX === 'number') this.player.worldX = restored.worldX; // 前進位置を復元
     this.applyPlayerStats(true); // 素ステ+レベル+装備でステータス確定 + 満タン
     // 装備の着脱でプレイヤーのステータスを即再計算 (装着が戦闘に反映される)
     if (window.Equipment && window.Equipment.onChange) {
@@ -754,7 +758,7 @@ class BattleScene extends Phaser.Scene {
     }
 
     // --- foes stream in from ahead (continuous spawn via maintainSpawns) ---
-    this.defeated = 0;
+    this.defeated = (restored && restored.defeated) || 0;
     this.enemies = [];
     this.boss = null; // 現在のステージ終端ボス (居ない間は null)
     this.bossDefeated = false; // このステージのボスを倒したか
@@ -816,7 +820,7 @@ class BattleScene extends Phaser.Scene {
       .setDepth(46)
       .setVisible(false);
 
-    this.maxStageReached = this.stage; // highest stage reached (for stage select)
+    this.maxStageReached = Math.max((restored && restored.maxStageReached) || 0, this.stage); // 復元 or 現ステージ
     window.TBHGame = this; // expose to the DOM UI (inventory / stage select)
 
     // debug commands (window must have focus, e.g. after clicking the band/menu):
@@ -839,8 +843,9 @@ class BattleScene extends Phaser.Scene {
     if (window.Collection && window.Collection.onChange)
       window.Collection.onChange(() => this.syncParty());
     this.syncParty();
-    // dev: TBH_PARTY=1 force-releases one ally at start (skips the 10-shard grind)
-    if (window.tbh && window.tbh.devParty && window.Collection) {
+    // dev: TBH_PARTY=1 force-releases one ally at start (skips the 10-shard grind)。
+    // セーブ復元時は二重付与を避けるためスキップ。
+    if (!restored && window.tbh && window.tbh.devParty && window.Collection) {
       window.Collection.grantOrb('accmarl'); // dev: instant-recruit one ally
       this.syncParty();
     }
@@ -872,6 +877,23 @@ class BattleScene extends Phaser.Scene {
     this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
     // tell the DOM UI the scene is live (so a menu opened during load refreshes)
     window.dispatchEvent(new CustomEvent('tbh:ready'));
+    // セーブ復元時はステージ途中から再開 (入場演出はスキップして乱戦へ)
+    if (restored) { this.state = 'fighting'; this.phase = 'inRange'; }
+    // 自動保存を開始 (一定間隔 + 終了時)
+    if (window.Save && window.Save.start) window.Save.start(this);
+  }
+
+  // セーブ用の進行データ (可変の進行のみ。種族マスター等の固定データは含めない)。
+  dumpProgress() {
+    return {
+      stage: this.stage,
+      maxStageReached: this.maxStageReached,
+      level: this.level,
+      xp: this.xp,
+      defeated: this.defeated,
+      stageKills: this.stageKills,
+      worldX: this.player ? this.player.worldX : 0,
+    };
   }
 
   // --- loop (farm the same stage) — toggled by the band button ---

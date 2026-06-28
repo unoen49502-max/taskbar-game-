@@ -18,4 +18,8 @@ contextBridge.exposeInMainWorld('tbh', {
   setWidth: (wide) => ipcRenderer.send('tbh:set-width', !!wide),
   // quit the whole app (from the settings panel)
   quit: () => ipcRenderer.send('tbh:quit'),
+  // --- セーブ/ロード ---
+  loadGameSync: () => { try { return ipcRenderer.sendSync('tbh:load-sync'); } catch (e) { return null; } },
+  saveGame: (json) => ipcRenderer.send('tbh:save', json), // 自動保存(非同期)
+  saveGameSync: (json) => { try { ipcRenderer.sendSync('tbh:save-sync', json); } catch (e) {} }, // 終了時(同期)
 });

@@ -351,6 +351,52 @@
     return rows;
   }
 
+  // === セーブ/ロード: プレイヤーが得た可変データのみ ============================
+  // 種族マスター(固定)は保存しない。復元時は speciesId から引き直す。
+  function dumpState() {
+    return {
+      individuals: individuals.map((i) => ({
+        uid: i.uid, num: i.num, speciesId: i.speciesId,
+        ivs: { hp: i.ivs.hp, atk: i.ivs.atk, def: i.ivs.def, spd: i.ivs.spd },
+        rank: i.rank, level: i.level, xp: i.xp, skillStage: i.skillStage,
+        passives: (i.passives || []).slice(),
+      })),
+      shards: Object.assign({}, shards),
+      seen: Object.assign({}, seen),
+      released: Object.assign({}, released),
+      deployed: deployed.slice(),
+      uidSeq, numSeq,
+    };
+  }
+  function loadState(s) {
+    if (!s) return;
+    individuals.length = 0;
+    for (const i of s.individuals || []) {
+      individuals.push({
+        uid: i.uid, num: i.num, speciesId: i.speciesId,
+        ivs: Object.assign({ hp: 1, atk: 1, def: 1, spd: 1 }, i.ivs || {}),
+        rank: i.rank || '並', level: i.level || 1, xp: i.xp || 0, skillStage: i.skillStage || 1,
+        passives: (i.passives || [null, null, null, null]).slice(),
+      });
+    }
+    for (const k of Object.keys(shards)) delete shards[k];
+    Object.assign(shards, s.shards || {});
+    for (const k of Object.keys(seen)) delete seen[k];
+    Object.assign(seen, s.seen || {});
+    for (const k of Object.keys(released)) delete released[k];
+    Object.assign(released, s.released || {});
+    deployed.length = 0;
+    for (const u of s.deployed || []) deployed.push(u);
+    if (typeof s.uidSeq === 'number') uidSeq = s.uidSeq; // 連番を継続(以後のidが衝突しない)
+    if (typeof s.numSeq === 'number') numSeq = s.numSeq;
+    // 保存後に追加された新種族のキーを補完 (欠けていても落ちない)
+    for (const sp of SPECIES) {
+      if (!(sp.id in shards)) shards[sp.id] = 0;
+      if (!(sp.id in released)) released[sp.id] = false;
+    }
+    emit();
+  }
+
   global.Collection = {
     SPECIES,
     DROP,
@@ -400,6 +446,8 @@
     switchCooldownMs, // 残りミリ秒 (0 = 切り替え可能)
     switchCooldownTotal: SWITCH_COOLDOWN_MS,
     setBattleActive: (v) => { battleActive = !!v; }, // game.js が戦闘状態を通知
+    dumpState, // セーブ用: 可変データを書き出す
+    loadState, // ロード用: 可変データを復元する
     onChange: (fn) => listeners.push(fn),
   };
 })(window);

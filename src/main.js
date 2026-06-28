@@ -157,6 +157,36 @@ ipcMain.on('tbh:set-width', (_event, wide) => {
   mainWindow.setResizable(false);
 });
 
+// --- セーブ/ロード: ユーザーデータ領域に JSON 1ファイルで永続化 (メインプロセスでIO) ---
+const savePath = () => path.join(app.getPath('userData'), 'tbh-save.json');
+function readSaveRaw() {
+  try {
+    return fs.readFileSync(savePath(), 'utf8');
+  } catch (e) {
+    return null; // 無ければ(初回)/読めなければ null → レンダラ側で新規ゲーム扱い
+  }
+}
+function writeSaveAsync(json) {
+  try {
+    fs.writeFile(savePath(), json, 'utf8', (err) => { if (err) console.error('[save] write failed:', err); });
+  } catch (e) {
+    console.error('[save] write threw:', e); // IO保護: 失敗してもアプリは落とさない
+  }
+}
+function writeSaveSync(json) {
+  try {
+    fs.writeFileSync(savePath(), json, 'utf8');
+  } catch (e) {
+    console.error('[save] sync write threw:', e);
+  }
+}
+// 起動時の読み込み (同期: まだ描画前なのでフレームを止めない)。json文字列 or null を返す。
+ipcMain.on('tbh:load-sync', (e) => { e.returnValue = readSaveRaw(); });
+// 自動保存 (非同期: フレームを止めない)
+ipcMain.on('tbh:save', (_e, json) => writeSaveAsync(json));
+// 終了時保存 (同期: ウィンドウが閉じ切る前に確実に書き込む)
+ipcMain.on('tbh:save-sync', (e, json) => { writeSaveSync(json); e.returnValue = true; });
+
 // quit from the in-app settings panel
 ipcMain.on('tbh:quit', () => {
   app.quit();

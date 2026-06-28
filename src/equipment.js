@@ -273,6 +273,35 @@
     return { count, xp };
   }
 
+  // === セーブ/ロード ==========================================================
+  function cloneItem(it) {
+    if (!it) return null;
+    return {
+      id: it.id, slot: it.slot, name: it.name, rarity: it.rarity, icon: it.icon,
+      base: Object.assign({}, it.base),
+      affixes: (it.affixes || []).map((a) => ({ stat: a.stat, value: a.value })),
+      special: it.special || null, locked: !!it.locked,
+    };
+  }
+  function dumpState() {
+    return {
+      items: items.map(cloneItem),
+      equipped: { weapon: cloneItem(equipped.weapon), armor: cloneItem(equipped.armor), accessory: cloneItem(equipped.accessory) },
+      idSeq,
+    };
+  }
+  function loadState(s) {
+    if (!s) return;
+    items.length = 0;
+    for (const it of s.items || []) items.push(cloneItem(it));
+    const eq = s.equipped || {};
+    equipped.weapon = cloneItem(eq.weapon);
+    equipped.armor = cloneItem(eq.armor);
+    equipped.accessory = cloneItem(eq.accessory);
+    if (typeof s.idSeq === 'number') idSeq = s.idSeq; // 連番継続
+    emit();
+  }
+
   global.Equipment = {
     RARITIES,
     RARITY_JP,
@@ -301,6 +330,8 @@
     equippedList: () => SLOTS.map((s) => equipped[s]).filter(Boolean),
     itemTotals,
     bonusTotals, // 装着中の全装備合算 → プレイヤー素ステに加算
+    dumpState, // セーブ用
+    loadState, // ロード用
     // 合成 / 経験値変換 (STEP9-c)
     FUSE,
     CONVERT_XP,

@@ -378,6 +378,9 @@ const HURT = {
 };
 const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above ground)
 const BAR_TOP_MARGIN = 5; // HP/CDバーがこれより上に行かないようにする上端 (大型キャラのはみ出し防止)
+// やられた仲間の「ワイプ」(画面隅の小窓)演出。ダウン中は隊列から外れ、右上隅に灰色の小窓で並ぶ
+// (左上はメニュー/ループのボタンがあるため右上に置く)。gap が負=右端から左へ並ぶ。
+const WIPE = { x0: VIEW_W - 24, feetY: 42, gap: -36, scale: 0.42, boxW: 32, boxH: 40, tint: 0x8c8c8c };
 const DAMAGE_ANIM_TIME = 0.32; // how long the damage animation holds before returning
 // Player attack motion: pick one of two sheets at random and stretch its
 // playback to the attack pace (a fraction of the cooldown interval), clamped so
@@ -1330,7 +1333,7 @@ class BattleScene extends Phaser.Scene {
       a.cooldown = a.interval;
       a.cooldownMax = a.interval;
       // ステージ開始/リセット時はダウン状態を解除して全快で並ぶ
-      if (a.downTimer > 0) { a.downTimer = 0; a.sprite.setAlpha(1); for (const s of a.outline) s.setAlpha(1); if (a.downLabel) a.downLabel.setVisible(false); }
+      if (a.downTimer > 0) this.restoreFromWipe(a);
     }
   }
 
@@ -1885,12 +1888,10 @@ class BattleScene extends Phaser.Scene {
         h.downTimer -= dt;
         h.vx = 0; h.moveVel = 0;
         if (h.downTimer <= 0) {
-          h.downTimer = 0;
           h.hp = h.maxHp;
           h.cooldown = h.interval;
           h.cooldownMax = h.interval;
-          h.sprite.setAlpha(1);
-          for (const s of h.outline) s.setAlpha(1);
+          this.restoreFromWipe(h); // ワイプから隊列へ戻す
           this.spawnBonusPopup(this.worldToScreenX(h.worldX), SPRITE_BASELINE_Y - h.cfg.headHeight * h.scale - 4, '復活!', '#9dffd9');
         }
         continue;
@@ -2504,6 +2505,8 @@ class BattleScene extends Phaser.Scene {
       victim.downTimer = REVIVE_DELAY;
       victim.vx = 0;
       victim.moveVel = 0;
+      // ワイプの並び順 (今ダウンしている他の仲間の次の枠)
+      victim.wipeSlot = this.allies.filter((a) => a !== victim && a.downTimer > 0).length;
       this.spawnBonusPopup(this.worldToScreenX(victim.worldX), SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale - 4, 'ダウン…', '#ff8f9e');
     }
   }
@@ -2633,6 +2636,7 @@ class BattleScene extends Phaser.Scene {
     for (const s of unit.outline) s.destroy();
     unit.sprite.destroy();
     if (unit.downLabel) unit.downLabel.destroy();
+    if (unit.wipeBg) unit.wipeBg.destroy();
     unit.bars.hpBg.destroy();
     unit.bars.hpFill.destroy();
     unit.bars.cdBg.destroy();
@@ -2752,25 +2756,52 @@ class BattleScene extends Phaser.Scene {
     return 1; // heroes face +X (toward the foes)
   }
 
+  // やられた仲間を画面左上の「ワイプ」(灰色の小窓)に描く。隊列の影/枠/HPバーは隠す。
+  drawWipe(unit) {
+    const cx = WIPE.x0 + (unit.wipeSlot || 0) * WIPE.gap;
+    if (!unit.wipeBg) {
+      unit.wipeBg = this.add.rectangle(0, 0, WIPE.boxW, WIPE.boxH, 0x182430, 0.8)
+        .setStrokeStyle(2, 0xff8fc0).setDepth(47.9);
+    }
+    unit.wipeBg.setVisible(true).setPosition(cx, WIPE.feetY - WIPE.boxH / 2 + 7);
+    const s = unit.sprite;
+    s.setVisible(true).setDepth(48);
+    s.x = cx; s.y = WIPE.feetY;
+    s.scaleX = WIPE.scale; s.scaleY = WIPE.scale;
+    s.setTint(WIPE.tint); s.setAlpha(0.95);
+    unit.shadow.setVisible(false);
+    for (const o of unit.outline) o.setVisible(false);
+    const b = unit.bars;
+    [b.hpBg, b.hpFill, b.cdBg, b.cdFill].forEach((r) => r.setVisible(false));
+    if (!unit.downLabel) {
+      unit.downLabel = this.add.text(0, 0, '', {
+        fontFamily: 'MPLUSRounded1c, Segoe UI, sans-serif', fontSize: '11px',
+        color: '#ffd6dd', fontStyle: 'bold', stroke: '#7a2233', strokeThickness: 3,
+      }).setOrigin(0.5).setDepth(49);
+    }
+    unit.downLabel.setVisible(true).setText(String(Math.ceil(unit.downTimer)))
+      .setPosition(cx, WIPE.feetY + 6);
+  }
+
+  // ワイプ表示から通常の隊列表示へ戻す (復活時 / ステージリセット時)。
+  restoreFromWipe(u) {
+    u.downTimer = 0; u.wipeSlot = 0;
+    u.sprite.clearTint(); u.sprite.setAlpha(1); u.sprite.setVisible(true); u.sprite.setDepth(DEPTH.ally);
+    u.shadow.setVisible(true);
+    for (const s of u.outline) { s.setVisible(true); s.setAlpha(1); }
+    if (u.bars) [u.bars.hpBg, u.bars.hpFill, u.bars.cdBg, u.bars.cdFill].forEach((r) => r.setVisible(true));
+    if (u.wipeBg) u.wipeBg.setVisible(false);
+    if (u.downLabel) u.downLabel.setVisible(false);
+  }
+
   drawUnit(unit) {
     this.updateUnitAnim(unit);
 
     const sx = this.worldToScreenX(unit.worldX);
-    // ダウン中の仲間: 薄く表示し、頭上に復活カウントダウンを出す (alphaの復帰は復活時に行う)
-    if (unit.downTimer > 0) {
-      unit.sprite.setAlpha(0.32);
-      for (const s of unit.outline) s.setAlpha(0.22);
-      if (!unit.downLabel) {
-        unit.downLabel = this.add.text(0, 0, '', {
-          fontFamily: 'MPLUSRounded1c, Segoe UI, sans-serif', fontSize: '11px',
-          color: '#ffd6dd', fontStyle: 'bold', stroke: '#7a2233', strokeThickness: 3,
-        }).setOrigin(0.5).setDepth(50);
-      }
-      unit.downLabel.setVisible(true).setText('復活 ' + Math.ceil(unit.downTimer))
-        .setPosition(sx, SPRITE_BASELINE_Y - unit.cfg.headHeight * unit.scale * 0.45);
-    } else if (unit.downLabel) {
-      unit.downLabel.setVisible(false);
-    }
+    // ダウン中の仲間: 画面隅の「ワイプ」(灰色の小窓)に表示し、隊列には描かない
+    if (unit.downTimer > 0) { this.drawWipe(unit); return; }
+    if (unit.downLabel) unit.downLabel.setVisible(false);
+    if (unit.wipeBg) unit.wipeBg.setVisible(false);
     // hit reaction (render-only): instant squash that eases back, plus a small
     // recoil lean in the knockback direction. Never affects worldX/combat.
     // squash/lean reaction only for units WITHOUT a damage animation (the player

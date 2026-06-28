@@ -352,7 +352,19 @@ const AFFINITY = [
   ['boltorb', 'crow_black'], // 11 レコーディングスタジオ
   ['boltorb', 'gearorb', 'crow_black'], // 12 自宅
 ];
-const RARE_CROW = { gold: 0.02, silver: 0.04 }; // 金=2% / 銀=4% メイ友 (どのステージでも低確率)
+const RARE_CROW = { gold: 0.006, silver: 0.015 }; // 金=0.6% / 銀=1.5% メイ友 (当たり敵。金がより希少。金銀別管理)
+// 特殊ボーナス敵(金銀メイ友)の挙動パラメータ。通常敵と分岐させ isBonusEnemy で特殊ルートへ。
+// 後方陣取り・非攻撃・逃走(討伐猶予)・経験値ボーナスを司る。猶予と倍率は金銀で別管理。
+const BONUS = {
+  rearOffset: 200, // プレイヤーからこの距離だけ前方(=敵側の奥)に陣取る。近接は届きにくく
+                   // 遠隔(orb 射程240)や前進で詰めれば倒せる距離。届かなすぎるなら下げる。
+  holdSpeed: 70, // 持ち場(rearOffset)へ寄る速度。プレイヤーが速く前進すれば追いつける緩さ
+  flee: { gold: 9.0, silver: 7.0 }, // 出現から逃走開始までの猶予(秒)。金/銀で別
+  warn: 2.2, // 残りこの秒数を切ると逃走予兆(点滅)に入る
+  blinkHz: 6, // 予兆点滅の速さ(Hz)
+  fleeSpeed: 360, // 逃走開始後に画面外へ走り去る速度 (プレイヤーより速く逃げ切る)
+  expMul: 25, // 銀(exp)撃破時の経験値倍率 (メタルスライム的レベリング)
+};
 const MEIYU_HOME_SCALE = 1.3; // メイ友は自宅マップでのみ通常の1.3倍
 
 // --- hit reaction (被弾) — render-only; never touches combat coords/logic ---
@@ -1341,6 +1353,52 @@ class BattleScene extends Phaser.Scene {
     for (const e of this.enemies) if (e.worldX < minX) e.worldX = minX;
   }
 
+  // 特殊ボーナス敵(金銀メイ友)の毎フレーム挙動: 後方の持ち場に留まり攻撃せず、討伐猶予を
+  // 過ぎると逃走(走り去り)する。倒せれば onDefeated で報酬、逃げ切られれば報酬なしで消滅。
+  stepBonusEnemy(e, dt) {
+    if (e.fleeing) {
+      // 逃走中: プレイヤーと反対(前方=右)へ全力で走り去り、画面外に出たら報酬なしで消す
+      e.worldX += BONUS.fleeSpeed * dt;
+      e.sprite.alpha = 0.6;
+      for (const s of e.outline) s.alpha = 0.6;
+      if (this.worldToScreenX(e.worldX) > VIEW_W + 80) this.removeEnemyNoReward(e);
+      return;
+    }
+    // 後方陣取り: プレイヤーから rearOffset だけ前方の持ち場へゆっくり寄る(前線で殴り合わない)
+    const holdX = this.player.worldX + BONUS.rearOffset;
+    const d = holdX - e.worldX;
+    if (Math.abs(d) > 2) e.worldX += Math.sign(d) * Math.min(BONUS.holdSpeed * dt, Math.abs(d));
+    // 討伐猶予のカウントダウン。残りわずかで点滅(逃走予兆)、0で逃走開始。
+    e.fleeTimer -= dt;
+    if (e.fleeTimer <= BONUS.warn) {
+      const on = Math.sin(e.fleeTimer * BONUS.blinkHz * Math.PI * 2) > 0;
+      const a = on ? 1 : 0.3;
+      e.sprite.alpha = a;
+      for (const s of e.outline) s.alpha = a;
+    }
+    if (e.fleeTimer <= 0) { e.fleeing = true; e.facing = 1; } // 走り去り開始(右を向く)
+  }
+
+  // 逃げ切られた特殊ボーナス敵を報酬なしで除去 (撃破ではないので defeated/kills に数えない)。
+  removeEnemyNoReward(e) {
+    const i = this.enemies.indexOf(e);
+    if (i < 0) return;
+    this.destroyUnit(e);
+    this.enemies.splice(i, 1);
+  }
+
+  // 汎用の頭上ポップ (ボーナス敵の経験値ボーナス/格上ドロップ告知などに使う)。
+  spawnBonusPopup(x, y, text, color) {
+    const t = this.add
+      .text(x, y, text, {
+        fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+        fontSize: '13px', color: color || '#ffd24b', fontStyle: 'bold', stroke: '#0d2229', strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(48);
+    this.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 1100, ease: 'Quad.Out', onComplete: () => t.destroy() });
+  }
+
   // 同時に前方へ存在させたい敵数 (地域進行で序盤少→終盤多)。例: 2〜5。
   targetEnemyCount() {
     return Phaser.Math.Clamp(SPAWN.baseCount + Math.floor(this.stage / SPAWN.perStage), SPAWN.baseCount, SPAWN.maxCount);
@@ -1428,6 +1486,14 @@ class BattleScene extends Phaser.Scene {
     e.fieldKind = skill === 'field' ? (role === 'support' ? 'heal' : role === 'ailment' ? 'slow' : null) : null;
     e.setter = !!e.fieldKind;
     e.noAttack = !!(sp && sp.noDirectAttack);
+    // 特殊ボーナス敵(金銀メイ友): 後方陣取り・非攻撃・逃走の専用ルートに入れるフラグ。
+    e.isBonusEnemy = !!(sp && sp.isBonusEnemy);
+    e.bonusType = sp ? (sp.bonusType || null) : null; // 'loot'(金) / 'exp'(銀)
+    if (e.isBonusEnemy) {
+      e.noAttack = true; // 念のため(直接攻撃しない)
+      e.fleeing = false; // 逃走(走り去り)中か
+      e.fleeTimer = BONUS.flee[e.bonusType === 'loot' ? 'gold' : 'silver']; // 討伐猶予(秒)
+    }
     e.attackRange = e.ranged ? sk.range : (cfg.range || MOVE.ATTACK_RANGE);
     e.interval = e.baseInterval * sk.cdMul;
     e.cooldown = e.interval;
@@ -1796,6 +1862,8 @@ class BattleScene extends Phaser.Scene {
     // enemy side
     for (const e of this.enemies.slice()) {
       if (this.enemies.indexOf(e) < 0) continue;
+      // 特殊ボーナス敵(金銀メイ友): 通常ロジックと分岐。後方に留まり攻撃せず、猶予で逃走。
+      if (e.isBonusEnemy) { this.stepBonusEnemy(e, dt); continue; }
       if (e.noAttack) continue; // 直接攻撃しない敵 (現状プールには居ない)
       e.cooldown -= dt * e.slowMul; // 鈍足エリア内は攻撃も遅く
       // 設置型の敵(field support/ailment): 前に出ず、その場でエリアを置く。ただし画面外
@@ -2256,10 +2324,22 @@ class BattleScene extends Phaser.Scene {
         }
       }
       this.gainXp(LEVEL.xpPerKill); // 主人公の XP -> level up (raises HP/ATK)
-      // 編成中の仲間(入手個体)にも経験値を分配。レアな敵ほど多い。レベルアップした
-      // 個体は戦闘ステータスを再計算し、LV UP 演出を出す。
+      // 特殊ボーナス敵の撃破ボーナス: 銀=経験値大量 / 金=格上装備ドロップ対象(装備システム待ち)。
+      let expMul = 1;
+      if (victim.isBonusEnemy) {
+        if (victim.bonusType === 'exp') { // 銀: メタルスライム的に経験値を大幅増し
+          expMul = BONUS.expMul;
+          this.spawnBonusPopup(dropX, dropY - 14, 'EXP ×' + BONUS.expMul + '!', '#9dffd9');
+        } else if (victim.bonusType === 'loot') { // 金: 格上ドロップ対象。装備システム未実装のためフラグのみ
+          // TODO(装備システム実装後): ここで「現ステージのドロップ装備ランク+1段上」を落とす。
+          console.log('[BONUS] ゴールデンメイ友 撃破: 格上装備ドロップ対象 (装備システム未実装のため実ドロップ無し)');
+          this.spawnBonusPopup(dropX, dropY - 14, '格上ドロップ!? (準備中)', '#ffd24b');
+        }
+      }
+      // 編成中の仲間(入手個体)にも経験値を分配。レアな敵ほど多い。銀ならボーナス倍率。
+      // レベルアップした個体は戦闘ステータスを再計算し、LV UP 演出を出す。
       if (window.Collection && window.Collection.awardDeployedExp) {
-        const exp = window.Collection.expValueFor(foeId);
+        const exp = Math.round(window.Collection.expValueFor(foeId) * expMul);
         for (const uid of window.Collection.awardDeployedExp(exp)) this.refreshAllyLevel(uid);
       }
       if (victim.isBoss) { // ボス撃破: 専用バーを消し、ステージクリアへ進めるよう記録

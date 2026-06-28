@@ -56,6 +56,9 @@
   const FUSE = { need: 9 };
   // 経験値変換で得る経験値 (レアリティ別。高レアほど多い。捨てるか格上げか迷う程度に)。変数管理。
   const CONVERT_XP = { common: 8, magical: 20, rare: 45, epic: 100, legendary: 220 };
+  // 金メイ友(loot)の格上ドロップ (STEP9-d)。boost=レアリティ抽選を何段上げるか、count=ドロップ数。
+  // A方式: 通常の重み抽選で出た段を boost ぶん上げる(テーブル全体が上にずれる)。変数管理。
+  const GOLD_DROP = { boost: 1, count: 2 };
 
   // === 内部状態 ===============================================================
   const items = []; // 所持装備 (未装着のストック。上限は今は無し)
@@ -68,15 +71,18 @@
   const ri = (min, max) => min + Math.floor(Math.random() * (max - min + 1)); // 整数 [min,max]
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-  function rollRarity() {
+  // 重み抽選でレアリティを決める。boost>0 で「出た段を boost ぶん上げる」(A方式の格上げ)。
+  function rollRarity(boost) {
     let total = 0;
     for (const r of RARITIES) total += RARITY_WEIGHT[r] || 0;
     let x = Math.random() * total;
-    for (const r of RARITIES) {
-      x -= RARITY_WEIGHT[r] || 0;
-      if (x < 0) return r;
+    let idx = RARITIES.length - 1;
+    for (let i = 0; i < RARITIES.length; i++) {
+      x -= RARITY_WEIGHT[RARITIES[i]] || 0;
+      if (x < 0) { idx = i; break; }
     }
-    return 'common';
+    idx = Math.min(idx + (boost || 0), RARITIES.length - 1); // 上限は legendary でクランプ
+    return RARITIES[idx];
   }
 
   // affix を1本生成 (stat 抽選 → レアリティ係数込みで value 生成)。
@@ -95,7 +101,7 @@
   function makeItem(opts) {
     const o = opts || {};
     const slot = o.slot || pick(SLOTS);
-    const rarity = o.rarity || rollRarity();
+    const rarity = o.rarity || rollRarity(o.rarityBoost || 0); // rarityBoost=格上げ段数(金ドロップ用)
     // base: weapon=atk / armor=def。accessory は base なし({})。
     const base = {};
     const mainKey = SLOT_MAIN[slot];
@@ -135,6 +141,14 @@
   function rollAndAddDrop(opts) {
     if (Math.random() >= DROP.rate) return null;
     return add(makeItem(opts));
+  }
+
+  // 金メイ友(loot)撃破時の格上ドロップ (STEP9-d): 確定で count 個、レアリティ抽選を boost 段
+  // 上げて生成。9-a/9-c の makeItem を流用(レアリティ抽選だけ底上げ)。落とした装備の配列を返す。
+  function dropFromGold() {
+    const dropped = [];
+    for (let i = 0; i < GOLD_DROP.count; i++) dropped.push(add(makeItem({ rarityBoost: GOLD_DROP.boost })));
+    return dropped;
   }
 
   // デバッグ: 各スロット×各レアリティを1個ずつ付与 (表示確認用)。
@@ -273,6 +287,8 @@
     makeItem,
     add,
     rollAndAddDrop,
+    GOLD_DROP, // 金の格上ドロップ設定 (変数管理)
+    dropFromGold, // 金メイ友撃破時の格上ドロップ → 落とした装備配列
     debugGrantAll,
     list: () => items.slice(), // 未装着のストック
     count: () => items.length,

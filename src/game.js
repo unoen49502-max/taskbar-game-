@@ -2467,10 +2467,11 @@ class BattleScene extends Phaser.Scene {
         if (victim.bonusType === 'exp') { // 銀: メタルスライム的に経験値を大幅増し
           expMul = BONUS.expMul;
           this.spawnBonusPopup(dropX, dropY - 14, 'EXP ×' + BONUS.expMul + '!', '#9dffd9');
-        } else if (victim.bonusType === 'loot') { // 金: 格上ドロップ対象。装備システム未実装のためフラグのみ
-          // TODO(装備システム実装後): ここで「現ステージのドロップ装備ランク+1段上」を落とす。
-          console.log('[BONUS] ゴールデンメイ友 撃破: 格上装備ドロップ対象 (装備システム未実装のため実ドロップ無し)');
-          this.spawnBonusPopup(dropX, dropY - 14, '格上ドロップ!? (準備中)', '#ffd24b');
+        } else if (victim.bonusType === 'loot' && window.Equipment && window.Equipment.dropFromGold) {
+          // 金: 格上装備ドロップ (STEP9-d)。レアリティ抽選を1段上げた装備を複数確定ドロップ。
+          this.spawnBonusPopup(dropX, dropY - 14, '格上ドロップ!', '#ffd24b');
+          const drops = window.Equipment.dropFromGold();
+          drops.forEach((it, i) => this.spawnEquipPopup(dropX, dropY + 2 + i * 15, it));
         }
       }
       // 編成中の仲間(入手個体)にも経験値を分配。レアな敵ほど多い。銀ならボーナス倍率。
@@ -2479,8 +2480,9 @@ class BattleScene extends Phaser.Scene {
         const exp = Math.round(window.Collection.expValueFor(foeId) * expMul);
         for (const uid of window.Collection.awardDeployedExp(exp)) this.refreshAllyLevel(uid);
       }
-      // 装備ドロップ (STEP9-a): 一定確率で1個ドロップ→インベントリに追加。落ちたらポップ表示。
-      if (window.Equipment && window.Equipment.rollAndAddDrop) {
+      // 装備ドロップ (STEP9-a): 通常敵のみ一定確率で1個。ボーナス敵(金=格上ドロップ/銀=経験値)は
+      // 上で個別処理済みなので通常ドロップは回さない。
+      if (!victim.isBonusEnemy && window.Equipment && window.Equipment.rollAndAddDrop) {
         const item = window.Equipment.rollAndAddDrop();
         if (item) this.spawnEquipPopup(dropX, dropY, item);
       }

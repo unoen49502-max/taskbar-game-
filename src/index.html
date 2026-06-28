@@ -220,11 +220,11 @@
       }
       .eqHint { font-size: 10px; color: rgba(234, 250, 240, 0.5); }
       .statRows {
-        display: flex; flex-direction: column; gap: 3px;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px;
         background: rgba(23, 61, 45, 0.55); border-radius: 6px; padding: 6px 9px;
         box-shadow: inset 0 0 0 2px rgba(255, 121, 180, 0.45);
       }
-      .statRow { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
+      .statRow { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
       .statK { color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
       .statV { color: #eafaf0; font-weight: 800; }
 

@@ -895,11 +895,18 @@ class BattleScene extends Phaser.Scene {
 
   // --- player stats API (called from the DOM menu) ---
   getPlayerStats() {
+    const p = this.player;
     return {
       level: this.level,
-      hp: Math.max(0, Math.ceil(this.player.hp)),
-      maxHp: this.player.maxHp,
-      atk: this.player.atk,
+      hp: Math.max(0, Math.ceil(p.hp)),
+      maxHp: p.maxHp,
+      atk: p.atk, // 物理攻撃力
+      def: p.def, // 物理防御力
+      magic: p.magic, // 魔法攻撃力
+      magicRes: p.magicRes, // 魔法耐性
+      critRate: p.critRate, // クリ率(%)
+      critDmg: p.critDmg, // クリ倍率(%)
+      atkSpd: p.interval ? +(1 / p.interval).toFixed(2) : 0, // 攻撃頻度(回/秒) = 1/間隔
       xp: this.xp,
       xpToNext: this.xpToNext(),
     };

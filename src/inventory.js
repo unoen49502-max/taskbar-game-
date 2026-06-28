@@ -72,7 +72,13 @@
       '<div class="statRows">' +
       '<div class="statRow"><span class="statK">Lv</span><span class="statV" data-stat="level">-</span></div>' +
       '<div class="statRow"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
-      '<div class="statRow"><span class="statK">ATK</span><span class="statV" data-stat="atk">-</span></div>' +
+      '<div class="statRow"><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
+      '<div class="statRow"><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
+      '<div class="statRow"><span class="statK">魔攻</span><span class="statV" data-stat="magic">-</span></div>' +
+      '<div class="statRow"><span class="statK">魔防</span><span class="statV" data-stat="magicRes">-</span></div>' +
+      '<div class="statRow"><span class="statK">攻速</span><span class="statV" data-stat="atkSpd">-</span></div>' +
+      '<div class="statRow"><span class="statK">クリ率</span><span class="statV" data-stat="critRate">-</span></div>' +
+      '<div class="statRow"><span class="statK">クリ倍率</span><span class="statV" data-stat="critDmg">-</span></div>' +
       '<div class="statRow"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
       '</div>' +
       '</div>' +
@@ -154,6 +160,12 @@
     set('level', s.level);
     set('hp', s.hp + '/' + s.maxHp);
     set('atk', s.atk);
+    set('def', s.def);
+    set('magic', s.magic);
+    set('magicRes', s.magicRes);
+    set('atkSpd', s.atkSpd + '/秒');
+    set('critRate', s.critRate + '%');
+    set('critDmg', '×' + (s.critDmg / 100).toFixed(2));
     set('xp', s.xp + '/' + s.xpToNext);
   }
 

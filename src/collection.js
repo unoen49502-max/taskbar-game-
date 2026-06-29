@@ -95,8 +95,11 @@
   for (const s of SPECIES) validateTags(s); // 初期 species (accmarl) も検証
 
   // === owned individuals ======================================================
-  function rollIv() {
-    return 0.8 + Math.random() * 0.4; // ±20%
+  // 個体値: 基本 ±20%。高レアほど下限/上限を底上げ(上振れしやすい)。上限はクランプ。
+  // RARITY_GRANT は後方で定義されるが、rollIv は実行時(makeIndividual)に呼ばれるので参照可。
+  function rollIv(rarity) {
+    const lift = (Math.max(1, rarity || 1) - 1) * RARITY_GRANT.ivPerRarity;
+    return Math.min(RARITY_GRANT.ivCap, 0.8 + lift + Math.random() * 0.4);
   }
   function rankFromIvs(ivs) {
     const avg = (ivs.hp + ivs.atk + ivs.def + ivs.spd) / 4;
@@ -107,8 +110,9 @@
   let uidSeq = 0;
   let numSeq = 0;
   function makeIndividual(speciesId) {
-    const ivs = { hp: rollIv(), atk: rollIv(), def: rollIv(), spd: rollIv() };
     const sp = speciesById(speciesId);
+    const rarity = (sp && sp.rarity) || 1;
+    const ivs = { hp: rollIv(rarity), atk: rollIv(rarity), def: rollIv(rarity), spd: rollIv(rarity) }; // 高レアは上振れ
     return {
       uid: 'ind_' + ++uidSeq,
       num: ++numSeq, // 取得順の通し番号 (若い順表示に使う)
@@ -118,7 +122,7 @@
       level: 1,
       xp: 0, // 蓄積経験値 (このレベル内の進捗)
       skillStage: 1,
-      passives: rollPassivesForBox(sp && sp.box), // 解放時に箱(性格)に応じたパッシブを段1で付与
+      passives: rollPassives(sp && sp.box, rarity), // 系統親和×レアリティで付与 (8-e)
       locked: false, // お気に入りロック (継承素材から保護)
     };
   }
@@ -211,20 +215,36 @@
   }
   const PASSIVE_SLOTS = 4; // 採用できる枠数 (4 < 欲しい数: ここが取捨選択になる)
 
-  // STEP8-b: 入手(解放時付与) と 継承昇華 の調整値 (変数管理)。
-  // boxFamilies = 箱(性格)→出やすいファミリー候補 (簡易対応。精密化は 8-d の親和STEP)。
-  // count = 解放時に付くパッシブ数 (残り枠は空。収集/昇華で埋める)。
-  const PASSIVE_GRANT = {
-    count: { min: 1, max: 2 }, // 解放時に付く数 (1〜2)
-    boxFamilies: {
-      heavy: ['guard', 'vigor'], // 重装 → 鉄壁 / 頑健
-      assault: ['power', 'swift'], // 突撃 → 剛力 / 俊敏
-      curse: ['erode', 'vigor'], // 呪術 → 蝕み / 頑健
-      bombard: ['power', 'swift'], // 砲撃 → 剛力 / 俊敏
-      decisive: ['crit', 'power'], // 決戦 → 痛打 / 剛力
-      support: ['grace', 'greed'], // 補助 → 慈雨 / 強欲
-      allround: ['power', 'guard', 'vigor', 'swift', 'crit', 'erode', 'grace', 'greed'], // 万能 → 全般(縛り緩め)
+  // === STEP8-e: 系統親和マップ (解放時パッシブ付与の精密化。1箇所集約・全て変数管理) ======
+  // 箱(性格)→ 得意(主/副)。floor=共通の床(どの箱でも薄く)。weights=1枠ごとに「得意/床/箱外」の
+  // どの母集団から引くかの比率。歯止め: 得意=厚いが箱外も残す(一本道にしない)・床は薄く・万能は抑える。
+  const ALL_FAMILIES = ['power', 'guard', 'vigor', 'swift', 'crit', 'erode', 'grace', 'greed'];
+  const AFFINITY = {
+    spec: { // 箱→得意(主/副)。allround は得意を持たず全般から薄く広く(看板レアの幅)
+      heavy: { primary: 'guard', secondary: 'vigor' }, // 重装
+      assault: { primary: 'power', secondary: 'swift' }, // 突撃
+      curse: { primary: 'erode', secondary: 'vigor' }, // 呪術
+      bombard: { primary: 'power', secondary: 'swift' }, // 砲撃
+      decisive: { primary: 'crit', secondary: 'power' }, // 決戦
+      support: { primary: 'grace', secondary: 'greed' }, // 補助
     },
+    floor: ['power', 'greed'], // 共通の床 (薄い攻撃・薄いドロップ)
+    weights: { spec: 0.60, floor: 0.16, off: 0.24 }, // 専門箱: 得意が厚い・床/箱外は薄く残す
+    allroundWeights: { spec: 0.42, floor: 0.16, off: 0.42 }, // 万能: 得意(全般)を薄め箱外と同程度
+    primaryShare: 0.65, // 得意枠での 主:副 比率
+    count: { min: 1, max: 2 }, // ★1基準の付与数 (レアリティで増えうる)
+  };
+  // レアリティ補正 (高レアほど: 高段が出やすい / 付与数が多い / 個体値が上振れ)。全て変数管理。
+  const RARITY_GRANT = {
+    tierPerRarity: 0.11, // レア1段ごとの段アップ基礎確率
+    offTierMul: 0.35, // 床/箱外は段アップしにくい
+    allroundTierMul: 0.6, // 万能は段の出やすさを抑える(住み分け)
+    tierStep: 0.42, // 次段へ進むたび確率を逓減(★3★4は急減)
+    offMaxTier: 2, // 非得意(床/箱外)は★2が上限
+    countPerRarity: 0.20, // レア1段ごとの追加枠抽選確率
+    countStep: 0.5, // 追加枠が増えるたび逓減
+    ivPerRarity: 0.03, // レア1段ごとに個体値の下限/上振れを底上げ
+    ivCap: 1.35, // 個体値の上限クランプ
   };
   const INHERIT = { need: 2, maxTier: 4 }; // 昇華: 同パッシブ個体を need 体消費で段+1 / 上限段 (8-dで★4=最終まで解禁)
 
@@ -263,16 +283,65 @@
     return b;
   }
 
-  // 解放時の付与: 個体の box から候補を引き、count個ぶん別ファミリーを抽選して段1で付与。
-  // 候補が無い箱は万能候補にフォールバック。毎回ばらつくよう抽選する(収集の意味づけ)。
-  function rollPassivesForBox(box) {
-    const cands = (PASSIVE_GRANT.boxFamilies[box] || PASSIVE_GRANT.boxFamilies.allround).slice();
-    const span = PASSIVE_GRANT.count.max - PASSIVE_GRANT.count.min + 1;
-    const n = Math.min(cands.length, PASSIVE_SLOTS, PASSIVE_GRANT.count.min + Math.floor(Math.random() * span));
+  // 1枠ぶんのファミリーを親和マップから抽選。used で系統の重複を回避。返り値 {family, specialist}。
+  function rollFamily(box, used) {
+    const spec = AFFINITY.spec[box];
+    const isAllround = !spec; // 得意未定義(allround 等)は全般から広く
+    const w = isAllround ? AFFINITY.allroundWeights : AFFINITY.weights;
+    const r = Math.random() * (w.spec + w.floor + w.off);
+    let family, specialist = false;
+    if (r < w.spec) { // 得意母集団
+      specialist = true;
+      family = isAllround ? ALL_FAMILIES[Math.floor(Math.random() * ALL_FAMILIES.length)]
+        : (Math.random() < AFFINITY.primaryShare ? spec.primary : spec.secondary);
+    } else if (r < w.spec + w.floor) { // 床 (どの箱でも薄く)
+      family = AFFINITY.floor[Math.floor(Math.random() * AFFINITY.floor.length)];
+    } else { // 箱外 (代替ルートを残す)
+      family = ALL_FAMILIES[Math.floor(Math.random() * ALL_FAMILIES.length)];
+    }
+    if (used.has(family)) { // 重複回避: 未使用から代替 (得意に当たれば得意扱い)
+      const free = ALL_FAMILIES.filter((f) => !used.has(f));
+      if (!free.length) return null;
+      family = free[Math.floor(Math.random() * free.length)];
+      specialist = !isAllround && spec && (family === spec.primary || family === spec.secondary);
+    }
+    return { family, specialist };
+  }
+
+  // レアリティに応じて付与段を抽選。得意ほど高段が出やすい(低レア=★1中心 / 高レア=高段の芽)。
+  // 非得意(床/箱外)は★2が上限。万能は段の出やすさを抑える(住み分け)。
+  function rollGrantTier(rarity, specialist, isAllround) {
+    let chance = (Math.max(1, rarity || 1) - 1) * RARITY_GRANT.tierPerRarity;
+    if (!specialist) chance *= RARITY_GRANT.offTierMul;
+    if (isAllround) chance *= RARITY_GRANT.allroundTierMul;
+    const cap = specialist ? 4 : RARITY_GRANT.offMaxTier;
+    let tier = 1;
+    for (let t = 2; t <= cap; t++) {
+      if (Math.random() < chance) { tier = t; chance *= RARITY_GRANT.tierStep; } else break;
+    }
+    return tier;
+  }
+
+  // 付与数: ★1基準 1〜2 + 高レアの追加枠 (上限=枠数)。高レアほど「複数パッシブ素体」になる。
+  function rollGrantCount(rarity) {
+    const span = AFFINITY.count.max - AFFINITY.count.min + 1;
+    let n = AFFINITY.count.min + Math.floor(Math.random() * span);
+    let chance = (Math.max(1, rarity || 1) - 1) * RARITY_GRANT.countPerRarity;
+    while (n < PASSIVE_SLOTS && Math.random() < chance) { n++; chance *= RARITY_GRANT.countStep; }
+    return n;
+  }
+
+  // 解放時のパッシブ付与 (親和マップ × レアリティ)。8-b の簡易対応を置き換え。
+  function rollPassives(box, rarity) {
+    const isAllround = !AFFINITY.spec[box];
+    const n = rollGrantCount(rarity);
+    const used = new Set();
     const out = [];
-    for (let k = 0; k < n && cands.length; k++) {
-      const i = Math.floor(Math.random() * cands.length);
-      out.push({ family: cands.splice(i, 1)[0], tier: 1, equipped: true }); // 解放分は採用済みで出す
+    for (let k = 0; k < n; k++) {
+      const pick = rollFamily(box, used);
+      if (!pick) break;
+      used.add(pick.family);
+      out.push({ family: pick.family, tier: rollGrantTier(rarity, pick.specialist, isAllround), equipped: out.length < PASSIVE_SLOTS });
     }
     return out;
   }
@@ -681,7 +750,8 @@
     // パッシブ (STEP8-a/8-b)
     PASSIVE_DEFS, // 8系統の定義 (UI表示・加算値)
     PASSIVE_SLOTS, // 採用できる枠数 (=4)
-    PASSIVE_GRANT, // 解放時付与の調整値 (箱→候補 / 個数)
+    AFFINITY, // 系統親和マップ (箱→得意/床/箱外の比率。8-e)
+    RARITY_GRANT, // レアリティ補正 (高段/付与数/個体値の上振れ)
     INHERIT, // 昇華の調整値 (素材数 / 段上限)
     passiveBonus, // パッシブ配列 → ステ加算/メカニクス係数の合算 (プレイヤー側でも使う)
     countEquipped, // 個体の採用中パッシブ数

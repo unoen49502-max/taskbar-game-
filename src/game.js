@@ -62,7 +62,7 @@ const SPRITES = {
       // two attack motions (7 frames each); one is picked at random per swing and
       // its playback is time-stretched to the attack pace (see ATTACK_ANIM).
       attack: { file: '../assets/hagumay_attack_fix.png', start: 0, end: 6, fps: 14, loop: false },
-      attack2: { file: '../assets/hagumay_hornattack_fix.png', start: 0, end: 6, fps: 14, loop: false },
+      attack2: { file: '../assets/hagumay_attack2_fix.png', start: 0, end: 6, fps: 14, loop: false },
     },
   },
   accmarl: {

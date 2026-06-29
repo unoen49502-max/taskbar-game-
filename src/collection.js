@@ -40,12 +40,12 @@
   const speciesById = (id) => SPECIES.find((s) => s.id === id) || null;
 
   // === 設計書タグの正規語彙 (enum) =============================================
-  // family は全79体ぶんが出揃ったので18系統に固定。role/box/skillType はこれまで
+  // family は17系統に固定 (tentacle を廃止し aquatic へ統合)。role/box/skillType はこれまで
   // コメントで定義していた語彙を同じ形でコード化 (語彙は不変)。registerSpecies が
   // 範囲外の値を警告し、表記ゆれ (タイポ等) を検出する。挙動には影響しない。
   const FAMILIES = [
     'slime', 'beast', 'plant', 'spore', 'insect', 'undead', 'sweets', 'golem', 'aquatic',
-    'tentacle', 'crystal', 'eye', 'object', 'demon', 'ghost', 'dragon', 'angel', 'bird',
+    'crystal', 'eye', 'object', 'demon', 'ghost', 'dragon', 'angel', 'bird',
   ];
   const ROLES = ['wall', 'physical', 'ailment', 'tank', 'support', 'magic', 'allround'];
   const BOXES = ['heavy', 'assault', 'curse', 'bombard', 'decisive', 'support', 'allround'];

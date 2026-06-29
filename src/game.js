@@ -178,7 +178,7 @@ const SPECIES_TAGS = {
   // --- ビーチ (バイオーム2) の新規3体 (piranha/turtle は花畑で設定済み) ---
   fishman: { family: 'aquatic', role: 'physical', box: 'assault', skillType: 'flurry' },
   bat: { family: 'beast', role: 'physical', box: 'assault', skillType: 'flurry' },
-  tentacle: { family: 'tentacle', role: 'ailment', box: 'curse', skillType: 'charge' },
+  tentacle: { family: 'aquatic', role: 'ailment', box: 'curse', skillType: 'charge' },
   // --- クリスタルの洞窟 (バイオーム3) の3体 ---
   crystalem: { family: 'crystal', role: 'tank', box: 'heavy', skillType: 'field' },
   beholder: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
@@ -192,7 +192,7 @@ const SPECIES_TAGS = {
   pghost: { family: 'ghost', role: 'ailment', box: 'curse', skillType: 'field' },
   manyeye: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
   harpy: { family: 'beast', role: 'physical', box: 'assault', skillType: 'flurry' },
-  moth: { family: 'insect', role: 'ailment', box: 'curse', skillType: 'field' },
+  moth: { family: 'aquatic', role: 'ailment', box: 'curse', skillType: 'field' },
   // --- 砂漠 (バイオーム6) の新規7体 (cactus は花畑で設定済み) ---
   anubis: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'charge' },
   sphinx: { family: 'beast', role: 'magic', box: 'bombard', skillType: 'orb' },
@@ -220,7 +220,7 @@ const SPECIES_TAGS = {
   shito: { family: 'angel', role: 'physical', box: 'assault', skillType: 'flurry' },
   vampire: { family: 'undead', role: 'magic', box: 'decisive', skillType: 'ult' },
   yamidra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult' },
-  lich: { family: 'undead', role: 'magic', box: 'decisive', skillType: 'ult' },
+  lich: { family: 'aquatic', role: 'magic', box: 'decisive', skillType: 'ult' },
   necromancer: { family: 'undead', role: 'magic', box: 'bombard', skillType: 'orb' },
   darkknight: { family: 'undead', role: 'physical', box: 'heavy', skillType: 'charge' },
   // --- レコーディングスタジオ (バイオーム11) の7体 ---

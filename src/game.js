@@ -766,14 +766,16 @@ const PLAYER_RANGE = 60;
 const SPECIAL_DEFS = {
   // magic: 後方から魔球。orb は fireOrb→computeHit({magic:true}) で magic 参照 (PLAYER_STATS.magic)。
   // statMul(効果-1): orbが読む magic を上げ atk を下げる(魔導寄り)。※乗算・仮値。調整はレベルデザイン。
-  magic: { role: 'magic', skill: 'orb', ranged: true, setter: false, statMul: { magic: 1.5, atk: 0.5 }, ringColor: 0x4aa8ff },
+  magic: { role: 'magic', skill: 'orb', ranged: true, setter: false, statMul: { magic: 1.5, atk: 0.5 }, ringColor: 0x4aa8ff, label: '魔道化' },
   // support: 回復フィールド設置。setter=field(heal) で placeField(味方側・プレイヤー中心)＋updateFields
   // が actors()(プレイヤー＋仲間)を範囲回復。回復量は FIELD.heal.hps × graceMul (magicは読まない)。
   // statMul(効果-1): 回復ソースの graceMul を上げ(回復寄り)＋生存の maxHp/def を上げ atk を下げる。※乗算・仮値。
   // ringColor(昇華): 戦闘中の足元ロールリング色 (magic=青 / support=緑)。
   support: { role: 'support', skill: 'field', ranged: false, setter: true, fieldKind: 'heal',
-    statMul: { graceMul: 1.4, maxHp: 1.15, def: 1.1, atk: 0.5 }, ringColor: 0x5fe06a },
+    statMul: { graceMul: 1.4, maxHp: 1.15, def: 1.1, atk: 0.5 }, ringColor: 0x5fe06a, label: '聖具化' },
 };
+// UI(inventory)がラベルを参照する単一ソース。ロールが増えても SPECIAL_DEFS を直すだけで全UIに反映。
+window.SPECIAL_DEFS = SPECIAL_DEFS;
 // caster(magic/support)ロール時の後方位置取り (器-2)。前線仲間からの後退距離とバネ追従。値は変数。
 const SPECIAL_POS = {
   rearOffset: 96, // 前線仲間より後方へ下がる距離 (worldX)

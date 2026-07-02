@@ -428,8 +428,18 @@
     });
   }
 
-  // 右パネルのメインキャラ装備スロット(3個)を最新化。装備中ならアイコン＋色枠＋ロック印、
-  // 空ならヒント。選択中(候補一覧を開いている)スロットは強調。
+  // special(ロール変化)の表示ラベル/バッジ。文字列の単一ソースは game.js の SPECIAL_DEFS[key].label
+  // (未対応キーは生キーでフォールバック)。ツールチップ・装備スロット・在庫タイルが同じ定義を参照。
+  function specialLabel(key) {
+    const d = global.SPECIAL_DEFS && global.SPECIAL_DEFS[key];
+    return (d && d.label) || key;
+  }
+  function specialBadge(it) {
+    return it && it.special ? '<span class="slotTag special">' + specialLabel(it.special) + '</span>' : '';
+  }
+
+  // 右パネルのメインキャラ装備スロット(3個)を最新化。装備中ならアイコン＋色枠＋ロック印＋special
+  // バッジ、空ならヒント。選択中(候補一覧を開いている)スロットは強調。
   function updateEquipSlots() {
     const Eq = global.Equipment;
     if (!Eq || !panel) return;
@@ -442,6 +452,7 @@
         el.className = 'eqSlot eq rar-' + it.rarity + sel;
         el.innerHTML =
           '<img class="slotThumb sm" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
+          specialBadge(it) +
           (it.locked ? '<span class="slotTag lock">🔒</span>' : '');
       } else {
         el.className = 'eqSlot empty' + sel;
@@ -456,6 +467,7 @@
       '<div class="invSlot eq rar-' + it.rarity + (selected ? ' sel' : '') + '" data-eq="' + it.id + '">' +
       '<img class="slotThumb" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
       '<span class="slotTag slotkind">' + (Eq.SLOT_JP[it.slot] || it.slot) + '</span>' +
+      specialBadge(it) +
       (it.locked ? '<span class="slotTag lock">🔒</span>' : '') +
       (selected ? '<span class="selMark">✓</span>' : '') +
       '</div>'
@@ -639,7 +651,7 @@
       ? it.affixes.map((a) => '<div class="tipAffix">＋ ' + fmt(a.stat, a.value) + '</div>').join('')
       : '<div class="tipAffix">追加効果なし</div>';
     const specialHtml = it.special
-      ? '<div class="tipMeta gold">特殊: ' + it.special + '</div>'
+      ? '<div class="tipMeta gold">特殊: ' + specialLabel(it.special) + '</div>'
       : '<div class="tipMeta">特殊効果スロット: なし</div>';
     // 現装備との差分 (変化する stat だけ ↑↓)。装備中アイテム自身なら「装備中」。
     const cur = Eq.getEquipped(it.slot);

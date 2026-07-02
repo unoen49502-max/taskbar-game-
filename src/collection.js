@@ -133,7 +133,8 @@
   }
 
   // === 経験値・レベル・成長 ====================================================
-  const LEVEL = {
+  // 仲間(個体)の成長曲線。※game.js の同名 LEVEL(プレイヤー/敵スケール)とは別物のためリネーム。
+  const ALLY_GROWTH = {
     capMul: 3.0, // 成長の上限: レベル∞で base の何倍まで伸びるか (キャップ漸近)
     levelHalf: 12, // +この レベルでキャップの半分に到達 (漸近の速さ; 大=ゆっくり)
     xpBase: 20, // Lv1→2 の必要経験値
@@ -559,12 +560,12 @@
   };
   // レベルによる基礎ステータス倍率。Lv1=1.0、レベルが上がるほどキャップ(capMul)へ漸近。
   function levelMul(level) {
-    const f = 1 - 1 / (1 + (Math.max(1, level) - 1) / LEVEL.levelHalf); // 0→1 に漸近
-    return 1 + (LEVEL.capMul - 1) * f;
+    const f = 1 - 1 / (1 + (Math.max(1, level) - 1) / ALLY_GROWTH.levelHalf); // 0→1 に漸近
+    return 1 + (ALLY_GROWTH.capMul - 1) * f;
   }
   // level → level+1 に必要な経験値
   function xpNeed(level) {
-    return Math.round(LEVEL.xpBase * Math.pow(Math.max(1, level), LEVEL.xpExp));
+    return Math.round(ALLY_GROWTH.xpBase * Math.pow(Math.max(1, level), ALLY_GROWTH.xpExp));
   }
   // 敵(species id)を倒した時に入る経験値。レアなほど多い。
   function expValueFor(id) {
@@ -795,7 +796,7 @@
   }
 
   // === acquired state =========================================================
-  const DROP = { rate: 1.0, amount: 1 };
+  const DROP = { rate: 1.0, amount: 1 }; // 欠片ドロップ率/量 (装備の Equipment.DROP とは別物)
   const ORB_RATE = 0.004; // 〇〇の玉 ドロップ率 — 極低
   const shards = {}; // id -> shard count
   const released = {}; // id -> recruited at least once

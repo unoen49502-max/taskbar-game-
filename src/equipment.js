@@ -19,7 +19,7 @@
     common: '#d8d8d8', magical: '#5fe06a', rare: '#4aa8ff', epic: '#b95fe0', legendary: '#ffcf3a',
   };
 
-  const DROP = { rate: 0.35 }; // 敵撃破での装備ドロップ率 (確認しやすいよう高め。後で下げる)
+  const DROP = { rate: 0.35 }; // 装備ドロップ率 (確認しやすいよう高め。後で下げる)。※欠片の Collection.DROP とは別物
   // ドロップ時のレアリティ抽選の重み (高レアほど低確率)。
   const RARITY_WEIGHT = { common: 60, magical: 25, rare: 10, epic: 4, legendary: 1 };
 

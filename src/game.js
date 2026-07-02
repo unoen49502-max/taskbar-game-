@@ -770,6 +770,12 @@ const SPECIAL_DEFS = {
   // が actors()(プレイヤー＋仲間)を範囲回復。回復量は既存 FIELD.heal(×graceMul) を使用(値は変えない=B1)。
   support: { role: 'support', skill: 'field', ranged: false, setter: true, fieldKind: 'heal' },
 };
+// caster(magic/support)ロール時の後方位置取り (器-2)。前線仲間からの後退距離とバネ追従。値は変数。
+const SPECIAL_POS = {
+  rearOffset: 96, // 前線仲間より後方へ下がる距離 (worldX)
+  rearSlack: 20, // この範囲内は寄せない (小刻みに動かさない)
+  rearFollow: 6, // 後方位置へのバネ追従レート (大きいほど機敏)
+};
 
 class BattleScene extends Phaser.Scene {
   constructor() {
@@ -1522,14 +1528,35 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  // 棒立ち段(magic/support)の隊列位置: プレイヤーの後方、段が深いほど離れる。
-  // 戦闘中も毎フレームここへ寄せるので、前進してもバラけず隊列を保つ。
+  // caster(magic/support)時の前線ドライバ = tier昇順ソート済み this.allies の先頭の
+  // 「生存・攻撃可能・近接(=敵に詰める)」仲間。居なければ null (=前線消失。器-2bで対応)。
+  frontLineAlly() {
+    return this.allies.find((a) => !(a.downTimer > 0) && !a.noAttack && !a.ranged && !a.setter) || null;
+  }
+
+  // 隊列アンカー: 通常はプレイヤー(PLAYER_TIER基準)、caster時は前線仲間(その tier基準)へ一本化。
+  // stepBattle 冒頭で毎フレーム this._anchorX/_anchorTier を確定。近接時は player.worldX で従来と不変。
+  anchorX() { return this._anchorX != null ? this._anchorX : this.player.worldX; }
+  anchorTier() { return this._anchorTier != null ? this._anchorTier : PLAYER_TIER; }
+
+  // 隊列位置: アンカーの後方、段が深いほど離れる。戦闘中も毎フレームここへ寄せて隊列を保つ。
   allyHoldX(ally) {
     return (
-      this.player.worldX -
-      FORMATION.tierGap * (ally.tier - PLAYER_TIER) -
+      this.anchorX() -
+      FORMATION.tierGap * (ally.tier - this.anchorTier()) -
       FORMATION.sameTierGap * (ally.tierIndex || 0)
     );
+  }
+
+  // caster時のプレイヤー後方追従: 前線仲間 − rearOffset へバネで寄る。片方向従属で発振を防ぐ
+  // (前線仲間は anchorX を"読むだけ"で追従させない)。前線が無ければ何もしない(=器-2bへ委譲)。
+  holdPlayerRear(dt) {
+    const p = this.player;
+    if (!this._casterFront || this.isRecoiling(p)) return;
+    const targetX = this.anchorX() - SPECIAL_POS.rearOffset;
+    const d = targetX - p.worldX;
+    if (Math.abs(d) <= SPECIAL_POS.rearSlack) return;
+    p.worldX += d * (1 - Math.exp(-SPECIAL_POS.rearFollow * dt));
   }
 
   // 攻撃に参加するユニット(プレイヤー + 近接段の仲間)。ターゲット割り当てに使う。
@@ -2114,6 +2141,12 @@ class BattleScene extends Phaser.Scene {
   stepBattle(dt) {
     this.assignTargets();
     this.updateFields(dt); // エリアの寿命/表示/効果(回復・鈍足) を先に処理し slowMul を確定
+    // caster(magic/support)ロール時のみ、隊列アンカーを前線仲間へ一本化 (前線=独立ドライバ／
+    // プレイヤー=後方従属)。近接(special=null)時は player.worldX / PLAYER_TIER のまま = 従来と完全同一。
+    const casterMode = !!(this.player && (this.player.ranged || this.player.setter));
+    this._casterFront = casterMode ? this.frontLineAlly() : null;
+    this._anchorX = this._casterFront ? this._casterFront.worldX : this.player.worldX;
+    this._anchorTier = this._casterFront ? this._casterFront.tier : PLAYER_TIER;
     // ally side (player + allies)
     for (const h of this.actors()) {
       // ダウン中の仲間: 復活カウントを進め、終わったら全回復して復帰。間は何もしない(その場待機)。
@@ -2133,6 +2166,7 @@ class BattleScene extends Phaser.Scene {
       // 再設置)。加えて、攻撃手段ゼロを補うため弱い魔法弾も撃つ(設置とは独立したCT)。
       if (h.setter) {
         if (h !== this.player) this.holdFormation(h, dt);
+        else this.holdPlayerRear(dt); // caster: 前線仲間の後方へ従属 (前線無しは器-2bで前進)
         h.cooldown -= dt * h.slowMul * (h.hasteMul || 1) * (h.auraHaste || 1);
         if (this.isOnScreen(h)) {
           if (!h.activeField || h.activeField.life <= 0) { this.triggerAttackMotion(h); this.placeField(h); }
@@ -2150,6 +2184,7 @@ class BattleScene extends Phaser.Scene {
       // orb(遠隔/後衛): 後方の持ち場をキープしたまま、射程内の敵へ弾を撃つ。前に出ない。
       if (h.ranged) {
         if (h !== this.player) this.holdFormation(h, dt);
+        else this.holdPlayerRear(dt); // caster: 前線仲間の後方へ従属 (前線無しは器-2bで前進)
         if (t && this.enemies.indexOf(t) >= 0 && h.cooldown <= 0) {
           if (Math.abs(t.worldX - h.worldX) <= h.attackRange) this.performAttack(h, t);
         }
@@ -2179,10 +2214,11 @@ class BattleScene extends Phaser.Scene {
           // 近接の仲間はプレイヤー周りの帯から出ないよう束ねる(隊が離れすぎ・突出を防ぐ)。
           // 帯の外の敵は追わず、近づいてくるのを待つ。
           if (h !== this.player) {
+            // 帯の基準はアンカー (caster時は前線仲間、近接時は player.worldX で従来と同一)。
             nx = Phaser.Math.Clamp(
               nx,
-              this.player.worldX - COMBAT.allyLeashBack,
-              this.player.worldX + COMBAT.allyLeashFront
+              this.anchorX() - COMBAT.allyLeashBack,
+              this.anchorX() + COMBAT.allyLeashFront
             );
           }
           h.worldX = nx;

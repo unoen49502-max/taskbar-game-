@@ -775,6 +775,7 @@ const SPECIAL_POS = {
   rearOffset: 96, // 前線仲間より後方へ下がる距離 (worldX)
   rearSlack: 20, // この範囲内は寄せない (小刻みに動かさない)
   rearFollow: 6, // 後方位置へのバネ追従レート (大きいほど機敏)
+  snapThreshold: 40, // アンカーが1フレームでこれ以上動いた=不連続(復帰スナップ/遷移)。高速追従せずスナップで済ませる
 };
 
 class BattleScene extends Phaser.Scene {
@@ -1559,6 +1560,8 @@ class BattleScene extends Phaser.Scene {
     const p = this.player;
     if (!this._casterFront || this.isRecoiling(p)) return;
     const targetX = this.anchorX() - SPECIAL_POS.rearOffset;
+    // 復帰/遷移でアンカーが飛んだフレームはスナップ(高速スライドしない)＋加速をリセット。
+    if (this._anchorTeleport) { p.worldX = targetX; p.moveVel = 0; return; }
     const d = targetX - p.worldX;
     if (Math.abs(d) <= SPECIAL_POS.rearSlack) return;
     p.worldX += d * (1 - Math.exp(-SPECIAL_POS.rearFollow * dt));
@@ -1568,6 +1571,8 @@ class BattleScene extends Phaser.Scene {
   // (melee詰めの移動部を流用・攻撃はしない=キャストは呼び元の分岐が継続)。前進源を回復し停滞を防ぐ。
   drivePlayerForward(dt) {
     const p = this.player;
+    // 前線の入替/遷移フレームは無理に詰めない(加速だけ消して次フレームから通常加速。高速移動を防ぐ)。
+    if (this._anchorTeleport) { p.moveVel = 0; return; }
     const t = p.target;
     if (!t || this.enemies.indexOf(t) < 0) { p.moveVel = 0; return; }
     const gap = t.worldX - p.worldX;
@@ -2168,10 +2173,17 @@ class BattleScene extends Phaser.Scene {
     this.updateFields(dt); // エリアの寿命/表示/効果(回復・鈍足) を先に処理し slowMul を確定
     // caster(magic/support)ロール時のみ、隊列アンカーを前線仲間へ一本化 (前線=独立ドライバ／
     // プレイヤー=後方従属)。近接(special=null)時は player.worldX / PLAYER_TIER のまま = 従来と完全同一。
+    const prevAX = this._anchorX;
+    const prevFront = this._casterFront;
     const casterMode = !!(this.player && (this.player.ranged || this.player.setter));
-    this._casterFront = casterMode ? this.frontLineAlly() : null;
-    this._anchorX = this._casterFront ? this._casterFront.worldX : this.player.worldX;
-    this._anchorTier = this._casterFront ? this._casterFront.tier : PLAYER_TIER;
+    const front = casterMode ? this.frontLineAlly() : null;
+    this._casterFront = front;
+    this._anchorX = front ? front.worldX : this.player.worldX;
+    this._anchorTier = front ? front.tier : PLAYER_TIER;
+    // アンカーが不連続に変化したフレーム(前線仲間の入替/復帰スナップ/ステージ遷移でのworldXジャンプ)は、
+    // 高速スライドで無理に追従せずスナップ(or 静止)で済ませる。組織的移動(≦数px/frame)では発火しない。
+    this._anchorTeleport = casterMode && (prevAX == null || front !== prevFront ||
+      (!!front && Math.abs(this._anchorX - prevAX) > SPECIAL_POS.snapThreshold));
     // ally side (player + allies)
     for (const h of this.actors()) {
       // ダウン中の仲間: 復活カウントを進め、終わったら全回復して復帰。間は何もしない(その場待機)。

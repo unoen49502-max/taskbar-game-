@@ -315,6 +315,13 @@ const ENEMY_ATTACK = {
   oldone: 9, demonlord: 9, seraphim: 9, titan: 9,
 };
 
+// レア算出: range(立ち位置)からレアリティを導出。大きい敵=遠くに立つ=高レア。RARITY_OVERRIDE が優先。
+function RARITY_FROM_RANGE(range) {
+  return Phaser.Math.Clamp(Math.round((range - 50) / 8), 1, 5);
+}
+const SHARDS_BASE = 8; // 仲間化に必要なカケラの基礎数
+const SHARDS_PER_RARITY = 2; // レア1段ごとの必要カケラ増分
+
 for (const [id, name, scale, range] of ENEMY_DEF) {
   const a = ENEMY_ART[id];
   const anims = { idle: { file: '../assets/enemies/' + id + '.png', start: 0, end: a.f - 1, fps: 8 } };
@@ -337,13 +344,14 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
     // 基本は range から自動算出、RARITY_OVERRIDE に指定があればそれを優先
     const rarity = RARITY_OVERRIDE[id] != null
       ? RARITY_OVERRIDE[id]
-      : Phaser.Math.Clamp(Math.round((range - 50) / 8), 1, 5);
+      : RARITY_FROM_RANGE(range);
     window.Collection.registerSpecies({
       id,
       name,
       sprite: id,
       rarity,
-      shardsNeeded: 8 + rarity * 2,
+      shardsNeeded: SHARDS_BASE + rarity * SHARDS_PER_RARITY,
+      // NOTE: 実戦闘ステはcollection.js ROLE_TEMPLATE経由。この base:{} の扱いは別途設計判断。
       base: { hp: 36 + rarity * 6, atk: 6 + rarity * 2, def: rarity, spd: 10 },
       thumb: '../assets/thumbs/' + id + '.png',
       ...(SPECIES_TAGS[id] || {}), // 設計書タグ (定義済みの species のみ; 他は null)
@@ -679,12 +687,15 @@ const ULT = {
 // 主人公・敵の素ステータス(9種体系)。仲間は collection.js のロール別テンプレから算出、
 // こちらは主人公/敵ぶん。物理(atk/def)・魔法(magic/magicRes)・クリ(critRate/critDmg) を持つ。
 // atkSpd は攻撃頻度ステータス。素の値 12.5 で interval=1.4-12.5*0.04=0.9秒 (従来の cooldown を保つ)。
+// クリティカルの既定値 (critRate/critDmg が個体に無い場合の fallback。PLAYER/ENEMY_STATS も同値)。
+const CRIT_DEFAULT = { rate: 5, dmg: 150 };
 const PLAYER_STATS = { maxHp: 100, atk: 12, def: 5, magic: 8, magicRes: 5, cooldown: 0.9, atkSpd: 12.5, critRate: 5, critDmg: 150 };
 const ENEMY_STATS = { maxHp: 44, atk: 8, def: 4, magic: 8, magicRes: 4, cooldown: 1.1, critRate: 5, critDmg: 150 };
 // ダメージ計算の集約パラメータ(物理/魔法共通の軽減カーブ)。装備STEPではここに affix を乗せる。
 const COMBAT_CALC = {
   mitK: 80, // 軽減の効き: ダメージ ×= mitK/(mitK+耐性)。耐性=mitK でダメージ半減。小さいほど防御が強い
   minFrac: 0.15, // どれだけ硬くても素ダメージのこの割合は必ず通す(完全無効化を防ぐ)
+  minDamage: 1, // 最終ダメージの下限 (0ダメージを防ぐ)
 };
 
 // --- knockback physics + tempo advantage (world units / seconds) ---
@@ -2364,8 +2375,8 @@ class BattleScene extends Phaser.Scene {
     }
     // クリティカル: critRate% で発生し、ダメージに critDmg(倍率)を乗算 (物理/魔法どちらも)
     const crit = Math.random() * 100 < (attacker.critRate || 0);
-    if (crit) dmg *= (attacker.critDmg || 150) / 100;
-    return { dmg: Math.max(1, Math.round(dmg)), crit };
+    if (crit) dmg *= (attacker.critDmg || CRIT_DEFAULT.dmg) / 100;
+    return { dmg: Math.max(COMBAT_CALC.minDamage, Math.round(dmg)), crit };
   }
 
   // 命中処理: ダメージ・被弾リアクション・エフェクト・ノックバック・ヒットスタン。

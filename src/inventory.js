@@ -18,6 +18,8 @@
   const convertSel = new Set(); // 個別変換で選択中の装備id
   let pendingBulk = null; // 一括変換の確認待ち {rarity, ids, count, xp}
   let toolMsg = ''; // 合成/変換の結果メッセージ (1回表示)
+  let sortKey = 'acq'; // 装備一覧の並び替えキー: 'acq'(入手順) | 'rarity' | 各stat(atk/def/magic/...)
+  let sortDir = 'desc'; // 'desc'(降順=新しい/高い順・既定) | 'asc'(昇順)
   let tipEl = null; // hover tooltip for items
   let statTimer = null; // refreshes the stats panel while the menu is open
   const GRID_MIN = 15; // pad the grid out to at least this many slots
@@ -476,6 +478,22 @@
 
   // 装備タブ上部のツールバー (個別変換モード / 一括変換 / 結果メッセージ)。
   // 合成は下部アクションボタン「合成」から専用ウィンドウで行う。
+  // 装備一覧の並び替え。key: 'acq'(入手順=id連番) / 'rarity'(レア度) / 各stat(base+affix合計)。
+  function itemSortValue(Eq, it, key) {
+    if (key === 'rarity') return Eq.rarityIndex(it.rarity);
+    if (key === 'acq') return Number(String(it.id || 'eq_0').replace('eq_', '')) || 0;
+    return (Eq.itemTotals(it)[key] || 0); // stat: 基礎+affix の合計値
+  }
+  function sortItems(Eq, items) {
+    const arr = items.slice();
+    arr.sort((a, b) => {
+      const va = itemSortValue(Eq, a, sortKey), vb = itemSortValue(Eq, b, sortKey);
+      if (va !== vb) return sortDir === 'asc' ? va - vb : vb - va;
+      return itemSortValue(Eq, b, 'acq') - itemSortValue(Eq, a, 'acq'); // 同値は新しい順で安定化
+    });
+    return arr;
+  }
+
   function renderInvTools(Eq) {
     const opts = Eq.RARITIES.map((r) => '<option value="' + r + '">' + Eq.RARITY_JP[r] + '以下</option>').join('');
     // 個別変換: 選択中バー
@@ -498,6 +516,16 @@
         '</div>';
     }
     const msg = toolMsg ? '<div class="toolRow"><span class="toolMsg">' + toolMsg + '</span></div>' : '';
+    // 並び替えバー: 入手順/レア度/各stat × 昇順・降順
+    const sortEntries = [['acq', '入手順'], ['rarity', 'レア度']]
+      .concat(Object.keys(Eq.STAT_JP).map((s) => [s, Eq.STAT_JP[s]]));
+    const sortOpts = sortEntries.map(([k, label]) =>
+      '<option value="' + k + '"' + (k === sortKey ? ' selected' : '') + '>' + label + '</option>').join('');
+    const sortRow = '<div class="toolRow">' +
+      '<span class="toolLbl">並び</span>' +
+      '<select class="sortSel bulkSel">' + sortOpts + '</select>' +
+      '<button class="eqAction" data-sortdir title="昇順/降順を切替">' + (sortDir === 'asc' ? '▲ 昇順' : '▼ 降順') + '</button>' +
+      '</div>';
     return '<div class="invTools">' +
       '<div class="toolRow">' +
         '<button class="eqAction" data-fuseopen>⚒ 合成</button>' +
@@ -506,7 +534,7 @@
         '<select class="bulkSel">' + opts + '</select>' +
         '<button class="eqAction" data-bulk>一括</button>' +
       '</div>' +
-      selBar + confirmBar + msg +
+      sortRow + selBar + confirmBar + msg +
       '</div>';
   }
 
@@ -517,6 +545,10 @@
     if (fopen) fopen.addEventListener('click', () => { if (global.FuseWindow) global.FuseWindow.open(); });
     const cmode = q('[data-cmode]');
     if (cmode) cmode.addEventListener('click', () => { convertMode = !convertMode; convertSel.clear(); pendingBulk = null; toolMsg = ''; render(); });
+    const sortSel = q('.sortSel');
+    if (sortSel) sortSel.addEventListener('change', () => { sortKey = sortSel.value; render(); });
+    const sortdir = q('[data-sortdir]');
+    if (sortdir) sortdir.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; render(); });
     const bulk = q('[data-bulk]');
     if (bulk) bulk.addEventListener('click', () => {
       const sel = q('.bulkSel');
@@ -568,7 +600,7 @@
         (cur ? '<button class="eqAction off">外す</button>' : '') +
         '</div>';
       let grid = '';
-      for (let i = cands.length - 1; i >= 0; i--) grid += eqTileHtml(Eq, cands[i]);
+      for (const it of sortItems(Eq, cands)) grid += eqTileHtml(Eq, it);
       html += '<div class="chooserGrid">' + (grid || '<div class="invEmpty">このスロットの装備はありません。</div>') + '</div>';
       listEl.innerHTML = html;
       listEl.classList.remove('grid');
@@ -589,8 +621,8 @@
       return;
     }
     let html = tools;
-    for (let i = all.length - 1; i >= 0; i--) {
-      html += eqTileHtml(Eq, all[i], convertMode && convertSel.has(all[i].id)); // 新しい順
+    for (const it of sortItems(Eq, all)) {
+      html += eqTileHtml(Eq, it, convertMode && convertSel.has(it.id)); // sortKey/sortDir順
     }
     listEl.innerHTML = pad(html, all.length);
     bindInvTools(Eq);

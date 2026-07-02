@@ -300,9 +300,18 @@
     fishman: { to: 'tentacle' },
     tentacle: { to: 'lich' },
     lich: { to: 'oldone' },
+    // beast / undead: 孤立していたレア4種を単線進化の to に組み込む (素材=進化元と同 family)。
+    // これで cerberus/sphinx/cyclops/vampire が EVO_TARGETS 入り → 欠片入手不可(進化専用)へ統合。
+    // 進化元は r3・同 role の既存種 (from の重複なし)。必要数/レベル条件は MERGE から自動導出。
+    anubis: { to: 'cerberus' },     // beast  physical r3→r4
+    minotaur: { to: 'cyclops' },    // beast  physical r3→r4
+    naga: { to: 'sphinx' },         // beast  magic    r3→r4
+    necromancer: { to: 'vampire' }, // undead magic    r3→r4
+    // crow_gold は EVO_TREE に足さない: BONUS_ENEMY(loot/逃走/非攻撃)の特殊枠として恒久的に
+    // 進化対象外。レア4だが欠片入手可を維持する (進化専用ルールの唯一の明示例外)。
   };
   // 進化で「入手する側」の種族集合 (進化先)。レア4+ かつ これに含まれる種族は欠片入手不可
-  // (進化専用)。進化経路を持たない既存レア4+ (cerberus/sphinx/cyclops/vampire/crow_gold) は従来通り。
+  // (進化専用)。孤立レア4+のうち残る例外は crow_gold のみ (BONUS_ENEMY特殊枠・欠片入手可を維持)。
   const EVO_TARGETS = new Set();
   for (const k in EVO_TREE) {
     const e = EVO_TREE[k];

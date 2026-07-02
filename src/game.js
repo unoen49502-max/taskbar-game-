@@ -599,6 +599,8 @@ const COMBAT = {
   allyLeashBack: 90, // プレイヤーより後ろへ下がれる上限
   rearMargin: 40, // これより後方に敵がいる間はプレイヤーは前進しない (置き去り防止)
   bodyGap: 40, // 接敵時に敵と近接陣が保つ最小の前後間隔 (すり抜け防止; <最小reach)
+  separatePush: 300, // すり抜け補正で敵を前へ寄せる上限速度(px/s)。通常戦闘は補正量0で無影響。
+  // 味方復活等で前線基準(minX)が跳ねた時、敵を一気にワープさせず数フレームで滑らかに押し戻す(=がくん防止)
 };
 
 // ステージ終端ボス: 地域の出現プール中の最高レア敵をベースに、サイズ1.5倍・ステータス
@@ -1711,12 +1713,15 @@ class BattleScene extends Phaser.Scene {
 
   // 接敵時のすり抜け防止: 敵は常に近接陣の最前列より前(+X)に保つ。ノックバックや
   // 同時移動で相手の後ろに回り込んでも、毎フレームここで前へ押し戻す。
-  separateUnits() {
+  separateUnits(dt) {
     let frontHeroX = -Infinity;
     for (const h of this.attackers()) if (h.worldX > frontHeroX) frontHeroX = h.worldX;
     if (frontHeroX === -Infinity) return;
     const minX = frontHeroX + COMBAT.bodyGap;
-    for (const e of this.enemies) if (e.worldX < minX) e.worldX = minX;
+    // 上限速度で前へ寄せる(残差は次フレーム)。通常は数px以内で即収まり従来と同じ。前線基準が跳ねた
+    // 時(味方復活で minX がジャンプ)だけワープを避け、敵を滑らかに押し戻す。dt欠落時は即時クランプ。
+    const cap = dt ? COMBAT.separatePush * dt : Infinity;
+    for (const e of this.enemies) if (e.worldX < minX) e.worldX = Math.min(minX, e.worldX + cap);
   }
 
   // 特殊ボーナス敵(金銀メイ友)の毎フレーム挙動: 後方の持ち場に留まり攻撃せず、討伐猶予を
@@ -2326,7 +2331,7 @@ class BattleScene extends Phaser.Scene {
         if (e.cooldown <= 0) this.performAttack(e, t); // skillType に応じた攻撃 (eye系は orb で遠隔等)
       }
     }
-    this.separateUnits(); // 接敵時のすり抜け補正 (敵を近接陣の前へ保つ)
+    this.separateUnits(dt); // 接敵時のすり抜け補正 (敵を近接陣の前へ保つ)
     // ボスを倒してフィールドが空になったらステージクリア。ボス未撃破の間はクリアしない
     // (ノルマ達成後はボスが居座るので enemies は空にならない)。
     if (this.state === 'fighting' && this.enemies.length === 0 && this.bossDefeated) {

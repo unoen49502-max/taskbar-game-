@@ -1549,7 +1549,7 @@ class BattleScene extends Phaser.Scene {
   }
 
   // caster時のプレイヤー後方追従: 前線仲間 − rearOffset へバネで寄る。片方向従属で発振を防ぐ
-  // (前線仲間は anchorX を"読むだけ"で追従させない)。前線が無ければ何もしない(=器-2bへ委譲)。
+  // (前線仲間は anchorX を"読むだけ"で追従させない)。前線が無ければ何もしない(=フォールバックへ委譲)。
   holdPlayerRear(dt) {
     const p = this.player;
     if (!this._casterFront || this.isRecoiling(p)) return;
@@ -1557,6 +1557,26 @@ class BattleScene extends Phaser.Scene {
     const d = targetX - p.worldX;
     if (Math.abs(d) <= SPECIAL_POS.rearSlack) return;
     p.worldX += d * (1 - Math.exp(-SPECIAL_POS.rearFollow * dt));
+  }
+
+  // 器-2b フォールバック: 前線仲間が居ないとき、プレイヤーを暫定ドライバ化して敵へ詰める
+  // (melee詰めの移動部を流用・攻撃はしない=キャストは呼び元の分岐が継続)。前進源を回復し停滞を防ぐ。
+  drivePlayerForward(dt) {
+    const p = this.player;
+    const t = p.target;
+    if (!t || this.enemies.indexOf(t) < 0) { p.moveVel = 0; return; }
+    const gap = t.worldX - p.worldX;
+    if (Math.abs(gap) <= p.attackRange || this.isRecoiling(p)) { if (Math.abs(gap) <= p.attackRange) p.moveVel = 0; return; }
+    p.moveVel = Math.min(p.speed, Math.max(p.moveVel || 0, p.speed * MOVE.startFrac) + MOVE.accel * dt);
+    let step = Math.sign(gap) * Math.min(p.moveVel * dt * (p.slowMul || 1) * (p.moveBurstMul || 1) * (p.auraMoveMul || 1), Math.abs(gap) - p.attackRange);
+    if (step > 0 && this.hasEnemyBehind()) step = 0; // 後方に敵が居る間は前進しない (プレイヤー既存挙動を踏襲)
+    p.worldX += step;
+  }
+
+  // caster時のプレイヤー位置ディスパッチ: 前線あり→後方従属(2a) / 前線なし→暫定ドライバ(2b)。
+  positionCasterPlayer(dt) {
+    if (this._casterFront) this.holdPlayerRear(dt);
+    else this.drivePlayerForward(dt);
   }
 
   // 攻撃に参加するユニット(プレイヤー + 近接段の仲間)。ターゲット割り当てに使う。
@@ -2166,7 +2186,7 @@ class BattleScene extends Phaser.Scene {
       // 再設置)。加えて、攻撃手段ゼロを補うため弱い魔法弾も撃つ(設置とは独立したCT)。
       if (h.setter) {
         if (h !== this.player) this.holdFormation(h, dt);
-        else this.holdPlayerRear(dt); // caster: 前線仲間の後方へ従属 (前線無しは器-2bで前進)
+        else this.positionCasterPlayer(dt); // caster: 前線あり=後方従属 / 前線なし=暫定ドライバで前進
         h.cooldown -= dt * h.slowMul * (h.hasteMul || 1) * (h.auraHaste || 1);
         if (this.isOnScreen(h)) {
           if (!h.activeField || h.activeField.life <= 0) { this.triggerAttackMotion(h); this.placeField(h); }
@@ -2184,7 +2204,7 @@ class BattleScene extends Phaser.Scene {
       // orb(遠隔/後衛): 後方の持ち場をキープしたまま、射程内の敵へ弾を撃つ。前に出ない。
       if (h.ranged) {
         if (h !== this.player) this.holdFormation(h, dt);
-        else this.holdPlayerRear(dt); // caster: 前線仲間の後方へ従属 (前線無しは器-2bで前進)
+        else this.positionCasterPlayer(dt); // caster: 前線あり=後方従属 / 前線なし=暫定ドライバで前進
         if (t && this.enemies.indexOf(t) >= 0 && h.cooldown <= 0) {
           if (Math.abs(t.worldX - h.worldX) <= h.attackRange) this.performAttack(h, t);
         }

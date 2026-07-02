@@ -764,7 +764,9 @@ const PLAYER_RANGE = 60;
 // role/skill/ranged/setter/fieldKind の対応。attackRange/interval は SKILLS 側から実行時に導出し
 // 数値の二重定義を避ける。器-1では magic/support を後続コミット(1b/1c)で追加。位置取りは据え置き(器-2)。
 const SPECIAL_DEFS = {
-  // (器-1b) magic=orb, (器-1c) support=field(heal) をここに追加していく
+  // magic: 後方から魔球。orb は fireOrb→computeHit({magic:true}) で magic 参照 (PLAYER_STATS.magic)。
+  magic: { role: 'magic', skill: 'orb', ranged: true, setter: false },
+  // (器-1c) support=field(heal) をここに追加
 };
 
 class BattleScene extends Phaser.Scene {

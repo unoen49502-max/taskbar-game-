@@ -116,6 +116,12 @@ const ENEMY_ART = {
   rockgolem: { f: 9, bp: 8, hh: 48 }, peromon: { f: 9, bp: 6, hh: 52 }, gumimon: { f: 9, bp: 4, hh: 55 },
   datten: { f: 13, bp: 4, hh: 56 }, ankoku: { f: 12, bp: 4, hh: 57 }, shito: { f: 13, bp: 6, hh: 58 },
   vampire: { f: 13, bp: 8, hh: 51 },
+  // --- STEP 9: 新規15体 (番号88〜102。既存と同一 65x64 横ストリップ idle ループ) ---
+  firelizard: { f: 9, bp: 12, hh: 37 }, babydragon: { f: 9, bp: 9, hh: 47 }, wyvern: { f: 9, bp: 11, hh: 43 },
+  dragon_new: { f: 9, bp: 9, hh: 46 }, oldone: { f: 11, bp: 6, hh: 53 }, archdemon: { f: 11, bp: 8, hh: 48 },
+  demonlord: { f: 11, bp: 6, hh: 47 }, cherub: { f: 9, bp: 14, hh: 38 }, seraph_low: { f: 9, bp: 8, hh: 48 },
+  archangel: { f: 9, bp: 1, hh: 62 }, seraphim: { f: 13, bp: 0, hh: 63 }, stonegolem: { f: 9, bp: 5, hh: 52 },
+  claygolem: { f: 9, bp: 3, hh: 56 }, diamondgolem: { f: 11, bp: 0, hh: 63 }, titan: { f: 13, bp: 1, hh: 62 },
 };
 const ENEMY_DEF = [
   ['lizard', 'リザード', 0.95, 58], ['turtle', 'カメソルジャー', 0.85, 56], ['bat', 'コウモリ', 0.8, 50],
@@ -145,6 +151,12 @@ const ENEMY_DEF = [
   ['rockgolem', 'チョコゴーレム', 0.95, 74], ['peromon', 'ペロキャンディ', 0.8, 50], ['gumimon', 'グミベア', 1, 56],
   ['datten', '堕天使', 1.3, 74], ['ankoku', 'あんこく天使', 0.95, 74], ['shito', 'やみの使徒', 1.05, 74],
   ['vampire', 'ダークソーサラー', 1.1, 84],
+  // --- STEP 9: 新規15体 (range は狙いレアに合わせて設定。レア5の3体は RARITY_OVERRIDE で手動) ---
+  ['firelizard', '火吹きトカゲ', 0.95, 58], ['babydragon', 'ベビードラゴン', 0.9, 66], ['wyvern', 'ワイバーン', 1.35, 74],
+  ['dragon_new', 'ドラゴン', 1.45, 82], ['oldone', '旧支配者', 1.5, 82], ['archdemon', 'アークデーモン', 1.4, 82],
+  ['demonlord', '魔王', 1.55, 84], ['cherub', '見習い天使', 0.85, 58], ['seraph_low', '下級天使', 1.0, 66],
+  ['archangel', '大天使', 1.35, 82], ['seraphim', '熾天使', 1.45, 84], ['stonegolem', '石ゴーレム', 1.1, 58],
+  ['claygolem', 'クレイゴーレム', 1.1, 66], ['diamondgolem', 'ダイヤゴーレム', 1.3, 82], ['titan', 'タイタン', 1.65, 84],
 ];
 // every unit gets a thin dark outline (like the main character) for separation,
 // kept subtle (low alpha) so it reads as a line, not a halo. Light-bodied foes
@@ -251,6 +263,22 @@ const SPECIES_TAGS = {
   crow_red: { family: 'bird', role: 'physical', box: 'assault', skillType: 'flurry' },
   crow_gold: { family: 'bird', role: 'support', box: 'support', skillType: 'field' },
   crow_silver: { family: 'bird', role: 'support', box: 'support', skillType: 'field' },
+  // --- STEP 9: 新規15体 (dragon/aquatic/demon/angel/golem。既存 family に収まる) ---
+  firelizard: { family: 'dragon', role: 'physical', box: 'assault', skillType: 'charge' },
+  babydragon: { family: 'dragon', role: 'magic', box: 'bombard', skillType: 'orb' },
+  wyvern: { family: 'dragon', role: 'physical', box: 'decisive', skillType: 'charge' },
+  dragon_new: { family: 'dragon', role: 'physical', box: 'decisive', skillType: 'ult' }, // 既存 dragon/hydra/yamidra と別 id
+  oldone: { family: 'aquatic', role: 'magic', box: 'decisive', skillType: 'ult' },
+  archdemon: { family: 'demon', role: 'magic', box: 'decisive', skillType: 'ult' },
+  demonlord: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult' },
+  cherub: { family: 'angel', role: 'support', box: 'support', skillType: 'field' },
+  seraph_low: { family: 'angel', role: 'physical', box: 'assault', skillType: 'charge' },
+  archangel: { family: 'angel', role: 'support', box: 'support', skillType: 'field' },
+  seraphim: { family: 'angel', role: 'support', box: 'support', skillType: 'field' },
+  stonegolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'charge' },
+  claygolem: { family: 'golem', role: 'wall', box: 'heavy', skillType: 'field' },
+  diamondgolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'ult' }, // 既存 crystalem(crystal) と区別 (family=golem)
+  titan: { family: 'golem', role: 'tank', box: 'decisive', skillType: 'ult' },
 };
 
 // 特殊ボーナス敵のフラグ器 (金銀メイ友のみ)。器だけで、逃走/後方配置/格上ドロップ/
@@ -269,6 +297,11 @@ const RARITY_OVERRIDE = {
   yamidra: 5, // 看板レア: 自動算出は4だが手動で5に固定
   crow_gold: 4, // ゴールデンメイ友: ボーナスレア
   crow_silver: 3, // シルバーメイ友: ボーナスレア
+  // STEP 9: レア5看板 (自動算出は range84→4 だが手動で5に固定。hydra/datten/yamidra と同じ仕組み)
+  demonlord: 5, // 魔王
+  seraphim: 5, // 熾天使
+  titan: 5, // タイタン
+  // ※ dragon_new/oldone/archdemon/archangel/diamondgolem は range82→自動で4 になるため上書き不要
 };
 
 // 攻撃モーションを持つ敵 (id -> 攻撃シートのフレーム数)。攻撃シートは idle と同じ
@@ -278,6 +311,8 @@ const ENEMY_ATTACK = {
   bull: 7, necromancer: 7, crystalem: 7, darkknight: 11, yamidra: 9, griffin: 11,
   tenshi: 9, demon: 7, lich: 9, phoenix: 9, hydra: 9, gumimon: 9,
   datten: 9, ankoku: 7, shito: 7, vampire: 11, cyclops: 9,
+  // STEP 9: 新規15体のうち攻撃シートを持つ4体 (assets/enemies/<id>_attack.png, 9フレーム)
+  oldone: 9, demonlord: 9, seraphim: 9, titan: 9,
 };
 
 for (const [id, name, scale, range] of ENEMY_DEF) {
@@ -327,10 +362,10 @@ const ENEMY_POOLS = [
   ['beetle', 'flyeye', 'spikeye', 'mimic', 'koakuma'], // 4 おもちゃの町
   ['obake', 'pghost', 'flyeye', 'manyeye', 'harpy', 'moth'], // 5 星空のビーチ
   ['anubis', 'sphinx', 'naga', 'medusa', 'cactus', 'cyclops', 'skelsword', 'minotaur'], // 6 砂漠
-  ['phoenix', 'akadevi', 'koakuma', 'demon', 'cerberus', 'hydra'], // 7 火山
-  ['tenshi', 'crystalem', 'griffin', 'harpy', 'unicorn'], // 8 凍てついた聖域
-  ['candydevil', 'cupcake', 'gumimon', 'mug', 'koakuma', 'metalgolem', 'rockgolem'], // 9 デビルキャンディ工場
-  ['datten', 'ankoku', 'shito', 'vampire', 'yamidra', 'lich', 'necromancer', 'demon', 'darkknight', 'skeleton'], // 10 堕ちた天国
+  ['phoenix', 'akadevi', 'koakuma', 'demon', 'cerberus', 'hydra', 'firelizard', 'babydragon', 'wyvern', 'dragon_new'], // 7 火山 (+ドラゴン系統4)
+  ['tenshi', 'crystalem', 'griffin', 'harpy', 'unicorn', 'cherub', 'seraph_low', 'archangel', 'seraphim'], // 8 凍てついた聖域 (+天使系統4)
+  ['candydevil', 'cupcake', 'gumimon', 'mug', 'koakuma', 'metalgolem', 'rockgolem', 'stonegolem', 'claygolem', 'diamondgolem', 'titan'], // 9 デビルキャンディ工場 (+ゴーレム系統4)
+  ['datten', 'ankoku', 'shito', 'vampire', 'yamidra', 'lich', 'necromancer', 'demon', 'darkknight', 'skeleton', 'archdemon', 'demonlord', 'oldone'], // 10 堕ちた天国 (+悪魔系統2＋旧支配者)
   ['micmon', 'mixmon', 'clapper', 'onair', 'webcam', 'headphone', 'gamepad'], // 11 レコーディングスタジオ
   ['cammon', 'panmon', 'gamepad', 'stapler', 'scissors', 'cutter', 'pen', 'mug'], // 12 自宅
 ];
@@ -1392,8 +1427,11 @@ class BattleScene extends Phaser.Scene {
     const list = window.Collection.partyUids(); // individual uids, 若い順
     const want = new Set(list);
     for (let k = this.allies.length - 1; k >= 0; k--) {
-      if (!want.has(this.allies[k].uid)) {
-        this.destroyUnit(this.allies[k]);
+      const a = this.allies[k];
+      const indNow = window.Collection.indByUid(a.uid);
+      // 編成外になった/合体で種族が変わった(進化した)個体は破棄して作り直す(新スプライト/role/skill)
+      if (!want.has(a.uid) || (indNow && a.speciesId !== indNow.speciesId)) {
+        this.destroyUnit(a);
         this.allies.splice(k, 1);
       }
     }

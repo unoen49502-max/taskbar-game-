@@ -766,7 +766,9 @@ const PLAYER_RANGE = 60;
 const SPECIAL_DEFS = {
   // magic: 後方から魔球。orb は fireOrb→computeHit({magic:true}) で magic 参照 (PLAYER_STATS.magic)。
   magic: { role: 'magic', skill: 'orb', ranged: true, setter: false },
-  // (器-1c) support=field(heal) をここに追加
+  // support: 回復フィールド設置。setter=field(heal) で placeField(味方側・プレイヤー中心)＋updateFields
+  // が actors()(プレイヤー＋仲間)を範囲回復。回復量は既存 FIELD.heal(×graceMul) を使用(値は変えない=B1)。
+  support: { role: 'support', skill: 'field', ranged: false, setter: true, fieldKind: 'heal' },
 };
 
 class BattleScene extends Phaser.Scene {

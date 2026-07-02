@@ -32,6 +32,8 @@
   function open() {
     ensure();
     if (global.StageSelect && global.StageSelect.closeMap) global.StageSelect.closeMap(); // マップとは排他
+    if (global.InheritWindow && global.InheritWindow.close) global.InheritWindow.close(); // 昇華窓と排他
+    if (global.MergeWindow && global.MergeWindow.close) global.MergeWindow.close(); // 合体窓と排他
     win.style.display = 'flex';
     if (global.tbh && global.tbh.setWidth) global.tbh.setWidth(true); // ウィンドウを広げる
     const inv = document.getElementById('inventory');

@@ -86,6 +86,8 @@
   function openMap(focusBi) {
     ensureWindow();
     if (global.FuseWindow && global.FuseWindow.close) global.FuseWindow.close(); // 合成窓とは排他
+    if (global.InheritWindow && global.InheritWindow.close) global.InheritWindow.close();
+    if (global.MergeWindow && global.MergeWindow.close) global.MergeWindow.close(); // 合体窓とも排他
     win.style.display = 'flex';
     if (global.tbh && global.tbh.setWidth) global.tbh.setWidth(true); // widen window
 

@@ -119,6 +119,7 @@
         convertMode = false; convertSel.clear(); pendingBulk = null;
         if (global.FuseWindow) global.FuseWindow.close(); // タブ切替で合成窓を閉じる
         if (global.InheritWindow) global.InheritWindow.close(); // タブ切替で昇華窓を閉じる
+        if (global.MergeWindow) global.MergeWindow.close(); // タブ切替で合体窓を閉じる
         render();
       });
     });
@@ -167,6 +168,8 @@
     } else {
       hideTip();
       if (global.FuseWindow) global.FuseWindow.close(); // メニューを閉じたら合成窓も閉じる
+      if (global.InheritWindow) global.InheritWindow.close(); // 昇華窓も閉じる
+      if (global.MergeWindow) global.MergeWindow.close(); // 合体窓も閉じる
       if (statTimer) {
         clearInterval(statTimer);
         statTimer = null;
@@ -294,7 +297,7 @@
   // and flip click-through accordingly. Only the band, panel and button take
   // input; everywhere else stays transparent + click-through to the desktop.
   function bindClickThrough() {
-    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow, #fusewindow, #inheritwindow, #offlineModal, #settings, #settingsToggle, #loopToggle';
+    const SELECTOR = '#game, #inventory, #invToggle, #mapwindow, #fusewindow, #inheritwindow, #mergewindow, #confirmModal, #offlineModal, #settings, #settingsToggle, #loopToggle';
     let ignoring = null; // unknown until first move
     const apply = (x, y) => {
       const el = document.elementFromPoint(x, y);
@@ -399,12 +402,17 @@
       const ready = Collection.canRelease(sp.id);
       const count = Collection.individualCount(sp.id);
       const rank = Collection.bestRankOf(sp.id);
+      // レア4+進化専用種は欠片入手不可 → 「進化専用」を示す (欠片カウントは出さない)
+      const evoOnly = Collection.canRecruitByDrop && !Collection.canRecruitByDrop(sp.id);
       const cls = 'invSlot' + (released ? ' done' : '') + (ready ? ' ready' : '');
       const badge = released
         ? '<span class="slotBadge rarity">★' + Collection.rarityOf(sp.id) + '</span>'
-        : '<span class="slotBadge">' + Math.min(have, need) + '/' + need + '</span>';
+        : (evoOnly
+          ? '<span class="slotBadge rarity">★' + Collection.rarityOf(sp.id) + '</span>'
+          : '<span class="slotBadge">' + Math.min(have, need) + '/' + need + '</span>');
       const rankTag = released && rank ? '<span class="slotTag done">' + rank + '</span>' : '';
-      const readyTag = ready ? '<span class="slotTag ready">解放</span>' : '';
+      const readyTag = ready ? '<span class="slotTag ready">解放</span>'
+        : (!released && evoOnly ? '<span class="slotTag lock">進化専用</span>' : '');
       const countTag = count > 1 ? '<span class="slotTag party">×' + count + '</span>' : '';
       html += '<div class="' + cls + '" data-sp="' + sp.id + '">' +
         thumb(sp) + badge + rankTag + readyTag + countTag + '</div>';
@@ -677,6 +685,7 @@
     // パッシブ昇華・枠管理ウィンドウを開くツール行 (装備合成と同じ作りの別窓)。
     const tools = '<div class="invTools"><div class="toolRow">' +
       '<button class="eqAction" data-inhopen>✨ パッシブ パワーアップ・枠</button>' +
+      '<button class="eqAction" data-mergeopen>🧬 がったい・進化</button>' +
       '<span class="toolLbl">右クリックでロック</span>' +
       '</div></div>';
     let html = '';
@@ -701,6 +710,8 @@
     listEl.innerHTML = note + tools + pad(html, n);
     const inh = listEl.querySelector('[data-inhopen]');
     if (inh) inh.addEventListener('click', () => { if (global.InheritWindow) global.InheritWindow.open(); });
+    const mrg = listEl.querySelector('[data-mergeopen]');
+    if (mrg) mrg.addEventListener('click', () => { if (global.MergeWindow) global.MergeWindow.open(); });
     listEl.querySelectorAll('.invSlot[data-uid]').forEach((el) => {
       el.addEventListener('click', () => {
         const uid = el.dataset.uid;

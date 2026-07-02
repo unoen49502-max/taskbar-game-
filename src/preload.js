@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('tbh', {
   dragMove: (dx, dy) => ipcRenderer.send('tbh:drag-move', dx, dy),
   dragEnd: () => ipcRenderer.send('tbh:drag-end'),
   // widen the window while the world-map is open so it sits beside the menu
-  setWidth: (wide) => ipcRenderer.send('tbh:set-width', !!wide),
+  setWidth: (wide) => ipcRenderer.send('tbh:set-width', wide),
   // quit the whole app (from the settings panel)
   quit: () => ipcRenderer.send('tbh:quit'),
   // --- セーブ/ロード ---

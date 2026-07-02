@@ -38,6 +38,7 @@
     ensure();
     if (global.StageSelect && global.StageSelect.closeMap) global.StageSelect.closeMap();
     if (global.FuseWindow && global.FuseWindow.close) global.FuseWindow.close();
+    if (global.MergeWindow && global.MergeWindow.close) global.MergeWindow.close(); // 合体窓と排他
     win.style.display = 'flex';
     if (global.tbh && global.tbh.setWidth) global.tbh.setWidth(true);
     const inv = document.getElementById('inventory');

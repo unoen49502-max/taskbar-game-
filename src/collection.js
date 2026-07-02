@@ -123,6 +123,7 @@
       xp: 0, // 蓄積経験値 (このレベル内の進捗)
       skillStage: 1,
       passives: rollPassives(sp && sp.box, rarity), // 系統親和×レアリティで付与 (8-e)
+      bonus: {}, // 合体(ステ上乗せ強化)で得た恒久ステ加算 (9-d)。statKeys のみ
       locked: false, // お気に入りロック (継承素材から保護)
     };
   }
@@ -247,6 +248,77 @@
     ivCap: 1.35, // 個体値の上限クランプ
   };
   const INHERIT = { need: 2, maxTier: 4 }; // 昇華: 同パッシブ個体を need 体消費で段+1 / 上限段 (8-dで★4=最終まで解禁)
+
+  // === STEP 9-d: 個体合体 (ステ上乗せ強化 / 進化) ===============================
+  // 主体1 + 素材最大3。条件を満たせば進化、満たさなければ恒久ステ上乗せ強化(自動判定)。
+  // 効率率・上限・レベル閾値・高レア判定・必要素材数は全て変数管理(テストプレイで調整)。
+  const MERGE = {
+    maxMaterials: 3, // 一度に投入できる素材の最大数
+    // --- 効率率: 素材の「レベル＋レアリティ」で決まる上乗せ率 (高Lv・高レアほど効率↑) ---
+    // eff = effBase + (素材Lv-1)*effPerLevel + (素材レア-1)*effPerRarity を [effMin,effMax] でクランプ
+    effBase: 0.08, effPerLevel: 0.004, effPerRarity: 0.05, effMin: 0.05, effMax: 0.5,
+    // --- 上限(キャップ): 主体の素ステに対する割合。高レア主体ほど上限が高い ---
+    // cap = 主体素ステ × (capBaseFrac + (主体レア-1)*capPerRarity)。上乗せはこの上限へ漸近。
+    capBaseFrac: 0.6, capPerRarity: 0.4,
+    statKeys: ['hp', 'atk', 'def', 'magic', 'magicRes'], // 恒久上乗せ対象ステ
+    // --- 進化条件 ---
+    // 進化に必要な主体レベル = base + (主体レア-1)*perRarity (仮値・テストプレイで調整)。
+    // 例: ★1→Lv3 / ★3(ワイバーン)→Lv7 / ★4→Lv9。低レベルでも進化を試せる値にしてある。
+    evoLevelBase: 3, evoLevelPerRarity: 2,
+    highRarityThreshold: 3, // 頂点分岐(dragon_new)の「高レア素材」とみなすレア下限(緩め仮設定)
+  };
+  // 進化ツリー: 進化元 speciesId → 進化先。1箇所集約・調整しやすく。
+  //  - 単線 { to }     : 主体と同 family の素材を need 体 (need 省略時 = 主体レア clamp maxMaterials)
+  //  - 分岐 { branches }: 投入素材の系統で進化先が決まる ({matFamily, matCount, highRarity, to})
+  const EVO_TREE = {
+    // dragon (単線 → 頂点で分岐)
+    firelizard: { to: 'babydragon' },
+    babydragon: { to: 'wyvern' },
+    wyvern: { to: 'dragon_new' },
+    dragon_new: { branches: [
+      { matFamily: 'dragon', matCount: 3, highRarity: true, to: 'hydra' }, // 高レアdragon系3体 → ヒュドラ
+      { matFamily: 'demon', matCount: 3, highRarity: true, to: 'yamidra' }, // 高レアdemon系3体 → ダークドラゴン
+    ] },
+    // demon
+    koakuma: { to: 'demon' },
+    akadevi: { to: 'demon' },
+    demon: { to: 'archdemon' },
+    archdemon: { to: 'demonlord' },
+    // angel (聖)
+    cherub: { to: 'archangel' },
+    archangel: { to: 'seraphim' },
+    // angel (堕)
+    seraph_low: { to: 'shito' },
+    shito: { to: 'datten' },
+    // golem
+    stonegolem: { to: 'claygolem' },
+    claygolem: { to: 'rockgolem' },
+    rockgolem: { to: 'diamondgolem' },
+    diamondgolem: { to: 'titan' },
+    metalgolem: { to: 'diamondgolem' },
+    // aquatic
+    fishman: { to: 'tentacle' },
+    tentacle: { to: 'lich' },
+    lich: { to: 'oldone' },
+  };
+  // 進化で「入手する側」の種族集合 (進化先)。レア4+ かつ これに含まれる種族は欠片入手不可
+  // (進化専用)。進化経路を持たない既存レア4+ (cerberus/sphinx/cyclops/vampire/crow_gold) は従来通り。
+  const EVO_TARGETS = new Set();
+  for (const k in EVO_TREE) {
+    const e = EVO_TREE[k];
+    if (e.to) EVO_TARGETS.add(e.to);
+    if (e.branches) for (const b of e.branches) EVO_TARGETS.add(b.to);
+  }
+  function isEvoTarget(id) { return EVO_TARGETS.has(id); }
+  function evoLevelNeed(rarity) {
+    return MERGE.evoLevelBase + (Math.max(1, rarity || 1) - 1) * MERGE.evoLevelPerRarity;
+  }
+  // 欠片・玉での入手可否。レア4以上 かつ 進化先 の種族は不可 (進化合体でのみ入手)。
+  function canRecruitByDrop(id) {
+    const s = speciesById(id);
+    const r = s ? (s.rarity || 1) : 1;
+    return !(r >= 4 && EVO_TARGETS.has(id));
+  }
 
   // パッシブ1個 = { family, tier(1|2), equipped(枠採用中か) }。個体は「持っているパッシブの
   // 一覧(プール)」を passives 配列に持ち、そのうち equipped=true の最大4つだけがステに乗る。
@@ -518,16 +590,17 @@
     // パッシブ4枠の加算/係数を合算 (素ステ + パッシブ)。装備はメインのみなのでここでは乗せない。
     const pb = passiveBonus(ind.passives);
     const t3 = passiveTier3(ind.passives); // ★3条件効果のフラグ(戦闘側で使用)
-    let atk = g('atk', true, iv.atk) + pb.atk; // 物理攻撃力
-    const def = g('def', true, iv.def) + pb.def; // 物理防御力
+    const bo = ind.bonus || {}; // 合体の恒久上乗せ (9-d)
+    let atk = g('atk', true, iv.atk) + pb.atk + (bo.atk || 0); // 物理攻撃力
+    const def = g('def', true, iv.def) + pb.def + (bo.def || 0); // 物理防御力
     // てっぺき★3: 防御の一部を攻撃へ還元 (派生ステ。tooltip/戦闘で同じ値になるようここで合算)。
     if (t3.guard && PASSIVE_DEFS.guard.t3) atk += Math.round(def * PASSIVE_DEFS.guard.t3.convFrac);
     return {
-      hp: g('hp', true, iv.hp) + pb.hp,
+      hp: g('hp', true, iv.hp) + pb.hp + (bo.hp || 0),
       atk: atk,
       def: def,
-      magic: g('magic', true, iv.atk) + pb.magic, // 魔法攻撃力
-      magicRes: g('magicRes', true, iv.def) + pb.magicRes, // 魔法耐性
+      magic: g('magic', true, iv.atk) + pb.magic + (bo.magic || 0), // 魔法攻撃力
+      magicRes: g('magicRes', true, iv.def) + pb.magicRes + (bo.magicRes || 0), // 魔法耐性
       moveSpd: g('moveSpd', false, iv.spd) + pb.moveSpd, // 移動速度 (レベル非依存)
       atkSpd: g('atkSpd', false, iv.spd) + pb.atkSpd, // 攻撃頻度 (レベル非依存; クールタイムに対応)
       critRate: tpl.critRate + pb.critRate, // クリティカル率(%)
@@ -539,6 +612,159 @@
       tier3: t3, // ★3条件効果フラグ {power,guard,vigor,...}
       tier4: passiveTier4(ind.passives), // ★4場効果フラグ
     };
+  }
+
+  // === STEP 9-d: 合体ロジック (ステ上乗せ強化 / 進化) ==========================
+  // 素ステ(ロール別テンプレ由来。パッシブ/上乗せを含まない)。上限(キャップ)の基準に使う。
+  function baseStatsOf(ind) {
+    const sp = speciesById(ind.speciesId);
+    const role = (sp && sp.role) || 'physical';
+    const tpl = ROLE_TEMPLATE[role] || ROLE_TEMPLATE.physical;
+    const rmul = 1 + (((sp && sp.rarity) || 1) - 1) * RARITY_STAT_MUL;
+    const m = levelMul(ind.level || 1);
+    const iv = ind.ivs || { hp: 1, atk: 1, def: 1, spd: 1 };
+    const g = (key, ivv) => Math.round(STAT_BASE[key] * tpl[key] * rmul * m * ivv);
+    return { hp: g('hp', iv.hp), atk: g('atk', iv.atk), def: g('def', iv.def), magic: g('magic', iv.atk), magicRes: g('magicRes', iv.def) };
+  }
+  // 素材1体の効率率 (Lv＋レアで決まる。雑魚=わずか / 育てた高レア=高効率)。
+  function mergeEffOf(matInd) {
+    const sp = speciesById(matInd.speciesId);
+    const r = (sp && sp.rarity) || 1;
+    const e = MERGE.effBase + (Math.max(1, matInd.level || 1) - 1) * MERGE.effPerLevel + (r - 1) * MERGE.effPerRarity;
+    return Math.max(MERGE.effMin, Math.min(MERGE.effMax, e));
+  }
+  // 素材集合 → 各ステの生上乗せ量 (素材ステ×効率の合算。上限/漸近の前)。
+  function mergeRawGain(materialInds) {
+    const out = {};
+    for (const k of MERGE.statKeys) out[k] = 0;
+    for (const m of materialInds) {
+      const ms = statsOf(m);
+      const eff = mergeEffOf(m);
+      for (const k of MERGE.statKeys) out[k] += (ms[k] || 0) * eff;
+    }
+    return out;
+  }
+  // 主体レアに応じた各ステの上乗せ上限 (素ステ×割合)。
+  function mergeCap(subjectInd) {
+    const base = baseStatsOf(subjectInd);
+    const sp = speciesById(subjectInd.speciesId);
+    const frac = MERGE.capBaseFrac + (((sp && sp.rarity) || 1) - 1) * MERGE.capPerRarity;
+    const cap = {};
+    for (const k of MERGE.statKeys) cap[k] = Math.round(base[k] * frac);
+    return cap;
+  }
+  // 上乗せ delta (上限へ漸近: 残り余地 × rawGain/(rawGain+cap))。現在値は ind.bonus。
+  function mergeApplyDelta(subjectInd, materialInds) {
+    const raw = mergeRawGain(materialInds);
+    const cap = mergeCap(subjectInd);
+    const cur = subjectInd.bonus || {};
+    const delta = {};
+    for (const k of MERGE.statKeys) {
+      const c = cur[k] || 0;
+      const head = Math.max(0, cap[k] - c); // 残り余地
+      const G = raw[k];
+      delta[k] = cap[k] > 0 && G > 0 ? Math.round(head * (G / (G + cap[k]))) : 0;
+    }
+    return { delta, cap, raw, cur };
+  }
+  // 素材候補(主体以外・ロック外・編成外)の uid。誤消費を防ぐ保護は装備合成と同じ。
+  function mergeEligibleUids(subjectUid) {
+    return individuals
+      .filter((i) => i.uid !== subjectUid && !i.locked && deployed.indexOf(i.uid) < 0)
+      .map((i) => i.uid);
+  }
+  function mergeMaterialList(subjectUid) {
+    return mergeEligibleUids(subjectUid).map((uid) => {
+      const i = indByUid(uid);
+      const sp = i && speciesById(i.speciesId);
+      return {
+        uid, num: i ? i.num : 0, level: i ? i.level : 1,
+        rarity: sp ? sp.rarity || 1 : 1, family: sp ? sp.family : null,
+        name: sp ? sp.name : uid, thumb: sp ? sp.thumb : '',
+      };
+    });
+  }
+  // 投入素材から進化可否を判定 (単線=同family need体＋Lv / 分岐=素材系統で進化先決定)。
+  function mergeEvoPlan(subjectInd, materialInds) {
+    const sp = speciesById(subjectInd.speciesId);
+    if (!sp) return null;
+    const entry = EVO_TREE[sp.id];
+    if (!entry) return null;
+    const rarity = sp.rarity || 1;
+    const levelNeed = evoLevelNeed(rarity);
+    const levelOk = (subjectInd.level || 1) >= levelNeed;
+    if (entry.to) {
+      const need = entry.need != null ? entry.need : Math.min(MERGE.maxMaterials, Math.max(1, rarity));
+      const sameFam = materialInds.filter((m) => { const s = speciesById(m.speciesId); return s && s.family === sp.family; });
+      return {
+        kind: 'line', to: entry.to, family: sp.family, need, have: sameFam.length,
+        levelNeed, levelOk, ok: levelOk && sameFam.length >= need,
+      };
+    }
+    if (entry.branches) {
+      const branches = entry.branches.map((b) => {
+        const matCount = b.matCount != null ? b.matCount : Math.min(MERGE.maxMaterials, Math.max(1, rarity));
+        const matching = materialInds.filter((m) => {
+          const s = speciesById(m.speciesId);
+          if (!s || s.family !== b.matFamily) return false;
+          if (b.highRarity && (s.rarity || 1) < MERGE.highRarityThreshold) return false;
+          return true;
+        });
+        return { to: b.to, matFamily: b.matFamily, matCount, highRarity: !!b.highRarity, have: matching.length, ok: levelOk && matching.length >= matCount };
+      });
+      const hit = branches.find((b) => b.ok);
+      return { kind: 'branch', branches, levelNeed, levelOk, to: hit ? hit.to : null, ok: !!hit };
+    }
+    return null;
+  }
+  // 合体プレビュー: 投入の組み合わせで「進化」か「強化」かを事前判定して返す (UI用)。
+  function mergePreview(subjectUid, materialUids) {
+    const subj = indByUid(subjectUid);
+    if (!subj) return { ok: false, reason: '主体がいません' };
+    const eligible = new Set(mergeEligibleUids(subjectUid));
+    const mats = (materialUids || []).filter((u) => eligible.has(u)).slice(0, MERGE.maxMaterials)
+      .map((u) => indByUid(u)).filter(Boolean);
+    const evo = mergeEvoPlan(subj, mats);
+    const from = speciesById(subj.speciesId);
+    if (evo && evo.ok) {
+      return { ok: true, mode: 'evolve', evo, from, to: speciesById(evo.to), matCount: mats.length };
+    }
+    const ad = mergeApplyDelta(subj, mats);
+    return { ok: true, mode: 'upgrade', evo, from, matCount: mats.length, delta: ad.delta, cap: ad.cap, cur: ad.cur };
+  }
+  // 合体実行: 進化 or 強化を自動判定 → 素材消費。進化はレベルリセット＋パッシブ/上乗せ引き継ぎ。
+  function mergeExecute(subjectUid, materialUids) {
+    const subj = indByUid(subjectUid);
+    if (!subj) return { ok: false, reason: '主体がいません' };
+    const eligible = new Set(mergeEligibleUids(subjectUid));
+    const matUids = (materialUids || []).filter((u) => eligible.has(u)).slice(0, MERGE.maxMaterials);
+    const mats = matUids.map((u) => indByUid(u)).filter(Boolean);
+    if (!mats.length) return { ok: false, reason: '素材を選んでください' };
+    const evo = mergeEvoPlan(subj, mats);
+    let result;
+    if (evo && evo.ok) {
+      const fromId = subj.speciesId;
+      subj.speciesId = evo.to; // 種族を進化先へ差し替え (見た目/family/role/box/skillType/素ステが上位種に)
+      subj.level = 1; subj.xp = 0; // レベルのみリセット (上位種として再育成)
+      subj.passives = normalizePassives(subj.passives); // 4枠超過なら採用を整理 (通常は変化なし)
+      // bonus(上乗せ) と ivs はそのまま引き継ぐ
+      // 進化先を「入手済み」として図鑑に反映 (進化専用種はこれが唯一の入手記録)。
+      if (!(evo.to in shards)) shards[evo.to] = 0;
+      seen[evo.to] = true;
+      released[evo.to] = true;
+      result = { ok: true, mode: 'evolve', fromId, toId: evo.to, consumed: mats.length };
+    } else {
+      const { delta } = mergeApplyDelta(subj, mats);
+      if (!subj.bonus) subj.bonus = {};
+      for (const k of MERGE.statKeys) subj.bonus[k] = (subj.bonus[k] || 0) + (delta[k] || 0);
+      result = { ok: true, mode: 'upgrade', delta, consumed: mats.length };
+    }
+    for (const u of matUids) { // 素材を消費 (元に戻せない)
+      const k = individuals.findIndex((i) => i.uid === u);
+      if (k >= 0) individuals.splice(k, 1);
+    }
+    emit();
+    return result;
   }
 
   // === acquired state =========================================================
@@ -580,6 +806,7 @@
   }
   function recordDefeat(id) {
     if (!(id in shards)) return 0;
+    if (!canRecruitByDrop(id)) return 0; // レア4+進化専用種は欠片を落とさない (9-d)
     if (Math.random() >= DROP.rate) return 0;
     shards[id] += DROP.amount;
     emit();
@@ -598,12 +825,14 @@
   // 欠片を id に n 個加算 (オフライン精算等のまとめ付与用)。
   function addShards(id, n) {
     if (!(id in shards) || n <= 0) return 0;
+    if (!canRecruitByDrop(id)) return 0; // 進化専用種にはまとめ付与もしない (9-d)
     shards[id] += n;
     emit();
     return n;
   }
   // 同種を何体でも: 必要数たまるたびに解放できる
   function canRelease(id) {
+    if (!canRecruitByDrop(id)) return false; // 進化専用種は欠片解放不可 (進化合体でのみ入手)
     return (shards[id] || 0) >= needOf(id);
   }
 
@@ -623,6 +852,7 @@
   }
   function grantOrb(id) {
     if (!(id in shards)) return null;
+    if (!canRecruitByDrop(id)) return null; // 進化専用種は玉でも入手不可 (9-d)
     const ind = makeIndividual(id);
     individuals.push(ind);
     released[id] = true;
@@ -695,6 +925,7 @@
         ivs: { hp: i.ivs.hp, atk: i.ivs.atk, def: i.ivs.def, spd: i.ivs.spd },
         rank: i.rank, level: i.level, xp: i.xp, skillStage: i.skillStage,
         passives: (i.passives || []).map((p) => p && ({ family: p.family, tier: p.tier, equipped: p.equipped !== false })),
+        bonus: Object.assign({}, i.bonus || {}), // 合体の恒久上乗せ (9-d)
         locked: !!i.locked,
       })),
       shards: Object.assign({}, shards),
@@ -713,6 +944,7 @@
         ivs: Object.assign({ hp: 1, atk: 1, def: 1, spd: 1 }, i.ivs || {}),
         rank: i.rank || '並', level: i.level || 1, xp: i.xp || 0, skillStage: i.skillStage || 1,
         passives: normalizePassives(i.passives), // 旧4枠形式も pool 形式へ正規化して取り込む
+        bonus: Object.assign({}, i.bonus || {}), // 合体の恒久上乗せ (9-d。旧セーブは空)
         locked: !!i.locked,
       });
     }
@@ -753,6 +985,16 @@
     AFFINITY, // 系統親和マップ (箱→得意/床/箱外の比率。8-e)
     RARITY_GRANT, // レアリティ補正 (高段/付与数/個体値の上振れ)
     INHERIT, // 昇華の調整値 (素材数 / 段上限)
+    // 個体合体 (STEP9-d): ステ上乗せ強化 / 進化
+    MERGE, // 合体の調整値 (効率率/上限/レベル閾値/高レア判定。全て変数管理)
+    EVO_TREE, // 進化ツリー (進化元→進化先。1箇所集約)
+    isEvoTarget, // 進化で入手する側の種族か (レア4+はこれだと欠片入手不可)
+    canRecruitByDrop, // 欠片/玉で入手できるか (進化専用種は false)
+    evoLevelNeed, // 進化に必要な主体レベル (レアリティ別)
+    baseStatsOf, // 素ステ (パッシブ/上乗せ抜き。UI/上限基準)
+    mergeMaterialList, // 素材候補(主体以外・ロック外・編成外)の一覧 (UI)
+    mergePreview, // 投入の組み合わせで 進化/強化 を事前判定 (UI)
+    mergeExecute, // 合体実行 (進化 or 強化 ＋ 素材消費)
     passiveBonus, // パッシブ配列 → ステ加算/メカニクス係数の合算 (プレイヤー側でも使う)
     countEquipped, // 個体の採用中パッシブ数
     grantPassive, // 付与: プールに1個追加 (空き枠なら採用)

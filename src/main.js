@@ -15,6 +15,9 @@ let winHeight = WIN_HEIGHT_MAX; // actual height, computed against the display
 // the world-map window opens to the RIGHT of the band/menu; while it's open the
 // window widens to this so the map sits beside (not over) the battle + menu.
 const WIN_WIDTH_WIDE = 856;
+// 合体窓は2カラム(幅600)のため一段広いモードで開く (fuse/inherit/map は従来の WIDE のまま)。
+// 合体窓600 + 余白 + メニュー560 が収まる幅。
+const WIN_WIDTH_XWIDE = 1180;
 const BAND_BOTTOM_GAP = 40; // gap between the band's bottom and the taskbar
 
 let mainWindow = null;
@@ -138,15 +141,17 @@ ipcMain.on('tbh:drag-end', () => {
 // Grow/shrink the window width (keeping its top-left, so the band stays put) so
 // the world-map window can sit beside the battle + menu. resizable is flipped
 // on briefly because programmatic setSize is ignored on a non-resizable window.
-ipcMain.on('tbh:set-width', (_event, wide) => {
+ipcMain.on('tbh:set-width', (_event, mode) => {
   if (!mainWindow) return;
-  const w = wide ? WIN_WIDTH_WIDE : WIN_WIDTH;
+  // mode: 'xwide'(合体窓) / true|'wide'(map等) / false(通常)
+  const w = mode === 'xwide' ? WIN_WIDTH_XWIDE : (mode ? WIN_WIDTH_WIDE : WIN_WIDTH);
+  const widened = w > WIN_WIDTH;
   const [x, y] = mainWindow.getPosition();
   // when widening, keep the whole (now wider) window on-screen: if it would spill
   // past the right edge, slide it left just enough to fit. Otherwise the map area
   // (drawn to the right of the band) would land off-screen and look missing.
   let nx = x;
-  if (wide) {
+  if (widened) {
     const wa = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
     if (x + w > wa.x + wa.width) nx = Math.max(wa.x, wa.x + wa.width - w);
   }

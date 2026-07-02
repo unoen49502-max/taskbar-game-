@@ -766,12 +766,13 @@ const PLAYER_RANGE = 60;
 const SPECIAL_DEFS = {
   // magic: 後方から魔球。orb は fireOrb→computeHit({magic:true}) で magic 参照 (PLAYER_STATS.magic)。
   // statMul(効果-1): orbが読む magic を上げ atk を下げる(魔導寄り)。※乗算・仮値。調整はレベルデザイン。
-  magic: { role: 'magic', skill: 'orb', ranged: true, setter: false, statMul: { magic: 1.5, atk: 0.5 } },
+  magic: { role: 'magic', skill: 'orb', ranged: true, setter: false, statMul: { magic: 1.5, atk: 0.5 }, ringColor: 0x4aa8ff },
   // support: 回復フィールド設置。setter=field(heal) で placeField(味方側・プレイヤー中心)＋updateFields
   // が actors()(プレイヤー＋仲間)を範囲回復。回復量は FIELD.heal.hps × graceMul (magicは読まない)。
   // statMul(効果-1): 回復ソースの graceMul を上げ(回復寄り)＋生存の maxHp/def を上げ atk を下げる。※乗算・仮値。
+  // ringColor(昇華): 戦闘中の足元ロールリング色 (magic=青 / support=緑)。
   support: { role: 'support', skill: 'field', ranged: false, setter: true, fieldKind: 'heal',
-    statMul: { graceMul: 1.4, maxHp: 1.15, def: 1.1, atk: 0.5 } },
+    statMul: { graceMul: 1.4, maxHp: 1.15, def: 1.1, atk: 0.5 }, ringColor: 0x5fe06a },
 };
 // caster(magic/support)ロール時の後方位置取り (器-2)。前線仲間からの後退距離とバネ追従。値は変数。
 const SPECIAL_POS = {
@@ -779,6 +780,14 @@ const SPECIAL_POS = {
   rearSlack: 20, // この範囲内は寄せない (小刻みに動かさない)
   rearFollow: 6, // 後方位置へのバネ追従レート (大きいほど機敏)
   snapThreshold: 40, // アンカーが1フレームでこれ以上動いた=不連続(復帰スナップ/遷移)。高速追従せずスナップで済ませる
+};
+// 昇華: caster ロールの足元リング(色のみ・追従)。★4オーラ(AURA)と同じ足元描画・可視制御に乗せる。
+const ROLE_RING = {
+  w: 42, // 楕円の横幅(px)。★4オーラ(bandH26)より一回り小さくして重なっても濁らせない
+  bandH: 13, // 楕円の縦(平たさ)
+  fillAlpha: 0.13, // 薄い塗り
+  ringAlpha: 0.85, // 外周リング(色がはっきり分かる)
+  depthOffset: -0.2, // AURA.depth の少し下 (★4オーラが上に来て濁らない)
 };
 
 class BattleScene extends Phaser.Scene {
@@ -3376,7 +3385,7 @@ class BattleScene extends Phaser.Scene {
 
     const sx = this.worldToScreenX(unit.worldX);
     // ダウン中の仲間: 画面隅の「ワイプ」(灰色の小窓)に表示し、隊列には描かない
-    if (unit.downTimer > 0) { this.drawWipe(unit); return; }
+    if (unit.downTimer > 0) { if (unit.roleRing) unit.roleRing.setVisible(false); this.drawWipe(unit); return; }
     if (unit.downLabel) unit.downLabel.setVisible(false);
     if (unit.wipeBg) unit.wipeBg.setVisible(false);
     // hit reaction (render-only): instant squash that eases back, plus a small
@@ -3420,6 +3429,24 @@ class BattleScene extends Phaser.Scene {
     b.cdFill.width = b.fw * ready;
     b.cdBg.x = sx;
     b.cdFill.x = sx - b.fw / 2;
+    // 昇華: プレイヤーの現ロール足元リング(色のみ・追従)。★4オーラと同じ足元・可視制御。
+    // role が無い(=近接)/非プレイヤーは非表示。ロール切替で色は毎フレーム反映。
+    if (unit === this.player) {
+      const def = unit.role ? SPECIAL_DEFS[unit.role] : null;
+      const rc = def && def.ringColor;
+      if (rc) {
+        if (!unit.roleRing) {
+          unit.roleRing = this.add.ellipse(0, SPRITE_BASELINE_Y - 2, ROLE_RING.w, ROLE_RING.bandH, rc, ROLE_RING.fillAlpha)
+            .setStrokeStyle(1, rc, ROLE_RING.ringAlpha).setDepth(AURA.depth + ROLE_RING.depthOffset);
+        }
+        unit.roleRing.fillColor = rc;
+        unit.roleRing.setStrokeStyle(1, rc, ROLE_RING.ringAlpha);
+        unit.roleRing.x = sx;
+        unit.roleRing.setVisible(this.isOnScreen(unit) && unit.hp > 0);
+      } else if (unit.roleRing) {
+        unit.roleRing.setVisible(false);
+      }
+    }
   }
 
   drawDebug() {

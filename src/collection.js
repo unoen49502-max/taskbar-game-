@@ -207,7 +207,7 @@
     if (!def) return '';
     if ((tier || 1) >= 4 && def.t4) return def.t4.text; // ★4 = 場効果の説明
     if ((tier || 1) >= 3 && def.t3) return def.t3.text; // ★3 = 条件・複合効果の説明
-    const ti = Math.max(1, Math.min(2, tier || 1)) - 1;
+    const ti = Math.max(1, Math.min(STAT_TIER_CAP, tier || 1)) - 1;
     const parts = [];
     if (def.stats) for (const k in def.stats) {
       const v = def.stats[k][ti];
@@ -219,6 +219,8 @@
     return parts.join(' / ');
   }
   const PASSIVE_SLOTS = 4; // 採用できる枠数 (4 < 欲しい数: ここが取捨選択になる)
+  const PASSIVE_MAX_TIER = 4; // パッシブの最大段(★4)。normalizePassives/rollGrantTier/INHERIT が共有 (枠数 PASSIVE_SLOTS とは別概念)
+  const STAT_TIER_CAP = 2; // ステ効果として反映される段の上限(★1/★2)。★3以上は t3/t4 の条件効果扱い
 
   // === STEP8-e: 系統親和マップ (解放時パッシブ付与の精密化。1箇所集約・全て変数管理) ======
   // 箱(性格)→ 得意(主/副)。floor=共通の床(どの箱でも薄く)。weights=1枠ごとに「得意/床/箱外」の
@@ -251,7 +253,7 @@
     ivPerRarity: 0.03, // レア1段ごとに個体値の下限/上振れを底上げ
     ivCap: 1.35, // 個体値の上限クランプ
   };
-  const INHERIT = { need: 2, maxTier: 4 }; // 昇華: 同パッシブ個体を need 体消費で段+1 / 上限段 (8-dで★4=最終まで解禁)
+  const INHERIT = { need: 2, maxTier: PASSIVE_MAX_TIER }; // 昇華: 同パッシブ個体を need 体消費で段+1 / 上限段(=★4)
 
   // === STEP 9-d: 個体合体 (ステ上乗せ強化 / 進化) ===============================
   // 主体1 + 素材最大3。条件を満たせば進化、満たさなければ恒久ステ上乗せ強化(自動判定)。
@@ -343,7 +345,7 @@
       if (!p || !p.family || !PASSIVE_DEFS[p.family]) continue;
       const on = p.equipped !== false && eq < PASSIVE_SLOTS; // 4枠を超える採用は外す
       if (on) eq++;
-      pool.push({ family: p.family, tier: Math.max(1, Math.min(4, p.tier || 1)), equipped: on }); // 段は最大★4まで保持
+      pool.push({ family: p.family, tier: Math.max(1, Math.min(PASSIVE_MAX_TIER, p.tier || 1)), equipped: on }); // 段は最大★4まで保持
     }
     return pool;
   }
@@ -361,7 +363,7 @@
       if (p.equipped === false) continue; // 採用していないパッシブはステに乗らない
       const def = PASSIVE_DEFS[p.family];
       if (!def) continue;
-      const ti = Math.max(1, Math.min(2, p.tier || 1)) - 1; // 0=段1 / 1=段2
+      const ti = Math.max(1, Math.min(STAT_TIER_CAP, p.tier || 1)) - 1; // 0=段1 / 1=段2
       if (def.stats) for (const k in def.stats) b[k] += def.stats[k][ti] || 0;
       if (def.special) for (const k in def.special) b[k] += def.special[k][ti] || 0;
     }
@@ -399,7 +401,7 @@
     let chance = (Math.max(1, rarity || 1) - 1) * RARITY_GRANT.tierPerRarity;
     if (!specialist) chance *= RARITY_GRANT.offTierMul;
     if (isAllround) chance *= RARITY_GRANT.allroundTierMul;
-    const cap = specialist ? 4 : RARITY_GRANT.offMaxTier;
+    const cap = specialist ? PASSIVE_MAX_TIER : RARITY_GRANT.offMaxTier;
     let tier = 1;
     for (let t = 2; t <= cap; t++) {
       if (Math.random() < chance) { tier = t; chance *= RARITY_GRANT.tierStep; } else break;
@@ -454,7 +456,7 @@
     const ind = indByUid(uid);
     if (!ind || !PASSIVE_DEFS[family]) return false;
     if (!ind.passives) ind.passives = [];
-    ind.passives.push({ family, tier: Math.max(1, Math.min(2, tier || 1)), equipped: countEquipped(ind) < PASSIVE_SLOTS });
+    ind.passives.push({ family, tier: Math.max(1, Math.min(STAT_TIER_CAP, tier || 1)), equipped: countEquipped(ind) < PASSIVE_SLOTS });
     emit();
     return true;
   }

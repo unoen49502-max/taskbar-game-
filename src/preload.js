@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('tbh', {
   // dev: render only the background (hide units/HUD) to snapshot each biome
   bgOnly: !!process.env.TBH_BGSHOT,
   devParty: !!process.env.TBH_PARTY, // dev: force-release an ally for verification
+  devSpecial: !!process.env.TBH_SPECIAL, // dev: grant role-change(special) accessories at start
   setIgnore: (ignore) => ipcRenderer.send('tbh:set-ignore', !!ignore),
   // drag the overlay by the band: main reads the real cursor, renderer ticks
   dragStart: () => ipcRenderer.send('tbh:drag-start'),

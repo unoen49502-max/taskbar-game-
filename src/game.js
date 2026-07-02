@@ -938,6 +938,11 @@ class BattleScene extends Phaser.Scene {
       window.Collection.grantOrb('accmarl'); // dev: instant-recruit one ally
       this.syncParty();
     }
+    // dev: TBH_SPECIAL=1 でロール変化(special)アクセを最初から所持 (装備タブで着脱してロール切替を確認)。
+    // 冪等付与なので復元時でも重複しない。本番の入手手段ではない。
+    if (window.tbh && window.tbh.devSpecial && window.Equipment && window.Equipment.debugGrantSpecial) {
+      window.Equipment.debugGrantSpecial();
+    }
 
     // dev background-snapshot mode: hide every sprite/HUD so only the biome
     // background paints (used to grab each biome's battle backdrop for the map).

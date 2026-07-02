@@ -156,6 +156,26 @@
     for (const slot of SLOTS) for (const rarity of RARITIES) add(makeItem({ slot, rarity }));
     return items.length;
   }
+  // デバッグ: プレイヤーのロール変化(special)アクセを付与 (装備タブで着脱してロール切替を確認)。
+  // 冪等: 既に同じ special を持っていれば追加しない (起動のたびに増殖しない)。※本番の入手手段ではない。
+  function debugGrantSpecial() {
+    const have = new Set(items.concat(SLOTS.map((s) => equipped[s]).filter(Boolean))
+      .map((it) => it.special).filter(Boolean));
+    const defs = [
+      { special: 'magic', name: '魔道の指輪(magic)' },
+      { special: 'support', name: '守護の指輪(support)' },
+    ];
+    const made = [];
+    for (const d of defs) {
+      if (have.has(d.special)) continue;
+      const it = makeItem({ slot: 'accessory', rarity: 'rare' });
+      it.special = d.special;
+      it.name = d.name;
+      add(it);
+      made.push(it);
+    }
+    return made;
+  }
 
   // === 装着 / 付け替え / ロック (STEP9-b) ======================================
   // ストック・装着の両方から id で検索 (ツールチップ/ロックは装着中にも効く)。
@@ -319,6 +339,7 @@
     GOLD_DROP, // 金の格上ドロップ設定 (変数管理)
     dropFromGold, // 金メイ友撃破時の格上ドロップ → 落とした装備配列
     debugGrantAll,
+    debugGrantSpecial, // デバッグ: special(ロール変化)アクセを付与 (冪等)
     list: () => items.slice(), // 未装着のストック
     count: () => items.length,
     byId,

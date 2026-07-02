@@ -760,6 +760,13 @@ const ROLE_TIER = {
 // STEP6 range system: a unit's "range" is its standing distance from the foe.
 const PLAYER_RANGE = 60;
 
+// special(アクセのロール変化) の配線表。アクセ item.special に入れる「キー文字列」→ プレイヤーの
+// role/skill/ranged/setter/fieldKind の対応。attackRange/interval は SKILLS 側から実行時に導出し
+// 数値の二重定義を避ける。器-1では magic/support を後続コミット(1b/1c)で追加。位置取りは据え置き(器-2)。
+const SPECIAL_DEFS = {
+  // (器-1b) magic=orb, (器-1c) support=field(heal) をここに追加していく
+};
+
 class BattleScene extends Phaser.Scene {
   constructor() {
     super('battle');
@@ -2983,6 +2990,54 @@ class BattleScene extends Phaser.Scene {
     p.graceMul = 1 + pb.grace;
     p.greedMul = 1 + pb.greed;
     p.hp = heal ? p.maxHp : Math.min(p.hp, p.maxHp);
+    this.applyPlayerRole(); // special(アクセ)のロール配線を毎回確定 (無ければ近接へ完全リセット)
+  }
+
+  // special(アクセのロール変化) を毎回確定する。装備onChange→applyPlayerStats 経由で走るので、
+  // 差分適用ではなく「def適用 or 完全リセット」を都度確定させ、着脱でロールが残らないようにする。
+  // 器-1では位置取りには触れない (tier は据え置き、後列化・caster前進は器-2)。
+  applyPlayerRole() {
+    const p = this.player;
+    if (!p) return;
+    const acc = (window.Equipment && window.Equipment.getEquipped) ? window.Equipment.getEquipped('accessory') : null;
+    const key = acc && acc.special;
+    const def = key ? SPECIAL_DEFS[key] : null;
+    if (def) {
+      p.role = def.role;
+      p.skill = def.skill;
+      p.ranged = !!def.ranged;
+      p.setter = !!def.setter;
+      p.fieldKind = def.fieldKind || null;
+      // 仲間のスキル配線(game.js:1499-1506)相当をプレイヤーへ: 射程・攻撃間隔をスキルに合わせる
+      const sk = SKILLS[def.skill] || SKILLS[DEFAULT_SKILL];
+      p.attackRange = sk.range;
+      p.interval = p.baseInterval * sk.cdMul;
+      if (p.cooldownMax < p.interval) p.cooldownMax = p.interval;
+      if (p.cooldown > p.interval) p.cooldown = p.interval;
+    } else {
+      // 近接デフォルトへ完全リセット (skill未設定 → performAttack で charge fallback)
+      p.role = null;
+      p.skill = undefined;
+      p.ranged = false;
+      p.setter = false;
+      p.fieldKind = null;
+      p.activeField = null; // 設置ロールから戻す時にフィールドを残さない
+      p.attackRange = PLAYER_RANGE;
+      p.interval = p.baseInterval;
+    }
+    p.tier = PLAYER_TIER; // 位置取りは据え置き (後列化は器-2)
+  }
+
+  // デバッグ: 装着アクセの special を magic/support/null に切替えてロール配線を確認する。
+  // ※本番の入手手段ではない (入手=ドロップ/合成 は別途設計)。例: window.TBHGame.dbgSpecial('magic')
+  dbgSpecial(key) {
+    const Eq = window.Equipment;
+    if (!Eq) return;
+    let acc = Eq.getEquipped('accessory');
+    if (!acc) { const it = Eq.add(Eq.makeItem({ slot: 'accessory', rarity: 'rare' })); Eq.equip(it.id); acc = Eq.getEquipped('accessory'); }
+    if (acc) acc.special = key || null;
+    this.applyPlayerStats(false); // ロール再確定 (HP維持)
+    console.log('[dbg] accessory.special =', acc ? acc.special : null, '| player.skill =', this.player.skill, '| role =', this.player.role);
   }
 
   gainXp(n) {

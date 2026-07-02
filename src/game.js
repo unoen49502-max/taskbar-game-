@@ -765,10 +765,13 @@ const PLAYER_RANGE = 60;
 // 数値の二重定義を避ける。器-1では magic/support を後続コミット(1b/1c)で追加。位置取りは据え置き(器-2)。
 const SPECIAL_DEFS = {
   // magic: 後方から魔球。orb は fireOrb→computeHit({magic:true}) で magic 参照 (PLAYER_STATS.magic)。
-  magic: { role: 'magic', skill: 'orb', ranged: true, setter: false },
+  // statMul(効果-1): orbが読む magic を上げ atk を下げる(魔導寄り)。※乗算・仮値。調整はレベルデザイン。
+  magic: { role: 'magic', skill: 'orb', ranged: true, setter: false, statMul: { magic: 1.5, atk: 0.5 } },
   // support: 回復フィールド設置。setter=field(heal) で placeField(味方側・プレイヤー中心)＋updateFields
-  // が actors()(プレイヤー＋仲間)を範囲回復。回復量は既存 FIELD.heal(×graceMul) を使用(値は変えない=B1)。
-  support: { role: 'support', skill: 'field', ranged: false, setter: true, fieldKind: 'heal' },
+  // が actors()(プレイヤー＋仲間)を範囲回復。回復量は FIELD.heal.hps × graceMul (magicは読まない)。
+  // statMul(効果-1): 回復ソースの graceMul を上げ(回復寄り)＋生存の maxHp/def を上げ atk を下げる。※乗算・仮値。
+  support: { role: 'support', skill: 'field', ranged: false, setter: true, fieldKind: 'heal',
+    statMul: { graceMul: 1.4, maxHp: 1.15, def: 1.1, atk: 0.5 } },
 };
 // caster(magic/support)ロール時の後方位置取り (器-2)。前線仲間からの後退距離とバネ追従。値は変数。
 const SPECIAL_POS = {
@@ -3091,6 +3094,17 @@ class BattleScene extends Phaser.Scene {
       p.interval = p.baseInterval * sk.cdMul;
       if (p.cooldownMax < p.interval) p.cooldownMax = p.interval;
       if (p.cooldown > p.interval) p.cooldown = p.interval;
+      // 効果-1: ロール別ステ補正(乗算)を最終ステに1回だけ適用。積み上げ後(PLAYER_STATS+Lv+装備+
+      // パッシブ)に掛けるので育成段階を問わず"ロールが変わった感"が一定。無いキーは等倍(×1)。
+      if (def.statMul) {
+        const INT = { maxHp: 1, atk: 1, def: 1, magic: 1, magicRes: 1, critRate: 1, critDmg: 1 };
+        for (const k in def.statMul) {
+          if (typeof p[k] !== 'number') continue;
+          const v = p[k] * def.statMul[k];
+          p[k] = INT[k] ? Math.round(v) : v; // 整数ステは丸め / graceMul等の係数はそのまま
+        }
+        if (p.hp > p.maxHp) p.hp = p.maxHp; // maxHp を下げた場合に現HPをクランプ (回復扱いはしない)
+      }
     } else {
       // 近接デフォルトへ完全リセット (skill未設定 → performAttack で charge fallback)
       p.role = null;

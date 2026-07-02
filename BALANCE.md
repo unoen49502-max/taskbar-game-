@@ -89,6 +89,7 @@
 - **ハクスラ体験** → equipment.js 冒頭(`DROP.rate`, `RARITY_WEIGHT`, `AFFIX_*`)
 - **放置リターン** → `OFFLINE`, `DROP`, `ORB_RATE`, `RARE_CROW`
 - **戦闘の手触り** → `COMBAT_CALC`, `KNOCK`, `SKILLS`, `ULT`, `BOSS`, `CRIT_DEFAULT`
+- **ロール変化(special)の強弱** → game.js `SPECIAL_DEFS[role].statMul`（乗算・仮値。magic=魔導寄り(magic↑/atk↓)・support=回復寄り(graceMul↑/maxHp・def↑/atk↓)）＋位置取りは `SPECIAL_POS`
 
 ## 未決（設計判断が要るもの・別途）
 

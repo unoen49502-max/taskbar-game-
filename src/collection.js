@@ -95,16 +95,20 @@
   for (const s of SPECIES) validateTags(s); // 初期 species (accmarl) も検証
 
   // === owned individuals ======================================================
-  // 個体値: 基本 ±20%。高レアほど下限/上限を底上げ(上振れしやすい)。上限はクランプ。
+  // 個体値: 基本 ±20% (下限 IV_FLOOR 〜 IV_FLOOR+IV_SPAN)。高レアほど下限/上限を底上げ。上限クランプ。
+  const IV_FLOOR = 0.8; // 個体値の下限 (レア0段時)
+  const IV_SPAN = 0.4; // 個体値の振れ幅 (下限からの上乗せ乱数範囲)
+  // 個体ランクの閾値: 4種IV平均が great以上=優 / good以上=良 / それ未満=並。div=平均の除数(=IV数)。
+  const RANK_THRESHOLD = { great: 1.1, good: 0.97, div: 4 };
   // RARITY_GRANT は後方で定義されるが、rollIv は実行時(makeIndividual)に呼ばれるので参照可。
   function rollIv(rarity) {
     const lift = (Math.max(1, rarity || 1) - 1) * RARITY_GRANT.ivPerRarity;
-    return Math.min(RARITY_GRANT.ivCap, 0.8 + lift + Math.random() * 0.4);
+    return Math.min(RARITY_GRANT.ivCap, IV_FLOOR + lift + Math.random() * IV_SPAN);
   }
   function rankFromIvs(ivs) {
-    const avg = (ivs.hp + ivs.atk + ivs.def + ivs.spd) / 4;
-    if (avg >= 1.1) return '優';
-    if (avg >= 0.97) return '良';
+    const avg = (ivs.hp + ivs.atk + ivs.def + ivs.spd) / RANK_THRESHOLD.div;
+    if (avg >= RANK_THRESHOLD.great) return '優';
+    if (avg >= RANK_THRESHOLD.good) return '良';
     return '並';
   }
   let uidSeq = 0;
@@ -544,6 +548,13 @@
     allround: { hp: 1.25, atk: 1.15, def: 1.15, magic: 1.15, magicRes: 1.15, moveSpd: 1.1, atkSpd: 1.05, critRate: 8, critDmg: 160 },
   };
   const RARITY_STAT_MUL = 0.12; // レアリティ1段ごとに基礎値 +12% (高レアほど全体に高め)
+  // 9stat がどの個体値(4種)を流用するか＋レベル成長の対象か、の対応表 (statsOf/baseStatsOf 共用)。
+  //   magic←atk / magicRes←def / moveSpd・atkSpd←spd。moveSpd/atkSpd は level:false (レベル非依存)。
+  const IV_MAP = {
+    hp: { iv: 'hp', level: true }, atk: { iv: 'atk', level: true }, def: { iv: 'def', level: true },
+    magic: { iv: 'atk', level: true }, magicRes: { iv: 'def', level: true },
+    moveSpd: { iv: 'spd', level: false }, atkSpd: { iv: 'spd', level: false },
+  };
   // レベルによる基礎ステータス倍率。Lv1=1.0、レベルが上がるほどキャップ(capMul)へ漸近。
   function levelMul(level) {
     const f = 1 - 1 / (1 + (Math.max(1, level) - 1) / LEVEL.levelHalf); // 0→1 に漸近
@@ -594,24 +605,28 @@
     const rmul = 1 + (((sp && sp.rarity) || 1) - 1) * RARITY_STAT_MUL;
     const m = levelMul(ind.level || 1);
     const iv = ind.ivs;
-    const g = (key, useLevel, ivv) =>
-      Math.round(STAT_BASE[key] * tpl[key] * rmul * (useLevel ? m : 1) * (ivv == null ? 1 : ivv));
+    // IV_MAP から「流用する個体値」と「レベル成長対象か」を引いて算出 (計算順・丸めは従来通り)。
+    const g = (key) => {
+      const mp = IV_MAP[key];
+      const ivv = iv[mp.iv];
+      return Math.round(STAT_BASE[key] * tpl[key] * rmul * (mp.level ? m : 1) * (ivv == null ? 1 : ivv));
+    };
     // パッシブ4枠の加算/係数を合算 (素ステ + パッシブ)。装備はメインのみなのでここでは乗せない。
     const pb = passiveBonus(ind.passives);
     const t3 = passiveTier3(ind.passives); // ★3条件効果のフラグ(戦闘側で使用)
     const bo = ind.bonus || {}; // 合体の恒久上乗せ (9-d)
-    let atk = g('atk', true, iv.atk) + pb.atk + (bo.atk || 0); // 物理攻撃力
-    const def = g('def', true, iv.def) + pb.def + (bo.def || 0); // 物理防御力
+    let atk = g('atk') + pb.atk + (bo.atk || 0); // 物理攻撃力
+    const def = g('def') + pb.def + (bo.def || 0); // 物理防御力
     // てっぺき★3: 防御の一部を攻撃へ還元 (派生ステ。tooltip/戦闘で同じ値になるようここで合算)。
     if (t3.guard && PASSIVE_DEFS.guard.t3) atk += Math.round(def * PASSIVE_DEFS.guard.t3.convFrac);
     return {
-      hp: g('hp', true, iv.hp) + pb.hp + (bo.hp || 0),
+      hp: g('hp') + pb.hp + (bo.hp || 0),
       atk: atk,
       def: def,
-      magic: g('magic', true, iv.atk) + pb.magic + (bo.magic || 0), // 魔法攻撃力
-      magicRes: g('magicRes', true, iv.def) + pb.magicRes + (bo.magicRes || 0), // 魔法耐性
-      moveSpd: g('moveSpd', false, iv.spd) + pb.moveSpd, // 移動速度 (レベル非依存)
-      atkSpd: g('atkSpd', false, iv.spd) + pb.atkSpd, // 攻撃頻度 (レベル非依存; クールタイムに対応)
+      magic: g('magic') + pb.magic + (bo.magic || 0), // 魔法攻撃力 (IV_MAP: atk個体値を流用)
+      magicRes: g('magicRes') + pb.magicRes + (bo.magicRes || 0), // 魔法耐性 (IV_MAP: def個体値を流用)
+      moveSpd: g('moveSpd') + pb.moveSpd, // 移動速度 (IV_MAP: spd個体値・レベル非依存)
+      atkSpd: g('atkSpd') + pb.atkSpd, // 攻撃頻度 (IV_MAP: spd個体値・レベル非依存)
       critRate: tpl.critRate + pb.critRate, // クリティカル率(%)
       critDmg: tpl.critDmg + pb.critDmg, // クリティカル倍率(%。150=1.5倍)
       // メカニクス係数 (1+合算)。erode=状態異常 / grace=回復 / greed=ドロップ。戦闘側で使用。
@@ -632,8 +647,9 @@
     const rmul = 1 + (((sp && sp.rarity) || 1) - 1) * RARITY_STAT_MUL;
     const m = levelMul(ind.level || 1);
     const iv = ind.ivs || { hp: 1, atk: 1, def: 1, spd: 1 };
-    const g = (key, ivv) => Math.round(STAT_BASE[key] * tpl[key] * rmul * m * ivv);
-    return { hp: g('hp', iv.hp), atk: g('atk', iv.atk), def: g('def', iv.def), magic: g('magic', iv.atk), magicRes: g('magicRes', iv.def) };
+    // statsOf と同じ IV_MAP を参照 (magic←atk / magicRes←def)。ここは5statとも level 成長対象。
+    const g = (key) => { const mp = IV_MAP[key]; return Math.round(STAT_BASE[key] * tpl[key] * rmul * (mp.level ? m : 1) * iv[mp.iv]); };
+    return { hp: g('hp'), atk: g('atk'), def: g('def'), magic: g('magic'), magicRes: g('magicRes') };
   }
   // 素材1体の効率率 (Lv＋レアで決まる。雑魚=わずか / 育てた高レア=高効率)。
   function mergeEffOf(matInd) {

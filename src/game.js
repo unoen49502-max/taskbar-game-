@@ -1559,6 +1559,13 @@ class BattleScene extends Phaser.Scene {
   anchorX() { return this._anchorX != null ? this._anchorX : this.player.worldX; }
   anchorTier() { return this._anchorTier != null ? this._anchorTier : PLAYER_TIER; }
 
+  // カメラ/敵湧きの基準X。後方キャスト(magic/support)で前線仲間が居る戦闘中のみ「前線」を基準に
+  // し、戦線を画面中央へ寄せる(= 近接仲間が敵に届く距離で戦えるよう、視点と湧きを前線側へ)。
+  // 近接時・前線消失時・入退場中は player.worldX と一致(=従来挙動・回帰なし)。
+  viewAnchorX() {
+    return this.state === 'fighting' && this._casterFront ? this.anchorX() : this.player.worldX;
+  }
+
   // 隊列位置: アンカーの後方、段が深いほど離れる。戦闘中も毎フレームここへ寄せて隊列を保つ。
   allyHoldX(ally) {
     return (
@@ -1814,9 +1821,9 @@ class BattleScene extends Phaser.Scene {
   // 前方 (右) に1体湧かせる。既存の最前列のさらに前、かつプレイヤーから aheadMin 以上
   // 前方 (画面右手前〜外) に置くので、画面中央に唐突に現れず流れ込んでくる。
   spawnOneAhead() {
-    let frontX = this.player.worldX;
+    let frontX = this.viewAnchorX(); // 後方キャスト時は前線基準で前方に湧かせる (近接時は player と一致)
     for (const e of this.enemies) if (e.worldX > frontX) frontX = e.worldX;
-    const base = Math.max(this.player.worldX + SPAWN.aheadMin, frontX + SPAWN.spacing);
+    const base = Math.max(this.viewAnchorX() + SPAWN.aheadMin, frontX + SPAWN.spacing);
     const e = this.spawnEnemyAt(base + Math.random() * SPAWN.jitter);
     e.cooldown = e.interval * (0.3 + Math.random() * 0.9); // desync first strikes
     this.enemies.push(e);
@@ -1937,7 +1944,7 @@ class BattleScene extends Phaser.Scene {
       cooldown: base.cooldown,
     };
     const e = this.makeUnit({
-      worldX: this.player.worldX + SPAWN.aheadMin,
+      worldX: this.viewAnchorX() + SPAWN.aheadMin, // 後方キャスト時は前線基準 (近接時は player と一致)
       speed: MOVE.ENEMY_SPEED,
       stats,
       sprite: cfg,
@@ -3237,10 +3244,10 @@ class BattleScene extends Phaser.Scene {
 
   // Gentle trailing follow that speeds up if the player nears a screen edge.
   stepCamera(dt) {
-    const target = this.player.worldX;
-    const playerScreenX = this.worldToScreenX(this.player.worldX);
+    const target = this.viewAnchorX(); // 後方キャスト時は前線を画面中央へ (近接時は player と一致)
+    const anchorScreenX = this.worldToScreenX(target);
     const nearEdge =
-      playerScreenX < CAM.EDGE_MARGIN || playerScreenX > VIEW_W - CAM.EDGE_MARGIN;
+      anchorScreenX < CAM.EDGE_MARGIN || anchorScreenX > VIEW_W - CAM.EDGE_MARGIN;
     const speed = nearEdge ? CAM.CATCHUP_SPEED : CAM.FOLLOW_SPEED;
     const t = 1 - Math.exp(-speed * dt);
     this.cameraX += (target - this.cameraX) * t;

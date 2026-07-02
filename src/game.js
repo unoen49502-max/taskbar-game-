@@ -726,6 +726,7 @@ const CAM = {
   FOLLOW_SPEED: 3.8, // normal, gentle trailing follow
   CATCHUP_SPEED: 16.0, // emergency follow when the player nears a screen edge
   EDGE_MARGIN: 170, // px from either screen edge that triggers catch-up
+  casterPanCap: 300, // 後方キャスト時のカメラ最大パン速度(px/s)。前線入替/ステージ入場でのアンカー跳びを滑らかに(がくん防止)。近接時は無効=従来通り
   // Negative = camera starts AHEAD of the party, so the player (and pets) appear
   // at the left edge and slide in toward centre as the camera catches up.
   // screenX at spawn = START_BEHIND + VIEW_W/2  (-300 + 280 = -20, just off-left).
@@ -781,7 +782,8 @@ const SPECIAL_POS = {
   rearOffset: 96, // 前線仲間より後方へ下がる距離 (worldX)
   rearSlack: 20, // この範囲内は寄せない (小刻みに動かさない)
   rearFollow: 6, // 後方位置へのバネ追従レート (大きいほど機敏)
-  snapThreshold: 40, // アンカーが1フレームでこれ以上動いた=不連続(復帰スナップ/遷移)。高速追従せずスナップで済ませる
+  snapThreshold: 40, // アンカーが1フレームでこれ以上動いた=不連続(復帰/ステージ入場)。前進ドライバの加速だけリセット
+  glideSpeed: 210, // 後方位置への再配置の上限速度(px/s)。スナップ(一気移動)せず一定速で滑らかに戻す=がくん防止
 };
 // 昇華: caster ロールの足元リング(色のみ・追従)。★4オーラ(AURA)と同じ足元描画・可視制御に乗せる。
 const ROLE_RING = {
@@ -1581,11 +1583,14 @@ class BattleScene extends Phaser.Scene {
     const p = this.player;
     if (!this._casterFront || this.isRecoiling(p)) return;
     const targetX = this.anchorX() - SPECIAL_POS.rearOffset;
-    // 復帰/遷移でアンカーが飛んだフレームはスナップ(高速スライドしない)＋加速をリセット。
-    if (this._anchorTeleport) { p.worldX = targetX; p.moveVel = 0; return; }
     const d = targetX - p.worldX;
-    if (Math.abs(d) <= SPECIAL_POS.rearSlack) return;
-    p.worldX += d * (1 - Math.exp(-SPECIAL_POS.rearFollow * dt));
+    if (Math.abs(d) <= SPECIAL_POS.rearSlack) { p.moveVel = 0; return; }
+    // 目標へ寄せる量を上限速度でクランプ。微修正はバネでふわっと、ステージ入場/復帰などの大ジャンプは
+    // スナップ(一気移動)も高速スライドもせず一定速で滑らかに戻す(=がくん防止)。
+    const spring = d * (1 - Math.exp(-SPECIAL_POS.rearFollow * dt));
+    const cap = SPECIAL_POS.glideSpeed * dt;
+    p.worldX += Phaser.Math.Clamp(spring, -cap, cap);
+    p.moveVel = 0;
   }
 
   // 器-2b フォールバック: 前線仲間が居ないとき、プレイヤーを暫定ドライバ化して敵へ詰める
@@ -3250,7 +3255,14 @@ class BattleScene extends Phaser.Scene {
       anchorScreenX < CAM.EDGE_MARGIN || anchorScreenX > VIEW_W - CAM.EDGE_MARGIN;
     const speed = nearEdge ? CAM.CATCHUP_SPEED : CAM.FOLLOW_SPEED;
     const t = 1 - Math.exp(-speed * dt);
-    this.cameraX += (target - this.cameraX) * t;
+    let step = (target - this.cameraX) * t;
+    // 後方キャスト時はパン速度を上限でクランプ。アンカーが跳ぶ(前線入替/ステージ入場)瞬間も
+    // カメラが一定速で滑らかに追う(=がくん防止)。近接(_casterFront=null)時はクランプせず従来通り。
+    if (this._casterFront) {
+      const cap = CAM.casterPanCap * dt;
+      step = Phaser.Math.Clamp(step, -cap, cap);
+    }
+    this.cameraX += step;
     this.cameraEmergency = nearEdge;
   }
 

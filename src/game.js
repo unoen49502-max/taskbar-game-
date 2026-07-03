@@ -3176,7 +3176,7 @@ class BattleScene extends Phaser.Scene {
     // moveSpd/atkSpd/crit は味方同様 levelMul 非適用(下で従来どおり flat)。special の statMul は末尾 applyPlayerRole で適用。
     const lm = (window.Collection && window.Collection.levelMul) ? window.Collection.levelMul(lvl) : 1;
     const sc = (base) => Math.round((base || 0) * lm * PLAYER_SCALE_MUL);
-    p.maxHp = sc(PLAYER_STATS.maxHp) + pb.hp; // HP=飽和カーブ+パッシブ(装備にhp無し)
+    p.maxHp = sc(PLAYER_STATS.maxHp) + b('hp') + pb.hp; // HP=カーブ+装備(hp affix・装備-1)+パッシブ
     p.atk = sc(PLAYER_STATS.atk) + b('atk') + pb.atk;
     p.def = sc(PLAYER_STATS.def) + b('def') + pb.def;
     // ★3条件効果フラグ。てっぺき★3=防御の一部を攻撃へ還元 (派生ステ)。

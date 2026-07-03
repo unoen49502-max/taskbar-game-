@@ -38,15 +38,15 @@
     common: [0, 1], magical: [1, 1], rare: [2, 2], epic: [3, 3], legendary: [4, 4],
   };
   // affix に乗りうる9種ステータス。
-  const AFFIX_STATS = ['atk', 'def', 'magic', 'magicRes', 'moveSpd', 'atkSpd', 'critRate', 'critDmg', 'knockback'];
+  const AFFIX_STATS = ['atk', 'def', 'magic', 'magicRes', 'moveSpd', 'atkSpd', 'critRate', 'critDmg', 'knockback', 'hp'];
   const STAT_JP = {
     atk: '物攻', def: '物防', magic: '魔攻', magicRes: '魔防', moveSpd: '移動',
-    atkSpd: '攻速', critRate: 'クリ率', critDmg: 'クリ倍率', knockback: 'ノックバック',
+    atkSpd: '攻速', critRate: 'クリ率', critDmg: 'クリ倍率', knockback: 'ノックバック', hp: 'HP',
   };
   // stat ごとの素の値域 [min,max] (1段ぶん)。レアリティ係数を掛けて最終値にする。
   const AFFIX_BASE = {
     atk: [2, 5], def: [2, 5], magic: [2, 5], magicRes: [2, 5], moveSpd: [1, 3],
-    atkSpd: [1, 3], critRate: [2, 5], critDmg: [5, 15], knockback: [5, 15],
+    atkSpd: [1, 3], critRate: [2, 5], critDmg: [5, 15], knockback: [5, 15], hp: [15, 40], // hpは絶対値大(フォールバック用)
   };
   const RARITY_AFFIX_MUL = { common: 1, magical: 1.3, rare: 1.7, epic: 2.2, legendary: 3 };
   // === 案イ(装備-1): ドロップ元の敵実ステに連動して数値をスケール ===============
@@ -55,7 +55,7 @@
   // 敵実ステが無い経路(デバッグ/未指定)は BASE_RANGE/AFFIX_BASE の固定値へフォールバック。割合は全て仮値(装備-2で調整)。
   const WEAPON_BASE_FRAC = { common: 0.08, magical: 0.11, rare: 0.14, epic: 0.18, legendary: 0.22 }; // 敵atk比
   const ARMOR_BASE_FRAC = { common: 0.08, magical: 0.11, rare: 0.14, epic: 0.18, legendary: 0.22 }; // 敵def比
-  const AFFIX_FRAC = { atk: 0.05, def: 0.05, magic: 0.05, magicRes: 0.05 }; // 敵の該当ステ比(hpはコミット2で追加)
+  const AFFIX_FRAC = { atk: 0.05, def: 0.05, magic: 0.05, magicRes: 0.05, hp: 0.04 }; // 敵の該当ステ比(hpは絶対値大なので割合小さめ・仮値)
   // %表記の stat (詳細表示で末尾に % を付ける)。
   const PCT_STATS = { critRate: true, critDmg: true, knockback: true };
 

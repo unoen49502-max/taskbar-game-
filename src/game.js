@@ -459,6 +459,22 @@ const WAVE_CURVE = {
   waveHp: 0.2, waveAtk: 0.06, // 波内の強さ増(小波→大波)。atkは体数×atkで効くため控えめ
   tierHp: 0.15, tierAtk: 0.05, // 地域での強さ微増(主軸は数=ホード。atkは薄く)
 };
+// 最序盤救済(A): stage1-3 を特別に緩和(敵数/密度/atk/HP を抑制)。開始の最小パーティ(メイン+初期仲間crow_black)で
+// 理不尽死しない導入に。stage4 で本来カーブ(=係数1.0)へなだらかに合流。全係数は仮値(通しプレイで微調整)。
+const EARLY_STAGE_RELIEF = {
+  untilStage: 3, // stage<=3 が緩和対象。stage4以降は無緩和(大確定のまま)
+  atk:      { 1: 0.5,  2: 0.7,  3: 0.88 }, // 敵atk/magic(前衛が余裕でしのげる)
+  hp:       { 1: 0.6,  2: 0.78, 3: 0.9 },  // 敵HP/def/magicRes(1-2体でも薙ぎ倒せる)
+  count:    { 1: 0.55, 2: 0.72, 3: 0.88 }, // 1波の敵数(ホード密度を序盤は下げる)
+  maxAlive: { 1: 0.5,  2: 0.7,  3: 0.85 }, // 同時出現上限(1-2体に全集中しない)
+};
+// stage と軸(atk/hp/count/maxAlive)から緩和係数を返す。stage4以降・未定義軸は 1.0(=無緩和,大確定不変)。
+function stageRelief(stage, axis) {
+  const s = Math.max(1, stage | 0);
+  if (s > EARLY_STAGE_RELIEF.untilStage) return 1;
+  const tbl = EARLY_STAGE_RELIEF[axis];
+  return (tbl && tbl[s] != null) ? tbl[s] : 1;
+}
 // ステージ→波構成配列 [{count,hpScale,atkScale,maxAlive},...]。全波クリアで既存ボストリガー。
 function stageWavePlan(stage) {
   const c = WAVE_CURVE;
@@ -466,14 +482,16 @@ function stageWavePlan(stage) {
   const f = c.maxTier ? tier / c.maxTier : 0; // 0(序盤)..1(終盤)
   const nWaves = Math.round(c.wavesMin + (c.wavesMax - c.wavesMin) * f);
   const total = Math.round(c.zakoMin + (c.zakoMax - c.zakoMin) * f);
-  const maxAlive = Math.round(c.aliveMin + (c.aliveMax - c.aliveMin) * f);
+  // stage1-3 は maxAlive/count を緩和係数で抑制(密度と敵数を下げる)。stage4+ は係数1.0で不変。
+  const maxAlive = Math.max(1, Math.round((c.aliveMin + (c.aliveMax - c.aliveMin) * f) * stageRelief(stage, 'maxAlive')));
+  const countRelief = stageRelief(stage, 'count');
   let wsum = 0; const weights = [];
   for (let i = 0; i < nWaves; i++) { const w = 1 + i * c.escalate; weights.push(w); wsum += w; } // 小<...<大
   const waves = [];
   for (let i = 0; i < nWaves; i++) {
     const p = nWaves > 1 ? i / (nWaves - 1) : 0; // ステージ内の波位置 0..1
     waves.push({
-      count: Math.max(1, Math.round(total * weights[i] / wsum)),
+      count: Math.max(1, Math.round(total * weights[i] / wsum * countRelief)),
       hpScale: Math.round((1 + c.waveHp * p + c.tierHp * f) * 100) / 100,
       atkScale: Math.round((1 + c.waveAtk * p + c.tierAtk * f) * 100) / 100,
       maxAlive,
@@ -3223,8 +3241,9 @@ class BattleScene extends Phaser.Scene {
   // --- level system ---
   enemyStatsForStage() {
     const s = this.stage;
-    const growHp = 1 + LEVEL.enemyHpPerStage * (s - 1); // HP/防御系: 撃破感(据え置き)
-    const growAtk = 1 + LEVEL.enemyAtkPerStage * (s - 1); // 攻撃系: 薄く(ホードで前衛が溶けない)。HPと別軸
+    // stage1-3 は緩和係数で敵HP/atkを抑制(最小パーティで理不尽死しない)。stage4+ は係数1.0で大確定のまま不変。
+    const growHp = (1 + LEVEL.enemyHpPerStage * (s - 1)) * stageRelief(s, 'hp'); // HP/防御系: 撃破感(据え置き)
+    const growAtk = (1 + LEVEL.enemyAtkPerStage * (s - 1)) * stageRelief(s, 'atk'); // 攻撃系: 薄く(ホードで前衛が溶けない)。HPと別軸
     return {
       maxHp: Math.round(ENEMY_STATS.maxHp * growHp),
       atk: Math.max(1, Math.round(ENEMY_STATS.atk * growAtk)),

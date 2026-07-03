@@ -90,7 +90,8 @@
 - **放置リターン** → `OFFLINE`, `DROP`, `ORB_RATE`, `RARE_CROW`
 - **戦闘の手触り** → `COMBAT_CALC`, `KNOCK`, `SKILLS`, `ULT`, `BOSS`, `CRIT_DEFAULT`
 - **死にステ(反対ステ)の効き** → `COMBAT_CALC.subMul`（物理はmagic源/魔法はatk源の低倍率サブダメ。属性システムの器・第1段）
-- **属性ごとのサブダメ倍率** → `ELEMENT_DEFS[el].subMul`（game.js。攻撃者属性でサブダメだけ倍率差。neutral=1.0で第1段同一。相性/デバフ/貫通は第3段でここに拡張）
+- **属性ごとのサブダメ倍率** → `ELEMENT_DEFS[el].subMul`（game.js。攻撃者属性でサブダメだけ倍率差。neutral=1.0で第1段同一。デバフ/貫通は第3段-Bでここに拡張）
+- **属性相性(弱点/耐性)** → `ELEMENT_MATCHUP[攻撃][相手]`（game.js。サブダメのみ。炎⇔氷/闇⇔聖=1.5対立、雷→闇聖・炎氷→雷=1.2中間、他/neutral=1.0。全1.0で第2段相当=逃げ道）
 - **ロール変化(special)の強弱** → game.js `SPECIAL_DEFS[role].statMul`（乗算・仮値。magic=魔導寄り(magic↑/atk↓)・support=回復寄り(graceMul↑/maxHp・def↑/atk↓)）＋位置取りは `SPECIAL_POS`
 
 ## 未決（設計判断が要るもの・別途）

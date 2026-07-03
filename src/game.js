@@ -712,6 +712,16 @@ const ELEMENT_DEFS = {
   dark: { subMul: 1.0 },
   holy: { subMul: 1.0 },
 };
+// 属性相性(第3段-A)。ELEMENT_MATCHUP[攻撃属性][相手属性] = サブダメ倍率(仮値)。載っていない組み合わせ・
+// neutral絡みは既定 1.0。炎⇔氷=1.5(対立の弱点突き) / 闇⇔聖=1.5 / 雷→闇聖=1.2・炎氷→雷=1.2(中間)。
+const ELEMENT_MATCHUP = {
+  fire: { ice: 1.5, thunder: 1.2 },
+  ice: { fire: 1.5, thunder: 1.2 },
+  thunder: { dark: 1.2, holy: 1.2 },
+  dark: { holy: 1.5 },
+  holy: { dark: 1.5 },
+  // neutral(攻撃側/相手側とも)・上記以外は 1.0 フォールバック
+};
 
 // --- knockback physics + tempo advantage (world units / seconds) ---
 // The victim is LAUNCHED with an initial speed (impulse) and decelerates via
@@ -2505,6 +2515,10 @@ class BattleScene extends Phaser.Scene {
     // 属性倍率(第2段): 攻撃者の属性でサブダメだけスカラー倍(メインは無属性)。未定義キーは1.0。neutral=1.0で第1段と同一。
     const el = attacker.element || 'neutral';
     subDmg *= (ELEMENT_DEFS[el] && ELEMENT_DEFS[el].subMul != null) ? ELEMENT_DEFS[el].subMul : 1.0;
+    // 属性相性(第3段-A): 攻撃属性×相手属性でサブダメだけさらに倍率(弱点突き)。順序=基本サブ→subMul→相性。
+    // メインdmgには掛けない(サブのみ)。未定義/neutral絡みは1.0で第2段と同一。
+    const ve = victim.element || 'neutral';
+    subDmg *= (ELEMENT_MATCHUP[el] && ELEMENT_MATCHUP[el][ve] != null) ? ELEMENT_MATCHUP[el][ve] : 1.0;
     // ★3条件効果 (与ダメ側)。PD = パッシブ定義 (効果量は collection 側で変数管理)。メイン/サブ両方に同率で掛ける。
     const PD = window.Collection && window.Collection.PASSIVE_DEFS;
     if (PD && attacker.t3) {

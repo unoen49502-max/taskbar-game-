@@ -166,9 +166,13 @@
 
   // 金メイ友(loot)撃破時の格上ドロップ (STEP9-d): 確定で count 個、レアリティ抽選を boost 段
   // 上げて生成。9-a/9-c の makeItem を流用(レアリティ抽選だけ底上げ)。落とした装備の配列を返す。
-  function dropFromGold() {
+  function dropFromGold(opts) {
+    const o = opts || {};
     const dropped = [];
-    for (let i = 0; i < GOLD_DROP.count; i++) dropped.push(add(makeItem({ rarityBoost: GOLD_DROP.boost })));
+    // 案イ: rarityBoost(格上の"質") ＋ dropStats/stage(その帯の"数値") の両取り。独立軸なので二重取りで問題ない。
+    for (let i = 0; i < GOLD_DROP.count; i++) {
+      dropped.push(add(makeItem({ rarityBoost: GOLD_DROP.boost, dropStats: o.dropStats, stage: o.stage })));
+    }
     return dropped;
   }
 

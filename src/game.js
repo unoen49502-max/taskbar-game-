@@ -3092,7 +3092,10 @@ class BattleScene extends Phaser.Scene {
         } else if (victim.bonusType === 'loot' && window.Equipment && window.Equipment.dropFromGold) {
           // 金: 格上装備ドロップ (STEP9-d)。レアリティ抽選を1段上げた装備を複数確定ドロップ。
           this.spawnBonusPopup(dropX, dropY - 14, '格上ドロップ!', '#ffd24b');
-          const drops = window.Equipment.dropFromGold();
+          const drops = window.Equipment.dropFromGold({
+            dropStats: { atk: victim.atk, def: victim.def, magic: victim.magic, magicRes: victim.magicRes, hp: victim.maxHp },
+            stage: this.stage,
+          });
           drops.forEach((it, i) => this.spawnEquipPopup(dropX, dropY + 2 + i * 15, it));
         }
       }

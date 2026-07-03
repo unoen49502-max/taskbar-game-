@@ -477,8 +477,7 @@ const LEVEL = {
   xpPerKill: 10,
   xpBase: 20, // XP needed for level 2...
   xpStep: 10, // ...+this each subsequent level
-  hpPerLevel: 22, // player maxHP gain per level
-  atkPerLevel: 3, // player ATK gain per level
+  // (旧) hpPerLevel/atkPerLevel の線形成長は廃止。プレイヤーは味方と同じ飽和カーブ(levelMul)へ統一。
   enemyHpPerStage: 0.18, // +18% enemy HP per stage past 1
   enemyAtkPerStage: 0.18, // +18% enemy ATK/DEF per stage (999スケールで後半の脅威を確保・仮値。旧0.12)
 };
@@ -692,6 +691,7 @@ const ULT = {
 // クリティカルの既定値 (critRate/critDmg が個体に無い場合の fallback。PLAYER/ENEMY_STATS も同値)。
 const CRIT_DEFAULT = { rate: 5, dmg: 150 };
 const PLAYER_STATS = { maxHp: 100, atk: 12, def: 5, magic: 8, magicRes: 5, cooldown: 0.9, atkSpd: 12.5, critRate: 5, critDmg: 150 };
+const PLAYER_SCALE_MUL = 1.2; // プレイヤーを味方(ROLE_TEMPLATE飽和カーブ)に揃えつつ主人公らしくやや強く(仮値)。hp/atk/def/magic/magicRes に適用
 // NOTE: 敵ステは全種族一律(enemyStatsForStage でステージ倍率のみ)。種族/レアによる敵ステ差は
 // 未実装。将来「大きい敵ほど硬い」を復活させるなら ENEMY_STATS に species 倍率を掛ける形で別途検討
 // (旧 species base:{} は死にコードのため撤去済み)。
@@ -3167,16 +3167,21 @@ class BattleScene extends Phaser.Scene {
       ? window.Collection.passiveBonus(this.playerPassives)
       : { hp: 0, atk: 0, def: 0, magic: 0, magicRes: 0, moveSpd: 0, atkSpd: 0, critRate: 0, critDmg: 0, erode: 0, grace: 0, greed: 0 };
     const p = this.player;
-    p.maxHp = PLAYER_STATS.maxHp + (lvl - 1) * LEVEL.hpPerLevel + pb.hp; // HP=素+レベル+パッシブ(装備にhp無し)
-    p.atk = PLAYER_STATS.atk + (lvl - 1) * LEVEL.atkPerLevel + b('atk') + pb.atk;
-    p.def = PLAYER_STATS.def + b('def') + pb.def;
+    // プレイヤーも味方と同じ飽和カーブに統一: PLAYER_STATS(基準) × levelMul × PLAYER_SCALE_MUL → round → +装備 +パッシブ。
+    // levelMul は collection と同一関数(capMul22/levelHalf70)。hp/atk/def/magic/magicRes に適用(味方の level:true と同じ集合)。
+    // moveSpd/atkSpd/crit は味方同様 levelMul 非適用(下で従来どおり flat)。special の statMul は末尾 applyPlayerRole で適用。
+    const lm = (window.Collection && window.Collection.levelMul) ? window.Collection.levelMul(lvl) : 1;
+    const sc = (base) => Math.round((base || 0) * lm * PLAYER_SCALE_MUL);
+    p.maxHp = sc(PLAYER_STATS.maxHp) + pb.hp; // HP=飽和カーブ+パッシブ(装備にhp無し)
+    p.atk = sc(PLAYER_STATS.atk) + b('atk') + pb.atk;
+    p.def = sc(PLAYER_STATS.def) + b('def') + pb.def;
     // ★3条件効果フラグ。てっぺき★3=防御の一部を攻撃へ還元 (派生ステ)。
     p.t3 = (window.Collection && window.Collection.passiveTier3) ? window.Collection.passiveTier3(this.playerPassives) : {};
     p.t4 = (window.Collection && window.Collection.passiveTier4) ? window.Collection.passiveTier4(this.playerPassives) : {};
     const guardT3 = window.Collection && window.Collection.PASSIVE_DEFS.guard.t3;
     if (p.t3.guard && guardT3) p.atk += Math.round(p.def * guardT3.convFrac);
-    p.magic = PLAYER_STATS.magic + b('magic') + pb.magic;
-    p.magicRes = PLAYER_STATS.magicRes + b('magicRes') + pb.magicRes;
+    p.magic = sc(PLAYER_STATS.magic) + b('magic') + pb.magic;
+    p.magicRes = sc(PLAYER_STATS.magicRes) + b('magicRes') + pb.magicRes;
     p.critRate = PLAYER_STATS.critRate + b('critRate') + pb.critRate;
     p.critDmg = PLAYER_STATS.critDmg + b('critDmg') + pb.critDmg;
     // atkSpd → 攻撃間隔 (速いほど短い。素 + 装備 + パッシブ)。攻撃が速くなる = 敵を倒すのが速くなる。

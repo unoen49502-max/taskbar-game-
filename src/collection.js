@@ -1025,6 +1025,7 @@
     canRecruitByDrop, // 欠片/玉で入手できるか (進化専用種は false)
     evoLevelNeed, // 進化に必要な主体レベル (レアリティ別)
     baseStatsOf, // 素ステ (パッシブ/上乗せ抜き。UI/上限基準)
+    levelMul, // レベル飽和カーブ倍率 (プレイヤーも味方と同じカーブに乗せるため game.js が参照)
     mergeMaterialList, // 素材候補(主体以外・ロック外・編成外)の一覧 (UI)
     mergePreview, // 投入の組み合わせで 進化/強化 を事前判定 (UI)
     mergeExecute, // 合体実行 (進化 or 強化 ＋ 素材消費)

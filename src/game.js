@@ -2807,6 +2807,9 @@ class BattleScene extends Phaser.Scene {
   updateFields(dt) {
     const units = this.actors().concat(this.enemies);
     for (const u of units) if (u) u.slowMul = 1; // まず通常速度へ
+    // slow(氷・第3段-B3): 時限slowを slowMul へ相乗り(field slow と同じ変数・min でより遅い方が採用)。
+    // リセット直後に置くことで、この後 stepBattle の移動/CT計算が確実に読む(順序が命)。field 無しでも効く。
+    for (const u of units) if (u && u.statuses && u.statuses.slow) u.slowMul = Math.min(u.slowMul, u.statuses.slow.mag);
     if (!this.fields || !this.fields.length) return;
     for (let i = this.fields.length - 1; i >= 0; i--) {
       const f = this.fields[i];

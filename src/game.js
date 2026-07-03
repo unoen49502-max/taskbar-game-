@@ -700,7 +700,17 @@ const COMBAT_CALC = {
   mitK: 80, // 軽減の効き: ダメージ ×= mitK/(mitK+耐性)。耐性=mitK でダメージ半減。小さいほど防御が強い
   minFrac: 0.15, // どれだけ硬くても素ダメージのこの割合は必ず通す(完全無効化を防ぐ)
   minDamage: 1, // 最終ダメージの下限 (0ダメージを防ぐ)
-  subMul: 0.3, // 反対ステ由来サブダメの倍率(仮値)。物理攻撃はmagic源/魔法攻撃はatk源で低倍率の追加ダメ=死にステ解消。0で完全に無効(回帰確認用)。属性は次段
+  subMul: 0.3, // 反対ステ由来サブダメの倍率(仮値)。物理攻撃はmagic源/魔法攻撃はatk源で低倍率の追加ダメ=死にステ解消。0で完全に無効(回帰確認用)
+};
+// 属性定義(第2段)。今は「サブダメの属性別倍率差」だけ。相性/デバフ/防御無視/表示色は第3段でここに拡張。
+// 全て neutral 相当(subMul=1.0)なら第1段と完全に同一ダメージ(回帰)。未定義キーは 1.0 フォールバック。
+const ELEMENT_DEFS = {
+  neutral: { subMul: 1.0 },
+  fire: { subMul: 1.3 }, // 動作確認用に1つだけ差をつける(仮値・レベルデザイン送り)
+  ice: { subMul: 1.0 },
+  thunder: { subMul: 1.0 },
+  dark: { subMul: 1.0 },
+  holy: { subMul: 1.0 },
 };
 
 // --- knockback physics + tempo advantage (world units / seconds) ---
@@ -2492,6 +2502,9 @@ class BattleScene extends Phaser.Scene {
     const subResist = Math.max(0, (o.magic ? victim.def : victim.magicRes) || 0);
     const subRaw = subPower * COMBAT_CALC.subMul * mul;
     let subDmg = Math.max(subRaw * COMBAT_CALC.minFrac, subRaw * (COMBAT_CALC.mitK / (COMBAT_CALC.mitK + subResist)));
+    // 属性倍率(第2段): 攻撃者の属性でサブダメだけスカラー倍(メインは無属性)。未定義キーは1.0。neutral=1.0で第1段と同一。
+    const el = attacker.element || 'neutral';
+    subDmg *= (ELEMENT_DEFS[el] && ELEMENT_DEFS[el].subMul != null) ? ELEMENT_DEFS[el].subMul : 1.0;
     // ★3条件効果 (与ダメ側)。PD = パッシブ定義 (効果量は collection 側で変数管理)。メイン/サブ両方に同率で掛ける。
     const PD = window.Collection && window.Collection.PASSIVE_DEFS;
     if (PD && attacker.t3) {

@@ -690,7 +690,7 @@ const ULT = {
 // atkSpd は攻撃頻度ステータス。素の値 12.5 で interval=1.4-12.5*0.04=0.9秒 (従来の cooldown を保つ)。
 // クリティカルの既定値 (critRate/critDmg が個体に無い場合の fallback。PLAYER/ENEMY_STATS も同値)。
 const CRIT_DEFAULT = { rate: 5, dmg: 150 };
-const PLAYER_STATS = { maxHp: 100, atk: 12, def: 5, magic: 8, magicRes: 5, cooldown: 0.9, atkSpd: 12.5, critRate: 5, critDmg: 150 };
+const PLAYER_STATS = { maxHp: 40, atk: 13, def: 7, magic: 8, magicRes: 6, cooldown: 0.9, atkSpd: 12.5, critRate: 5, critDmg: 150 }; // 味方base相当へ(旧hp100等)。×levelMul×PLAYER_SCALE_MUL(1.2)で味方の約1.2倍。仮値
 const PLAYER_SCALE_MUL = 1.2; // プレイヤーを味方(ROLE_TEMPLATE飽和カーブ)に揃えつつ主人公らしくやや強く(仮値)。hp/atk/def/magic/magicRes に適用
 // NOTE: 敵ステは全種族一律(enemyStatsForStage でステージ倍率のみ)。種族/レアによる敵ステ差は
 // 未実装。将来「大きい敵ほど硬い」を復活させるなら ENEMY_STATS に species 倍率を掛ける形で別途検討

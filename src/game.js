@@ -447,7 +447,14 @@ const SHADOW = {
 // --- stage / map progression ---
 // 15 stages total; the map (biome) changes every 5 stages. After the last it
 // loops back to stage 1. killsToClear = foes to defeat to clear a stage.
-const STAGE = { perMap: 5, total: 15, killsToClear: 5 };
+const STAGE = { perMap: 5, total: 15, killsToClear: 5 }; // killsToClear は旧単一波の名残(ウェーブ化後は WAVE_PLAN が実クリア条件)
+// ウェーブ-1(器): 1ステージ = 複数の雑魚波 → ボス。各波 count 体を撃破しきると次波、全波クリアで既存ボストリガー発火。
+// count(波の総数)/hpScale/atkScale/maxAlive(同時上限) は全ステージ共通の固定・仮値(ウェーブ-2でステージ別カーブ＋2分ぶんに詰める)。
+const WAVE_PLAN = [
+  { count: 4, hpScale: 1.0, atkScale: 1.0, maxAlive: 3 }, // 第1波(小)
+  { count: 6, hpScale: 1.1, atkScale: 1.05, maxAlive: 4 }, // 第2波(中)
+  { count: 8, hpScale: 1.2, atkScale: 1.1, maxAlive: 5 }, // 第3波(大)
+];
 
 // --- オフライン放置精算 (閉じてた時間ぶんの報酬。上限8時間) ---
 // レートは「地域(biome)が後半ほど多い」簡易固定。全て変数管理(後で調整)。毎分あたり。
@@ -1843,27 +1850,38 @@ class BattleScene extends Phaser.Scene {
   }
 
   // 途切れない補充: 目標数に満たなければ、間隔をあけて前方から1体ずつ湧かせる。
-  // 撃破ノルマ(killsToClear)に達したら補充を止め、残りを片付けたらステージクリアへ。
+  // ウェーブ-1: WAVE_PLAN の各波を順に供給(count体撃破で次波)。全波クリアでボスを1体出す。
   maintainSpawns(dt) {
-    if (this.stageKills >= STAGE.killsToClear) {
-      // ノルマ達成 = ステージ終端。雑魚の補充は止め、ボスを1体出す。
+    // 現波の規定数(count)を撃破しきったら次波へ。余剰は繰り越し(通常0)。
+    while (this.waveIndex < WAVE_PLAN.length && this.waveKills >= WAVE_PLAN[this.waveIndex].count) {
+      this.waveKills -= WAVE_PLAN[this.waveIndex].count;
+      this.waveIndex += 1;
+      this.waveSpawned = 0; // 次波は0から湧かせ直す
+    }
+    // 全波クリア = ステージ終端。雑魚の補充は止め、ボスを1体出す(既存フロー)。
+    if (this.waveIndex >= WAVE_PLAN.length) {
       if (!this.boss && !this.bossDefeated) this.spawnBoss();
       return;
     }
+    const wave = WAVE_PLAN[this.waveIndex];
+    // 現波の count 体まで湧かせる。湧かせ切ったら供給停止(残りを倒すと上で次波へ)。
+    if (this.waveSpawned >= wave.count) return;
     this.spawnTimer = (this.spawnTimer || 0) - dt;
-    if (this.enemies.length >= this.targetEnemyCount()) return;
+    const maxAlive = wave.maxAlive || this.targetEnemyCount(); // 同時上限は波定義から(未指定は従来式)
+    if (this.enemies.length >= maxAlive) return;
     if (this.spawnTimer > 0) return;
     this.spawnTimer = SPAWN.intervalMs / 1000;
-    this.spawnOneAhead();
+    this.spawnOneAhead(wave); // 現波の強さ倍率を渡す
+    this.waveSpawned += 1;
   }
 
   // 前方 (右) に1体湧かせる。既存の最前列のさらに前、かつプレイヤーから aheadMin 以上
   // 前方 (画面右手前〜外) に置くので、画面中央に唐突に現れず流れ込んでくる。
-  spawnOneAhead() {
+  spawnOneAhead(wave) {
     let frontX = this.viewAnchorX(); // 後方キャスト時は前線基準で前方に湧かせる (近接時は player と一致)
     for (const e of this.enemies) if (e.worldX > frontX) frontX = e.worldX;
     const base = Math.max(this.viewAnchorX() + SPAWN.aheadMin, frontX + SPAWN.spacing);
-    const e = this.spawnEnemyAt(base + Math.random() * SPAWN.jitter);
+    const e = this.spawnEnemyAt(base + Math.random() * SPAWN.jitter, wave); // wave=現波の強さ倍率(省略可)
     e.cooldown = e.interval * (0.3 + Math.random() * 0.9); // desync first strikes
     this.enemies.push(e);
   }
@@ -1884,16 +1902,25 @@ class BattleScene extends Phaser.Scene {
   }
 
   // spawn a stage-scaled foe of the picked species at worldX
-  spawnEnemyAt(worldX) {
+  spawnEnemyAt(worldX, wave) {
     const id = this.pickEnemyId();
     const cfg = SPRITES[id] || SPRITES.accmarl;
     if (window.Collection && window.Collection.markSeen) window.Collection.markSeen(id); // 図鑑解禁
     // メイ友 are 1.3x larger in the 自宅 map only
     const scaleMul = id.indexOf('crow_') === 0 && this.mapIndex === 12 ? MEIYU_HOME_SCALE : 1;
+    const stats = this.enemyStatsForStage();
+    if (wave) { // ウェーブ-1: 波ごとの強さ倍率 (hpScale=HP/防御系, atkScale=攻撃系)
+      const hs = wave.hpScale || 1, as = wave.atkScale || 1;
+      stats.maxHp = Math.round(stats.maxHp * hs);
+      stats.def = Math.round(stats.def * hs);
+      stats.magicRes = Math.round(stats.magicRes * hs);
+      stats.atk = Math.max(1, Math.round(stats.atk * as));
+      stats.magic = Math.max(1, Math.round(stats.magic * as));
+    }
     const e = this.makeUnit({
       worldX,
       speed: MOVE.ENEMY_SPEED,
-      stats: this.enemyStatsForStage(),
+      stats,
       sprite: cfg,
       facing: -1,
       attackRange: cfg.range || MOVE.ATTACK_RANGE,
@@ -3057,6 +3084,7 @@ class BattleScene extends Phaser.Scene {
       // foe down: count it, drop a カケラ (or rarely a 玉), remove from the wave
       this.defeated += 1;
       this.stageKills += 1;
+      if (!victim.isBoss) this.waveKills += 1; // ウェーブ-1: 現波の撃破数(ボスは波に含めない)。maintainSpawnsが次波/ボスへ進める
       const dropX = this.worldToScreenX(victim.worldX);
       const dropY = SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale;
       const foeId = victim.speciesId;
@@ -3304,6 +3332,9 @@ class BattleScene extends Phaser.Scene {
     this.clearFields(); // 残エリアを掃除
     this.spawnTimer = 0; // 即座に補充開始 (maintainSpawns が前方を満たす)
     this.bossDefeated = false; // 新ステージ: ボスを再び出せるように
+    this.waveIndex = 0; // ウェーブ-1: 現在の波(0..WAVE_PLAN.length)。length到達=全波クリア→ボス
+    this.waveKills = 0; // 現波の撃破数 (count 到達で次波へ)
+    this.waveSpawned = 0; // 現波で湧かせた数 (count まで湧かせたら供給停止し残りを倒すのを待つ)
     this.hideBossBar();
     // clear any leftover recoil so the run starts clean
     this.player.vx = 0;

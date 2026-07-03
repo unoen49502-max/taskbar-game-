@@ -456,8 +456,8 @@ const WAVE_CURVE = {
   zakoMin: 45, zakoMax: 110, // 1ステージ雑魚総数 序盤45→終盤110(~2分ぶん・仮)
   aliveMin: 8, aliveMax: 18, // 同時上限(密度=わちゃわちゃ)。序盤8→終盤18。負荷は60体でも一定なので余裕(実測)
   escalate: 0.6, // 波ごとの敵数の増分重み(小<中<大の緩急)
-  waveHp: 0.2, waveAtk: 0.1, // 波内の強さ増(小波→大波)
-  tierHp: 0.15, tierAtk: 0.1, // 地域での強さ微増(主軸は数=ホード)
+  waveHp: 0.2, waveAtk: 0.06, // 波内の強さ増(小波→大波)。atkは体数×atkで効くため控えめ
+  tierHp: 0.15, tierAtk: 0.05, // 地域での強さ微増(主軸は数=ホード。atkは薄く)
 };
 // ステージ→波構成配列 [{count,hpScale,atkScale,maxAlive},...]。全波クリアで既存ボストリガー。
 function stageWavePlan(stage) {
@@ -511,8 +511,8 @@ const LEVEL = {
   xpBase: 20, // XP needed for level 2...
   xpStep: 10, // ...+this each subsequent level
   // (旧) hpPerLevel/atkPerLevel の線形成長は廃止。プレイヤーは味方と同じ飽和カーブ(levelMul)へ統一。
-  enemyHpPerStage: 0.18, // +18% enemy HP per stage past 1
-  enemyAtkPerStage: 0.18, // +18% enemy ATK/DEF per stage (999スケールで後半の脅威を確保・仮値。旧0.12)
+  enemyHpPerStage: 0.18, // +18% enemy HP/DEF per stage (撃破感=味→敵ttk維持・据え置き)
+  enemyAtkPerStage: 0.10, // 攻撃系のみの緩い伸び(ホードで前衛が溶けない=atk薄く。HPと別軸・仮値。旧0.18)
 };
 const LEVEL_CAP = 99; // プレイヤーのレベル上限。collection.js LEVEL_CAP(味方個体) と同値で運用
 
@@ -641,7 +641,7 @@ const COMBAT = {
 const BOSS = {
   hpMul: 10, // HP倍率(2分ステージの山場; 雑魚は軽いぶんボスで手応え。旧6・仮値)
   hpMulPerTier: 2, // 地域深度ごとにHP倍率+この値(後半ステージのボスほど硬い)。実効=hpMul+tier*this
-  atkMul: 1.8, // 攻撃力倍率(理不尽死を避けるため据え置き=硬いが痛すぎない)
+  atkMul: 4.0, // 攻撃力倍率。雑魚atk down(base16→6)を補い、ボスは手応えを維持(単体なので群れ集中死にならない・仮値。旧1.8)
   scale: 1.5, // サイズ倍率 (大柄ベースは窓に収まりきらないので少しはみ出しを許容して拡大)
   topMargin: -24, // 頭頂の許容上限 (負=画面上端より上にこれだけはみ出してよい)。HPバー/上端と
   // 多少被ってよい前提にし、元から大きいボスもちゃんと拡大されるようにする
@@ -729,7 +729,7 @@ const PLAYER_SCALE_MUL = 1.2; // プレイヤーを味方(ROLE_TEMPLATE飽和カ
 // NOTE: 敵ステは全種族一律(enemyStatsForStage でステージ倍率のみ)。種族/レアによる敵ステ差は
 // 未実装。将来「大きい敵ほど硬い」を復活させるなら ENEMY_STATS に species 倍率を掛ける形で別途検討
 // (旧 species base:{} は死にコードのため撤去済み)。
-const ENEMY_STATS = { maxHp: 70, atk: 16, def: 8, magic: 16, magicRes: 8, cooldown: 1.1, critRate: 5, critDmg: 150 }; // 999スケール追従(仮値)。旧 hp44/atk8/def4/magic8/mres4
+const ENEMY_STATS = { maxHp: 70, atk: 6, def: 8, magic: 6, magicRes: 8, cooldown: 1.1, critRate: 5, critDmg: 150 }; // atk/magic を約1/3へ(ホード=前衛が溶けない・仮値。旧atk16/magic16)。HP/def据え置き=撃破感
 // ダメージ計算の集約パラメータ(物理/魔法共通の軽減カーブ)。装備STEPではここに affix を乗せる。
 const COMBAT_CALC = {
   mitK: 80, // 軽減の効き: ダメージ ×= mitK/(mitK+耐性)。耐性=mitK でダメージ半減。小さいほど防御が強い
@@ -3203,13 +3203,14 @@ class BattleScene extends Phaser.Scene {
   // --- level system ---
   enemyStatsForStage() {
     const s = this.stage;
-    const grow = 1 + LEVEL.enemyAtkPerStage * (s - 1); // 攻撃系/防御系はステージで底上げ
+    const growHp = 1 + LEVEL.enemyHpPerStage * (s - 1); // HP/防御系: 撃破感(据え置き)
+    const growAtk = 1 + LEVEL.enemyAtkPerStage * (s - 1); // 攻撃系: 薄く(ホードで前衛が溶けない)。HPと別軸
     return {
-      maxHp: Math.round(ENEMY_STATS.maxHp * (1 + LEVEL.enemyHpPerStage * (s - 1))),
-      atk: Math.max(1, Math.round(ENEMY_STATS.atk * grow)),
-      def: Math.round(ENEMY_STATS.def * grow),
-      magic: Math.max(1, Math.round(ENEMY_STATS.magic * grow)),
-      magicRes: Math.round(ENEMY_STATS.magicRes * grow),
+      maxHp: Math.round(ENEMY_STATS.maxHp * growHp),
+      atk: Math.max(1, Math.round(ENEMY_STATS.atk * growAtk)),
+      def: Math.round(ENEMY_STATS.def * growHp), // 防御はHP側(撃破感=味→敵ttk維持)
+      magic: Math.max(1, Math.round(ENEMY_STATS.magic * growAtk)),
+      magicRes: Math.round(ENEMY_STATS.magicRes * growHp),
       critRate: ENEMY_STATS.critRate,
       critDmg: ENEMY_STATS.critDmg,
       cooldown: ENEMY_STATS.cooldown,

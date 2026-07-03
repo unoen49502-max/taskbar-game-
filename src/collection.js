@@ -142,6 +142,7 @@
     xpExp: 1.5, // 必要経験値の伸び (level^xpExp で増える)
   };
   const EXP = { base: 5, perRarity: 6 }; // 敵1体の付与経験値 = base + rarity*perRarity
+  const LEVEL_CAP = 99; // レベル上限 (味方個体・プレイヤー共通)。※game.js 側も同値で参照
 
   // === パッシブ (STEP8-a: 器＋段1〜2の数値効果) ================================
   // 各個体のパッシブ4枠に入る「系統＋段(1/2)」。8系統。段2は段1より強い。加算値/倍率は
@@ -577,13 +578,15 @@
   // 個体に経験値を与え、必要なだけレベルアップする。上がったレベル数を返す。
   function gainExp(ind, amount) {
     if (!ind || amount <= 0) return 0;
+    if ((ind.level || 1) >= LEVEL_CAP) { ind.xp = 0; return 0; } // Lv99上限: これ以上は上がらず余剰も貯めない
     ind.xp += amount;
     let gained = 0;
-    while (ind.xp >= xpNeed(ind.level)) {
+    while (ind.level < LEVEL_CAP && ind.xp >= xpNeed(ind.level)) {
       ind.xp -= xpNeed(ind.level);
       ind.level += 1;
       gained += 1;
     }
+    if (ind.level >= LEVEL_CAP) ind.xp = 0; // 上限到達時は余剰経験値を捨ててバーを空に
     return gained;
   }
   // 編成中の全個体に経験値を分配。レベルアップした個体の uid 配列を返す (戦闘側で
@@ -971,7 +974,7 @@
       individuals.push({
         uid: i.uid, num: i.num, speciesId: i.speciesId,
         ivs: Object.assign({ hp: 1, atk: 1, def: 1, spd: 1 }, i.ivs || {}),
-        rank: i.rank || '並', level: i.level || 1, xp: i.xp || 0, skillStage: i.skillStage || 1,
+        rank: i.rank || '並', level: Math.min(LEVEL_CAP, i.level || 1), xp: i.xp || 0, skillStage: i.skillStage || 1, // Lv99超の旧セーブは99へクランプ
         passives: normalizePassives(i.passives), // 旧4枠形式も pool 形式へ正規化して取り込む
         bonus: Object.assign({}, i.bonus || {}), // 合体の恒久上乗せ (9-d。旧セーブは空)
         locked: !!i.locked,
@@ -999,6 +1002,7 @@
     SPECIES,
     DROP,
     PARTY_MAX,
+    LEVEL_CAP, // レベル上限99 (game.js のプレイヤーLvキャップと共有)
     FAMILIES, // family の正規18系統 (enum)
     ROLES,
     BOXES,

@@ -482,6 +482,7 @@ const LEVEL = {
   enemyHpPerStage: 0.18, // +18% enemy HP per stage past 1
   enemyAtkPerStage: 0.18, // +18% enemy ATK/DEF per stage (999スケールで後半の脅威を確保・仮値。旧0.12)
 };
+const LEVEL_CAP = 99; // プレイヤーのレベル上限。collection.js LEVEL_CAP(味方個体) と同値で運用
 
 // Parallax maps. The sky layer is omitted (band top stays see-through). Each map
 // is zoomed (scale) and cropped from cropTop (top of the far content) down to
@@ -863,7 +864,7 @@ class BattleScene extends Phaser.Scene {
     this.stageKills = (restored && restored.stageKills) || 0;
     this.loopStage = false; // farm mode: replay the current stage instead of advancing
     this.debugMode = false; // debug: invincible + 3-hit kills + all stages unlocked
-    this.level = (restored && restored.level) || 1;
+    this.level = Math.min(LEVEL_CAP, (restored && restored.level) || 1); // Lv99超の旧セーブはクランプ
     this.xp = (restored && restored.xp) || 0;
     this.bgTime = 0; // animation clock for live scenery (lava/ocean)
     this.elapsedSec = 0; // real-time clock for map_2/3 anims (init before first draw)
@@ -3254,13 +3255,15 @@ class BattleScene extends Phaser.Scene {
   }
 
   gainXp(n) {
+    if (this.level >= LEVEL_CAP) { this.xp = 0; return; } // Lv99上限: これ以上は上がらず余剰も貯めない
     this.xp += n;
     let leveled = false;
-    while (this.xp >= this.xpToNext()) {
+    while (this.level < LEVEL_CAP && this.xp >= this.xpToNext()) {
       this.xp -= this.xpToNext();
       this.level += 1;
       leveled = true;
     }
+    if (this.level >= LEVEL_CAP) this.xp = 0; // 上限到達時は余剰経験値を捨ててバーを空に
     if (leveled) {
       this.applyPlayerStats(true);
       this.showBanner('LEVEL UP!  Lv ' + this.level);

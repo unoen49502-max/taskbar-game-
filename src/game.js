@@ -2533,16 +2533,20 @@ class BattleScene extends Phaser.Scene {
     if (this.debugMode && victim === this.player) return null; // プレイヤー無敵
     if (this.debugMode && attacker === this.player) return { dmg: Math.ceil(victim.maxHp / 3), subDmg: 0, crit: false };
     const mul = o.mul || 1;
-    // 系統で参照ステータスを切り替え: 物理=atk/def, 魔法=magic/magicRes
+    // 魔防ダウン(第3段-B3): victim に mres 状態があれば magicRes を mag 倍(例0.7=3割ダウン)。magicRes を読む
+    // 全ダメージ(メイン魔法・物理主のサブ)に一貫適用。def(物理耐性)には効かない。B1貫通とは乗算で一本化。
+    const mresMul = (victim.statuses && victim.statuses.mres) ? victim.statuses.mres.mag : 1;
+    const effMagicRes = Math.max(0, (victim.magicRes || 0) * mresMul);
+    // 系統で参照ステータスを切り替え: 物理=atk/def, 魔法=magic/magicRes(魔防ダウン反映)
     const power = (o.magic ? (attacker.magic != null ? attacker.magic : attacker.atk) : attacker.atk) || 1;
-    const resist = Math.max(0, (o.magic ? victim.magicRes : victim.def) || 0);
+    const resist = o.magic ? effMagicRes : Math.max(0, victim.def || 0);
     const raw = power * mul;
     // 軽減カーブ: 耐性が高いほど通りにくいが、最低 minFrac は必ず通す(完全無効化を防ぐ)
     let dmg = Math.max(raw * COMBAT_CALC.minFrac, raw * (COMBAT_CALC.mitK / (COMBAT_CALC.mitK + resist)));
     // サブダメージ(無属性・器 第1段): 主攻撃の「反対ステ」を源にした低倍率ダメージ=死にステ解消。
     // 物理攻撃→magic源/magicRes減衰、魔法攻撃→atk源/def減衰。減衰カーブ・技倍率はメインと共通。属性は次段。
     const subPower = Math.max(0, (o.magic ? attacker.atk : attacker.magic) || 0);
-    const subResist = Math.max(0, (o.magic ? victim.def : victim.magicRes) || 0);
+    const subResist = o.magic ? Math.max(0, victim.def || 0) : effMagicRes; // 物理主のサブは magicRes 側=魔防ダウン反映
     const subRaw = subPower * COMBAT_CALC.subMul * mul;
     // 貫通(第3段-B1): 攻撃属性でサブの防御減衰の"入力(耐性)"だけ下げる。dark=完全無視/thunder=半分。倍率とは独立軸。
     // メインdmgの減衰・applyHitの被ダメパッシブは不変(闇でもてっぺき等は効く仕様)。

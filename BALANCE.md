@@ -93,7 +93,10 @@
 - **属性ごとのサブダメ倍率** → `ELEMENT_DEFS[el].subMul`（game.js。攻撃者属性でサブダメだけ倍率差。neutral=1.0で第1段同一。デバフ/貫通は第3段-Bでここに拡張）
 - **属性相性(弱点/耐性)** → `ELEMENT_MATCHUP[攻撃][相手]`（game.js。サブダメのみ。炎⇔氷/闇⇔聖=1.5対立、雷→闇聖・炎氷→雷=1.2中間、他/neutral=1.0。全1.0で第2段相当=逃げ道）
 - **属性の防御貫通** → `ELEMENT_DEFS[el].resistIgnore`（game.js。サブダメの防御減衰の入力(耐性)を何割無視するか。闇=1.0完全無視/雷=0.5半減/他=0。倍率とは独立軸。applyHitの被ダメパッシブは不変。全0で第3段-A相当=逃げ道）
-- **属性の状態異常(付与)** → `ELEMENT_DEFS[el].status = {key,dur,mag}`（game.js。命中時に確定付与。炎=burn/氷=slow/聖=mres、雷闇neutralは無し。dur/mag仮値。器=B2、効果の中身=B3。unit.statuses＋tickStatuses）
+- **属性の状態異常** → `ELEMENT_DEFS[el].status = {key,dur,mag}`（game.js。命中時に確定付与・リフレッシュ。dur/mag仮値。器=unit.statuses＋tickStatuses）
+  - **burn**(炎, mag=毎秒ダメ): 素通しDoT（防御/相性/被ダメパッシブ無視）。tickStatuses
+  - **slow**(氷, mag=slowMul目標): 移動/攻撃速度ダウン。updateFieldsでslowMulへ相乗り(field slowとmin)
+  - **mres**(聖, mag=magicRes倍率): 魔防ダウン。computeHitでeffMagicRes=magicRes×mag（メイン魔法/サブ両方・B1貫通と乗算一本化）
 - **ロール変化(special)の強弱** → game.js `SPECIAL_DEFS[role].statMul`（乗算・仮値。magic=魔導寄り(magic↑/atk↓)・support=回復寄り(graceMul↑/maxHp・def↑/atk↓)）＋位置取りは `SPECIAL_POS`
 
 ## 未決（設計判断が要るもの・別途）

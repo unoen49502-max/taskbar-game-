@@ -480,7 +480,7 @@ const LEVEL = {
   hpPerLevel: 22, // player maxHP gain per level
   atkPerLevel: 3, // player ATK gain per level
   enemyHpPerStage: 0.18, // +18% enemy HP per stage past 1
-  enemyAtkPerStage: 0.12, // +12% enemy ATK per stage past 1
+  enemyAtkPerStage: 0.18, // +18% enemy ATK/DEF per stage (999スケールで後半の脅威を確保・仮値。旧0.12)
 };
 
 // Parallax maps. The sky layer is omitted (band top stays see-through). Each map
@@ -694,7 +694,7 @@ const PLAYER_STATS = { maxHp: 100, atk: 12, def: 5, magic: 8, magicRes: 5, coold
 // NOTE: 敵ステは全種族一律(enemyStatsForStage でステージ倍率のみ)。種族/レアによる敵ステ差は
 // 未実装。将来「大きい敵ほど硬い」を復活させるなら ENEMY_STATS に species 倍率を掛ける形で別途検討
 // (旧 species base:{} は死にコードのため撤去済み)。
-const ENEMY_STATS = { maxHp: 44, atk: 8, def: 4, magic: 8, magicRes: 4, cooldown: 1.1, critRate: 5, critDmg: 150 };
+const ENEMY_STATS = { maxHp: 70, atk: 16, def: 8, magic: 16, magicRes: 8, cooldown: 1.1, critRate: 5, critDmg: 150 }; // 999スケール追従(仮値)。旧 hp44/atk8/def4/magic8/mres4
 // ダメージ計算の集約パラメータ(物理/魔法共通の軽減カーブ)。装備STEPではここに affix を乗せる。
 const COMBAT_CALC = {
   mitK: 80, // 軽減の効き: ダメージ ×= mitK/(mitK+耐性)。耐性=mitK でダメージ半減。小さいほど防御が強い

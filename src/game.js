@@ -3105,7 +3105,11 @@ class BattleScene extends Phaser.Scene {
       // 装備ドロップ (STEP9-a): 通常敵のみ一定確率で1個。ボーナス敵(金=格上ドロップ/銀=経験値)は
       // 上で個別処理済みなので通常ドロップは回さない。
       if (!victim.isBonusEnemy && window.Equipment && window.Equipment.rollAndAddDrop) {
-        const item = window.Equipment.rollAndAddDrop();
+        // 案イ: ドロップ元の敵実ステ(ステージ倍率済み)を渡し、装備数値をその帯に連動スケール
+        const item = window.Equipment.rollAndAddDrop({
+          dropStats: { atk: victim.atk, def: victim.def, magic: victim.magic, magicRes: victim.magicRes, hp: victim.maxHp },
+          stage: this.stage,
+        });
         if (item) this.spawnEquipPopup(dropX, dropY, item);
       }
       if (victim.isBoss) { // ボス撃破: 専用バーを消し、ステージクリアへ進めるよう記録

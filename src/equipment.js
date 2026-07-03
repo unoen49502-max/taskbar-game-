@@ -49,6 +49,13 @@
     atkSpd: [1, 3], critRate: [2, 5], critDmg: [5, 15], knockback: [5, 15],
   };
   const RARITY_AFFIX_MUL = { common: 1, magical: 1.3, rare: 1.7, epic: 2.2, legendary: 3 };
+  // === 案イ(装備-1): ドロップ元の敵実ステに連動して数値をスケール ===============
+  // 基礎値 = 敵の該当ステ × *_BASE_FRAC[rarity]。affix値(atk/def/magic/magicRes/hp) = 敵の該当ステ ×
+  // AFFIX_FRAC[stat] × RARITY_AFFIX_MUL[rarity]。moveSpd/atkSpd/crit系は非連動(従来 AFFIX_BASE)。
+  // 敵実ステが無い経路(デバッグ/未指定)は BASE_RANGE/AFFIX_BASE の固定値へフォールバック。割合は全て仮値(装備-2で調整)。
+  const WEAPON_BASE_FRAC = { common: 0.08, magical: 0.11, rare: 0.14, epic: 0.18, legendary: 0.22 }; // 敵atk比
+  const ARMOR_BASE_FRAC = { common: 0.08, magical: 0.11, rare: 0.14, epic: 0.18, legendary: 0.22 }; // 敵def比
+  const AFFIX_FRAC = { atk: 0.05, def: 0.05, magic: 0.05, magicRes: 0.05 }; // 敵の該当ステ比(hpはコミット2で追加)
   // %表記の stat (詳細表示で末尾に % を付ける)。
   const PCT_STATS = { critRate: true, critDmg: true, knockback: true };
 
@@ -85,15 +92,22 @@
     return RARITIES[idx];
   }
 
-  // affix を1本生成 (stat 抽選 → レアリティ係数込みで value 生成)。
-  function makeAffix(rarity, used) {
+  // affix を1本生成 (stat 抽選 → value 生成)。dropStats(敵実ステ)があり AFFIX_FRAC 対象statなら
+  // 敵実ステ連動でスケール、それ以外(moveSpd/atkSpd/crit系・未指定)は従来の AFFIX_BASE 固定レンジ。
+  function makeAffix(rarity, used, dropStats) {
     const pool = AFFIX_STATS.filter((s) => !used[s]); // 同じ stat の重複は避ける
     if (!pool.length) return null;
     const stat = pick(pool);
     used[stat] = true;
-    const [lo, hi] = AFFIX_BASE[stat];
     const mul = RARITY_AFFIX_MUL[rarity] || 1;
-    const value = Math.max(1, Math.round(ri(lo, hi) * mul));
+    const es = dropStats ? dropStats[stat] : null; // 敵の該当ステ (atk/def/magic/magicRes/hp)
+    let value;
+    if (es != null && AFFIX_FRAC[stat] != null) {
+      value = Math.max(1, Math.round(es * AFFIX_FRAC[stat] * mul)); // 案イ: 敵実ステ連動
+    } else {
+      const [lo, hi] = AFFIX_BASE[stat]; // 非連動stat/フォールバック
+      value = Math.max(1, Math.round(ri(lo, hi) * mul));
+    }
     return { stat, value };
   }
 
@@ -102,12 +116,18 @@
     const o = opts || {};
     const slot = o.slot || pick(SLOTS);
     const rarity = o.rarity || rollRarity(o.rarityBoost || 0); // rarityBoost=格上げ段数(金ドロップ用)
+    const ds = o.dropStats || null; // 案イ: 敵実ステ(数値スケールの基準)。未指定なら固定値へフォールバック
     // base: weapon=atk / armor=def。accessory は base なし({})。
     const base = {};
     const mainKey = SLOT_MAIN[slot];
     if (mainKey) {
-      const [lo, hi] = BASE_RANGE[rarity];
-      base[mainKey] = ri(lo, hi);
+      const fracTbl = slot === 'weapon' ? WEAPON_BASE_FRAC : ARMOR_BASE_FRAC;
+      if (ds && ds[mainKey] != null && fracTbl[rarity] != null) {
+        base[mainKey] = Math.max(1, Math.round(ds[mainKey] * fracTbl[rarity])); // 案イ: 敵実ステ連動
+      } else {
+        const [lo, hi] = BASE_RANGE[rarity];
+        base[mainKey] = ri(lo, hi); // フォールバック(従来固定値)
+      }
     }
     // affixes: レアリティ別本数ぶん。重複 stat は避ける。
     const [clo, chi] = AFFIX_COUNT[rarity];
@@ -115,7 +135,7 @@
     const used = {};
     const affixes = [];
     for (let i = 0; i < n; i++) {
-      const a = makeAffix(rarity, used);
+      const a = makeAffix(rarity, used, ds);
       if (a) affixes.push(a);
     }
     return {
@@ -124,6 +144,7 @@
       name: RARITY_JP[rarity] + 'の' + SLOT_NOUN[slot], // 例: レアの盾
       rarity,
       icon: slot + '_' + rarity, // 仮アイコン参照キー (assets/equipment/<key>.png)
+      ilvl: o.stage != null ? o.stage : (o.ilvl != null ? o.ilvl : 0), // 案イ: ドロップ帯(数値の基準/表示/変換価値)
       base, // {atk:N} / {def:N} / {} (accessory)
       affixes, // [{stat, value}]
       special: null, // 特殊効果スロット (今は器のみ。将来アクセのロール変化等)

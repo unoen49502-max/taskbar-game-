@@ -706,12 +706,13 @@ const COMBAT_CALC = {
 // 全て neutral 相当(subMul=1.0)なら第1段と完全に同一ダメージ(回帰)。未定義キーは 1.0 フォールバック。
 const ELEMENT_DEFS = {
   // resistIgnore(第3段-B1): サブダメの防御減衰で耐性を何割無視するか(0=通常/1.0=完全無視)。未指定=0。仮値。
+  // status(第3段-B2): 命中時に相手へ付与する状態異常 {key,dur,mag}。効果の中身はB3(mag の意味もB3で確定)。dur/mag仮値。
   neutral: { subMul: 1.0 },
-  fire: { subMul: 1.3 }, // 動作確認用に1つだけ差をつける(仮値・レベルデザイン送り)
-  ice: { subMul: 1.0 },
-  thunder: { subMul: 1.0, resistIgnore: 0.5 }, // 雷: 耐性を半分無視(軽い貫通)
-  dark: { subMul: 1.0, resistIgnore: 1.0 }, // 闇: 防御減衰を完全無視(subResist=0で素の威力)
-  holy: { subMul: 1.0 },
+  fire: { subMul: 1.3, status: { key: 'burn', dur: 3, mag: 4 } }, // 炎: 燃焼(DoT)。mag=毎秒ダメ(仮)
+  ice: { subMul: 1.0, status: { key: 'slow', dur: 2.5, mag: 0.6 } }, // 氷: 鈍足。mag=slowMul目標(仮)
+  thunder: { subMul: 1.0, resistIgnore: 0.5 }, // 雷: 耐性を半分無視(軽い貫通)。状態異常なし
+  dark: { subMul: 1.0, resistIgnore: 1.0 }, // 闇: 防御減衰を完全無視(subResist=0で素の威力)。状態異常なし
+  holy: { subMul: 1.0, status: { key: 'mres', dur: 3, mag: 0.7 } }, // 聖: 魔防ダウン。mag=magicRes倍率(仮)
 };
 // 属性相性(第3段-A)。ELEMENT_MATCHUP[攻撃属性][相手属性] = サブダメ倍率(仮値)。載っていない組み合わせ・
 // neutral絡みは既定 1.0。炎⇔氷=1.5(対立の弱点突き) / 闇⇔聖=1.5 / 雷→闇聖=1.2・炎氷→雷=1.2(中間)。
@@ -2583,6 +2584,11 @@ class BattleScene extends Phaser.Scene {
     // サブは被ダメ側パッシブ適用後、HP適用の直前でメインと合算(別変数のまま運び、次段で貫通/軽減対象外に拡張できる)。
     const total = dmg + subDmg;
     victim.hp -= total;
+    // 属性→状態異常の付与(第3段-B2): 命中したら攻撃者属性に応じて確定付与。key付与のみで効果はB3。
+    // neutral/雷/闇は status 未設定=付与なし(雷闇はB1の貫通が個性)。プレイヤーはneutral固定なので現状付かない。
+    const ae = attacker.element;
+    const stDef = ae && ELEMENT_DEFS[ae] && ELEMENT_DEFS[ae].status;
+    if (stDef) this.applyStatus(victim, stDef.key, stDef.dur, stDef.mag);
     this.flash(victim.sprite, crit ? 0xffe066 : (mitigated ? 0x66aaff : 0xff6666)); // クリ=黄 / 軽減=青 / 通常=赤
     if (crit) this.spawnCritPopup(victim, total); // クリだけダメージ数字を大きく表示(サブ込みの合計)
     victim.hurtTime = HURT.duration;

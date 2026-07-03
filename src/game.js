@@ -482,6 +482,15 @@ function stageWavePlan(stage) {
   return waves;
 }
 
+// 解禁カーブ(grind-gate想定Lv): ノーマル1周=45ステージで stage1→Lv1 / stage45→Lv99 を前傾指数で結ぶ。
+// 各ステージの「敵と噛み合う想定Lv」の基準・進行の目安。exp小=前傾強(序盤サクサク)。^0.5=序盤テンポ・後半じっくり。
+const UNLOCK_CURVE = { exp: 0.5, stages: 45, maxLv: 99 };
+function unlockLvForStage(stage) {
+  const c = UNLOCK_CURVE;
+  const p = Math.max(0, Math.min(1, (Math.max(1, stage) - 1) / (c.stages - 1)));
+  return Math.max(1, Math.round(1 + (c.maxLv - 1) * Math.pow(p, c.exp)));
+}
+
 // --- オフライン放置精算 (閉じてた時間ぶんの報酬。上限8時間) ---
 // レートは「地域(biome)が後半ほど多い」簡易固定。全て変数管理(後で調整)。毎分あたり。
 const OFFLINE = {
@@ -3216,6 +3225,9 @@ class BattleScene extends Phaser.Scene {
       cooldown: ENEMY_STATS.cooldown,
     };
   }
+
+  // 解禁カーブの想定Lv(grind-gate基準・進行目安)。省略時は現ステージ。敵スケール調整/UIの基準に使う。
+  unlockLv(stage) { return unlockLvForStage(stage == null ? this.stage : stage); }
 
   xpToNext() {
     return LEVEL.xpBase + (this.level - 1) * LEVEL.xpStep;

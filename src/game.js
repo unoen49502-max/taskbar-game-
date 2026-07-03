@@ -338,8 +338,9 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
     outline: THIN_OUTLINE_IDS.has(id) ? THIN_OUTLINE : DEFAULT_OUTLINE,
     anims,
   };
-  // make every enemy collectible: register it as a species (rarity/stats derived
-  // from its range so bigger foes are rarer + tankier)
+  // make every enemy collectible: register it as a species. rarity は range 由来
+  // (大きい敵ほど高レア=収集価値が高い)。ただし戦闘ステは種族非依存で ENEMY_STATS 一律
+  // (種族/レアによる敵ステ差は未実装。将来は enemyStatsForStage 側で倍率化=別TASK)。
   if (window.Collection && window.Collection.registerSpecies) {
     // 基本は range から自動算出、RARITY_OVERRIDE に指定があればそれを優先
     const rarity = RARITY_OVERRIDE[id] != null
@@ -351,8 +352,6 @@ for (const [id, name, scale, range] of ENEMY_DEF) {
       sprite: id,
       rarity,
       shardsNeeded: SHARDS_BASE + rarity * SHARDS_PER_RARITY,
-      // NOTE: 実戦闘ステはcollection.js ROLE_TEMPLATE経由。この base:{} の扱いは別途設計判断。
-      base: { hp: 36 + rarity * 6, atk: 6 + rarity * 2, def: rarity, spd: 10 },
       thumb: '../assets/thumbs/' + id + '.png',
       ...(SPECIES_TAGS[id] || {}), // 設計書タグ (定義済みの species のみ; 他は null)
       ...(BONUS_ENEMY[id] || {}), // 特殊ボーナス敵フラグ (金銀メイ友のみ)
@@ -692,6 +691,9 @@ const ULT = {
 // クリティカルの既定値 (critRate/critDmg が個体に無い場合の fallback。PLAYER/ENEMY_STATS も同値)。
 const CRIT_DEFAULT = { rate: 5, dmg: 150 };
 const PLAYER_STATS = { maxHp: 100, atk: 12, def: 5, magic: 8, magicRes: 5, cooldown: 0.9, atkSpd: 12.5, critRate: 5, critDmg: 150 };
+// NOTE: 敵ステは全種族一律(enemyStatsForStage でステージ倍率のみ)。種族/レアによる敵ステ差は
+// 未実装。将来「大きい敵ほど硬い」を復活させるなら ENEMY_STATS に species 倍率を掛ける形で別途検討
+// (旧 species base:{} は死にコードのため撤去済み)。
 const ENEMY_STATS = { maxHp: 44, atk: 8, def: 4, magic: 8, magicRes: 4, cooldown: 1.1, critRate: 5, critDmg: 150 };
 // ダメージ計算の集約パラメータ(物理/魔法共通の軽減カーブ)。装備STEPではここに affix を乗せる。
 const COMBAT_CALC = {
@@ -1449,8 +1451,8 @@ class BattleScene extends Phaser.Scene {
     return this.allies && this.allies.length ? [this.player].concat(this.allies) : [this.player];
   }
 
-  // base combat stats for an ally from its species master (no IV reflection yet)
-  // combat stats for a deployed individual (species base × その個体のIV)
+  // combat stats for a deployed individual = Collection.statsOf
+  // (ROLE_TEMPLATE × rarity × level × IV ＋ パッシブ/合体上乗せ)。species の base:{} は不使用。
   allyStatsFor(ind) {
     const s = window.Collection.statsOf(ind); // ロール別テンプレ由来の9種
     return {

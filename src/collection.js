@@ -26,7 +26,6 @@
       box: 'assault', // 箱・性格: heavy/assault/curse/bombard/decisive/support/allround
       skillType: 'charge', // 固有技: orb/charge/flurry/ult/field
       rarity: 2,
-      base: { hp: 44, atk: 8, def: 3, spd: 10 },
       shardsNeeded: 10,
       // 特殊ボーナス敵フラグ (金銀メイ友のみ true。実挙動は後STEP)
       isBonusEnemy: false,
@@ -79,7 +78,6 @@
       box: spec.box || null, // 箱・性格 (heavy / assault / curse / bombard / decisive / support / allround)
       skillType: spec.skillType || null, // 固有技 (orb / charge / flurry / ult / field)
       rarity: spec.rarity || 1,
-      base: spec.base || { hp: 40, atk: 8, def: 3, spd: 10 },
       shardsNeeded: spec.shardsNeeded || 10,
       // 特殊ボーナス敵フラグ (器のみ; 渡されなければ false/null)。挙動は後STEPで実装。
       isBonusEnemy: !!spec.isBonusEnemy, // 特殊ボーナス敵か
@@ -597,8 +595,8 @@
     return leveled;
   }
 
-  // 9種ステータスをロール別テンプレから算出。base(係数)× レアリティ補正 × レベル成長 ×
-  // 個体値。個体値は4種(hp/atk/def/spd)なので、magic は atk、magicRes は def、moveSpd/atkSpd
+  // 9種ステータスをロール別テンプレから算出。STAT_BASE(係数)× ROLE_TEMPLATE × レアリティ補正 ×
+  // レベル成長 × 個体値。個体値は4種(hp/atk/def/spd)なので、magic は atk、magicRes は def、moveSpd/atkSpd
   // は spd の個体値を流用する(同種でも個体差が出る)。hp/atk/def/magic/magicRes はレベルで成長
   // (キャップ漸近)、moveSpd/atkSpd はレベル非依存(移動・攻撃頻度をレベルで破綻させない)。
   function statsOf(ind) {

@@ -2210,6 +2210,12 @@ class BattleScene extends Phaser.Scene {
         s.remaining -= dt;
         if (s.remaining <= 0) delete st[key]; // 解除
       }
+      // burn(炎・第3段-B3): 毎秒 mag の固定DoT。防御減衰・相性・被ダメパッシブを通さない素通し。
+      // hp>0 のみに効かせ、削り切ったら onDefeated を1回だけ呼ぶ(撃破/ドロップ/経験値は既存フロー)。
+      if (st.burn && unit.hp > 0) {
+        unit.hp -= st.burn.mag * dt;
+        if (unit.hp <= 0) this.onDefeated(unit);
+      }
     }
   }
 

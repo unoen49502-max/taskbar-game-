@@ -3168,7 +3168,7 @@ class BattleScene extends Phaser.Scene {
       : { hp: 0, atk: 0, def: 0, magic: 0, magicRes: 0, moveSpd: 0, atkSpd: 0, critRate: 0, critDmg: 0, erode: 0, grace: 0, greed: 0 };
     const p = this.player;
     // プレイヤーも味方と同じ飽和カーブに統一: PLAYER_STATS(基準) × levelMul × PLAYER_SCALE_MUL → round → +装備 +パッシブ。
-    // levelMul は collection と同一関数(capMul22/levelHalf70)。hp/atk/def/magic/magicRes に適用(味方の level:true と同じ集合)。
+    // levelMul は collection と同一関数(線形・案B)。hp/atk/def/magic/magicRes に適用(味方の level:true と同じ集合)。
     // moveSpd/atkSpd/crit は味方同様 levelMul 非適用(下で従来どおり flat)。special の statMul は末尾 applyPlayerRole で適用。
     const lm = (window.Collection && window.Collection.levelMul) ? window.Collection.levelMul(lvl) : 1;
     const sc = (base) => Math.round((base || 0) * lm * PLAYER_SCALE_MUL);

@@ -136,8 +136,7 @@
   // === 経験値・レベル・成長 ====================================================
   // 仲間(個体)の成長曲線。※game.js の同名 LEVEL(プレイヤー/敵スケール)とは別物のためリネーム。
   const ALLY_GROWTH = {
-    capMul: 22, // 成長の上限: レベル∞で base の何倍まで伸びるか (999スケール・仮値。旧3.0)
-    levelHalf: 70, // +この レベルでキャップの半分に到達 (漸近の速さ; 大=ゆっくり。中盤以降も伸ばすため大きめ・仮値。旧12)
+    growthPerLevel: 0.214, // 線形成長(案B): levelMul = 1 + (lv-1)*this。Lv99で~22倍(base40→~880)/Lv50~11.5倍。仮値
     xpBase: 20, // Lv1→2 の必要経験値
     xpExp: 1.5, // 必要経験値の伸び (level^xpExp で増える)
   };
@@ -560,10 +559,11 @@
     magic: { iv: 'atk', level: true }, magicRes: { iv: 'def', level: true },
     moveSpd: { iv: 'spd', level: false }, atkSpd: { iv: 'spd', level: false },
   };
-  // レベルによる基礎ステータス倍率。Lv1=1.0、レベルが上がるほどキャップ(capMul)へ漸近。
+  // レベルによる基礎ステータス倍率。線形(案B): Lv1=1.0 から一定ペース(growthPerLevel)で伸び続ける。
+  // Lv99上限(LEVEL_CAP)で頭打ち。飽和なし=中盤フラットが消え、放置ゲーらしく延々伸びる。
   function levelMul(level) {
-    const f = 1 - 1 / (1 + (Math.max(1, level) - 1) / ALLY_GROWTH.levelHalf); // 0→1 に漸近
-    return 1 + (ALLY_GROWTH.capMul - 1) * f;
+    const lv = Math.max(1, level);
+    return 1 + (lv - 1) * ALLY_GROWTH.growthPerLevel;
   }
   // level → level+1 に必要な経験値
   function xpNeed(level) {

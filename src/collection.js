@@ -540,7 +540,7 @@
   // 9種: hp / atk(物理攻) / def(物理防) / magic(魔攻) / magicRes(魔防) / moveSpd(移動) /
   //      atkSpd(攻撃頻度) / critRate(クリ率%) / critDmg(クリ倍率%)。
   // knockback は game.js の kbPower/kbMul(移動の重さ)で管理し、ここでは二重に持たない。
-  const STAT_BASE = { hp: 40, atk: 8, def: 4, magic: 8, magicRes: 4, moveSpd: 10, atkSpd: 10 };
+  const STAT_BASE = { hp: 40, atk: 10, def: 6, magic: 9, magicRes: 6, moveSpd: 10, atkSpd: 10 }; // 対応表へ寄せ(仮値)。role係数(atk1.3/magic1.45)込みでLv99≒280になるよう逆算。hp/速度据え置き
   // ロール別の傾向係数。critRate/critDmg は係数でなく実値(%)。
   const ROLE_TEMPLATE = {
     physical: { hp: 1.0, atk: 1.3, def: 1.1, magic: 0.4, magicRes: 0.8, moveSpd: 1.05, atkSpd: 1.0, critRate: 5, critDmg: 150 },

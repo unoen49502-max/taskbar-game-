@@ -400,8 +400,12 @@ const RARE_CROW = { gold: 0.006, silver: 0.015 }; // 金=0.6% / 銀=1.5% メイ�
 const BONUS = {
   rearOffset: 200, // プレイヤーからこの距離だけ前方(=敵側の奥)に陣取る。近接は届きにくく
                    // 遠隔(orb 射程240)や前進で詰めれば倒せる距離。届かなすぎるなら下げる。
-  holdSpeed: 70, // 持ち場(rearOffset)へ寄る速度。プレイヤーが速く前進すれば追いつける緩さ
-  flee: { gold: 9.0, silver: 7.0 }, // 出現から逃走開始までの猶予(秒)。金/銀で別
+  holdSpeed: 45, // 持ち場(rearOffset)へ寄る速度。低めにしてカイトを弱め、近接が詰め切りやすいように
+  pinDist: 150, // 攻撃側がこの距離内まで詰めたら後退(hold)を止める(=ピン留め)。近接射程(~60)より広く
+                // 取り、近接だけのパーティでも詰め切れば射程内に入れて倒せるように(遠隔orbは元々240で届く)
+  flee: { gold: 9.0, silver: 9.0 }, // 出現から逃走開始までの猶予(秒)。近接だけの初期パーティでも詰め切れる
+                                    // よう銀も金と同じに(以前は銀7sでザコ処理と重なり取り逃がしやすかった)。逃げ足の
+                                    // 速さ(=メタルスライム感)は fleeSpeed が担うので、到達猶予は揃えてよい
   warn: 2.2, // 残りこの秒数を切ると逃走予兆(点滅)に入る
   blinkHz: 6, // 予兆点滅の速さ(Hz)
   fleeSpeed: 360, // 逃走開始後に画面外へ走り去る速度 (プレイヤーより速く逃げ切る)
@@ -1833,10 +1837,17 @@ class BattleScene extends Phaser.Scene {
       if (this.worldToScreenX(e.worldX) > VIEW_W + 80) this.removeEnemyNoReward(e);
       return;
     }
-    // 後方陣取り: プレイヤーから rearOffset だけ前方の持ち場へゆっくり寄る(前線で殴り合わない)
-    const holdX = this.player.worldX + BONUS.rearOffset;
-    const d = holdX - e.worldX;
-    if (Math.abs(d) > 2) e.worldX += Math.sign(d) * Math.min(BONUS.holdSpeed * dt, Math.abs(d));
+    // 後方陣取り: プレイヤーから rearOffset だけ前方の持ち場へゆっくり寄る(前線で殴り合わない)。
+    // ただし攻撃側が pinDist 内まで詰めてきたら後退を止める(=ピン留め)。こうしないと holdSpeed で
+    // 射程外へ逃げ続け、近接だけのパーティは一度も射程内に入れず猶予切れで取り逃がす(実測: 最小接近61px
+    // で射程60の外・ヒット0)。詰め切るまでは陣取るので「前線を押し上げて詰める」挑戦は維持される。
+    let pinned = false;
+    for (const h of this.attackers()) { if (Math.abs(h.worldX - e.worldX) <= BONUS.pinDist) { pinned = true; break; } }
+    if (!pinned) {
+      const holdX = this.player.worldX + BONUS.rearOffset;
+      const d = holdX - e.worldX;
+      if (Math.abs(d) > 2) e.worldX += Math.sign(d) * Math.min(BONUS.holdSpeed * dt, Math.abs(d));
+    }
     // 討伐猶予のカウントダウン。残りわずかで点滅(逃走予兆)、0で逃走開始。
     e.fleeTimer -= dt;
     if (e.fleeTimer <= BONUS.warn) {

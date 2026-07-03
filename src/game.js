@@ -1420,6 +1420,7 @@ class BattleScene extends Phaser.Scene {
       hurtTime: 0, // remaining seconds of the squash hit reaction (0 = none)
       hurtDir: 0, // recoil direction of the current reaction
       damageTime: 0, // remaining seconds of the damage animation (units that have one)
+      statuses: {}, // 状態異常/デバフの汎用器 (第3段-B2)。key→{remaining,mag}。tickStatuses で減衰・削除 (効果はB3)
       attackTime: 0, // remaining seconds of the current attack motion (player)
       attackAnim: null, // which of the two attack sheets is playing this swing
       attackDurationMs: 0, // playback length of that swing (matched to attack pace)
@@ -2083,6 +2084,7 @@ class BattleScene extends Phaser.Scene {
 
     if (this.state !== 'fighting') this.stepFormation(dt); // column while travelling
     this.tickReactions(dt); // let hit reactions resolve in every state
+    this.tickStatuses(dt); // 状態異常の持続/解除 (第3段-B2。効果はB3)
     // camera is frozen during the clear celebration + exit (party walks out of
     // the held frame) and during the entrance (party walks in from the left);
     // it follows again once the player has walked to its on-screen spot.
@@ -2193,6 +2195,29 @@ class BattleScene extends Phaser.Scene {
       if (unit.attackTime > 0) unit.attackTime = Math.max(0, unit.attackTime - dt);
       if (unit.lungeTime > 0) unit.lungeTime = Math.max(0, unit.lungeTime - dt); // 踏み込み演出
     }
+  }
+
+  // 状態異常の汎用器 (第3段-B2)。全ユニットの statuses を毎フレーム減衰し、期限切れ key を削除する。
+  // ここでは減衰・削除のみ (効果=燃焼/鈍足/魔防ダウンの中身は B3 で key ごとに足す)。tickReactions と同型。
+  tickStatuses(dt) {
+    const units = this.actors().concat(this.enemies);
+    for (const unit of units) {
+      if (!unit || !unit.statuses) continue;
+      const st = unit.statuses;
+      for (const key in st) {
+        const s = st[key];
+        s.remaining -= dt;
+        if (s.remaining <= 0) delete st[key]; // 解除
+      }
+    }
+  }
+
+  // 状態異常の付与/リフレッシュ (第3段-B2)。同 key 再付与は remaining/mag を上書き (スタックしない)。
+  applyStatus(unit, key, duration, mag) {
+    if (!unit || !unit.statuses) return;
+    const s = unit.statuses[key];
+    if (s) { s.remaining = duration; s.mag = mag; }
+    else unit.statuses[key] = { remaining: duration, mag: mag };
   }
 
   // Integrate knockback launch velocity (decelerating via friction) and the
@@ -2795,7 +2820,7 @@ class BattleScene extends Phaser.Scene {
 
   clearFields() {
     if (this.fields) { for (const f of this.fields) f.gfx.destroy(); this.fields = []; }
-    for (const u of this.actors().concat(this.enemies)) if (u) { u.activeField = null; u.slowMul = 1; }
+    for (const u of this.actors().concat(this.enemies)) if (u) { u.activeField = null; u.slowMul = 1; u.statuses = {}; }
   }
 
   // ult持ちの大技タイマー。戻り値 true = 溜め中/発動した(=この frame は通常攻撃を止める)。
@@ -3084,6 +3109,7 @@ class BattleScene extends Phaser.Scene {
       victim.downTimer = REVIVE_DELAY;
       victim.vx = 0;
       victim.moveVel = 0;
+      victim.statuses = {}; // ダウンで状態異常クリア (第3段-B2)
       this.spawnBonusPopup(this.worldToScreenX(victim.worldX), SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale - 4, 'ダウン…', '#ff8f9e');
     }
   }
@@ -3446,7 +3472,7 @@ class BattleScene extends Phaser.Scene {
 
   // ワイプ表示から通常の隊列表示へ戻す (復活時 / ステージリセット時)。
   restoreFromWipe(u) {
-    u.downTimer = 0; u.wipeSlot = 0;
+    u.downTimer = 0; u.wipeSlot = 0; u.statuses = {}; // 復活時も状態異常クリア (第3段-B2)
     u.sprite.clearTint(); u.sprite.setAlpha(1); u.sprite.setVisible(true); u.sprite.setDepth(DEPTH.ally);
     u.shadow.setVisible(true);
     for (const s of u.outline) { s.setVisible(true); s.setAlpha(1); }

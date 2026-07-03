@@ -705,11 +705,12 @@ const COMBAT_CALC = {
 // 属性定義(第2段)。今は「サブダメの属性別倍率差」だけ。相性/デバフ/防御無視/表示色は第3段でここに拡張。
 // 全て neutral 相当(subMul=1.0)なら第1段と完全に同一ダメージ(回帰)。未定義キーは 1.0 フォールバック。
 const ELEMENT_DEFS = {
+  // resistIgnore(第3段-B1): サブダメの防御減衰で耐性を何割無視するか(0=通常/1.0=完全無視)。未指定=0。仮値。
   neutral: { subMul: 1.0 },
   fire: { subMul: 1.3 }, // 動作確認用に1つだけ差をつける(仮値・レベルデザイン送り)
   ice: { subMul: 1.0 },
-  thunder: { subMul: 1.0 },
-  dark: { subMul: 1.0 },
+  thunder: { subMul: 1.0, resistIgnore: 0.5 }, // 雷: 耐性を半分無視(軽い貫通)
+  dark: { subMul: 1.0, resistIgnore: 1.0 }, // 闇: 防御減衰を完全無視(subResist=0で素の威力)
   holy: { subMul: 1.0 },
 };
 // 属性相性(第3段-A)。ELEMENT_MATCHUP[攻撃属性][相手属性] = サブダメ倍率(仮値)。載っていない組み合わせ・
@@ -2511,9 +2512,13 @@ class BattleScene extends Phaser.Scene {
     const subPower = Math.max(0, (o.magic ? attacker.atk : attacker.magic) || 0);
     const subResist = Math.max(0, (o.magic ? victim.def : victim.magicRes) || 0);
     const subRaw = subPower * COMBAT_CALC.subMul * mul;
-    let subDmg = Math.max(subRaw * COMBAT_CALC.minFrac, subRaw * (COMBAT_CALC.mitK / (COMBAT_CALC.mitK + subResist)));
-    // 属性倍率(第2段): 攻撃者の属性でサブダメだけスカラー倍(メインは無属性)。未定義キーは1.0。neutral=1.0で第1段と同一。
+    // 貫通(第3段-B1): 攻撃属性でサブの防御減衰の"入力(耐性)"だけ下げる。dark=完全無視/thunder=半分。倍率とは独立軸。
+    // メインdmgの減衰・applyHitの被ダメパッシブは不変(闇でもてっぺき等は効く仕様)。
     const el = attacker.element || 'neutral';
+    const ig = (ELEMENT_DEFS[el] && ELEMENT_DEFS[el].resistIgnore != null) ? ELEMENT_DEFS[el].resistIgnore : 0;
+    const effResist = subResist * (1 - ig);
+    let subDmg = Math.max(subRaw * COMBAT_CALC.minFrac, subRaw * (COMBAT_CALC.mitK / (COMBAT_CALC.mitK + effResist)));
+    // 属性倍率(第2段): 攻撃者の属性でサブダメだけスカラー倍(メインは無属性)。未定義キーは1.0。neutral=1.0で第1段と同一。
     subDmg *= (ELEMENT_DEFS[el] && ELEMENT_DEFS[el].subMul != null) ? ELEMENT_DEFS[el].subMul : 1.0;
     // 属性相性(第3段-A): 攻撃属性×相手属性でサブダメだけさらに倍率(弱点突き)。順序=基本サブ→subMul→相性。
     // メインdmgには掛けない(サブのみ)。未定義/neutral絡みは1.0で第2段と同一。

@@ -448,13 +448,39 @@ const SHADOW = {
 // 15 stages total; the map (biome) changes every 5 stages. After the last it
 // loops back to stage 1. killsToClear = foes to defeat to clear a stage.
 const STAGE = { perMap: 5, total: 15, killsToClear: 5 }; // killsToClear は旧単一波の名残(ウェーブ化後は WAVE_PLAN が実クリア条件)
-// ウェーブ-1(器): 1ステージ = 複数の雑魚波 → ボス。各波 count 体を撃破しきると次波、全波クリアで既存ボストリガー発火。
-// count(波の総数)/hpScale/atkScale/maxAlive(同時上限) は全ステージ共通の固定・仮値(ウェーブ-2でステージ別カーブ＋2分ぶんに詰める)。
-const WAVE_PLAN = [
-  { count: 4, hpScale: 1.0, atkScale: 1.0, maxAlive: 3 }, // 第1波(小)
-  { count: 6, hpScale: 1.1, atkScale: 1.05, maxAlive: 4 }, // 第2波(中)
-  { count: 8, hpScale: 1.2, atkScale: 1.1, maxAlive: 5 }, // 第3波(大)
-];
+// ウェーブ-2(道A・ホード): 1ステージ = 複数の雑魚波 → ボス。地域が深いほど 波数/敵数/密度/強さ が増す。
+// stageWavePlan(stage) が地域深度(tier 0..7)から波構成を生成。値は仮(大確定でEXP/解禁カーブと詰める)。
+const WAVE_CURVE = {
+  maxTier: 7, // 地域深度 0..7 (8段階)
+  wavesMin: 3, wavesMax: 6, // 波数 序盤3→終盤6
+  zakoMin: 45, zakoMax: 110, // 1ステージ雑魚総数 序盤45→終盤110(~2分ぶん・仮)
+  aliveMin: 5, aliveMax: 10, // 同時上限(密度)。コミット2で 8→18 に引き上げ
+  escalate: 0.6, // 波ごとの敵数の増分重み(小<中<大の緩急)
+  waveHp: 0.2, waveAtk: 0.1, // 波内の強さ増(小波→大波)
+  tierHp: 0.15, tierAtk: 0.1, // 地域での強さ微増(主軸は数=ホード)
+};
+// ステージ→波構成配列 [{count,hpScale,atkScale,maxAlive},...]。全波クリアで既存ボストリガー。
+function stageWavePlan(stage) {
+  const c = WAVE_CURVE;
+  const tier = Math.max(0, Math.min(c.maxTier, Math.floor((Math.max(1, stage) - 1) / STAGE.perMap)));
+  const f = c.maxTier ? tier / c.maxTier : 0; // 0(序盤)..1(終盤)
+  const nWaves = Math.round(c.wavesMin + (c.wavesMax - c.wavesMin) * f);
+  const total = Math.round(c.zakoMin + (c.zakoMax - c.zakoMin) * f);
+  const maxAlive = Math.round(c.aliveMin + (c.aliveMax - c.aliveMin) * f);
+  let wsum = 0; const weights = [];
+  for (let i = 0; i < nWaves; i++) { const w = 1 + i * c.escalate; weights.push(w); wsum += w; } // 小<...<大
+  const waves = [];
+  for (let i = 0; i < nWaves; i++) {
+    const p = nWaves > 1 ? i / (nWaves - 1) : 0; // ステージ内の波位置 0..1
+    waves.push({
+      count: Math.max(1, Math.round(total * weights[i] / wsum)),
+      hpScale: Math.round((1 + c.waveHp * p + c.tierHp * f) * 100) / 100,
+      atkScale: Math.round((1 + c.waveAtk * p + c.tierAtk * f) * 100) / 100,
+      maxAlive,
+    });
+  }
+  return waves;
+}
 
 // --- オフライン放置精算 (閉じてた時間ぶんの報酬。上限8時間) ---
 // レートは「地域(biome)が後半ほど多い」簡易固定。全て変数管理(後で調整)。毎分あたり。
@@ -1852,18 +1878,19 @@ class BattleScene extends Phaser.Scene {
   // 途切れない補充: 目標数に満たなければ、間隔をあけて前方から1体ずつ湧かせる。
   // ウェーブ-1: WAVE_PLAN の各波を順に供給(count体撃破で次波)。全波クリアでボスを1体出す。
   maintainSpawns(dt) {
+    const plan = this.wavePlan || stageWavePlan(this.stage); // 保険: 未設定なら生成
     // 現波の規定数(count)を撃破しきったら次波へ。余剰は繰り越し(通常0)。
-    while (this.waveIndex < WAVE_PLAN.length && this.waveKills >= WAVE_PLAN[this.waveIndex].count) {
-      this.waveKills -= WAVE_PLAN[this.waveIndex].count;
+    while (this.waveIndex < plan.length && this.waveKills >= plan[this.waveIndex].count) {
+      this.waveKills -= plan[this.waveIndex].count;
       this.waveIndex += 1;
       this.waveSpawned = 0; // 次波は0から湧かせ直す
     }
     // 全波クリア = ステージ終端。雑魚の補充は止め、ボスを1体出す(既存フロー)。
-    if (this.waveIndex >= WAVE_PLAN.length) {
+    if (this.waveIndex >= plan.length) {
       if (!this.boss && !this.bossDefeated) this.spawnBoss();
       return;
     }
-    const wave = WAVE_PLAN[this.waveIndex];
+    const wave = plan[this.waveIndex];
     // 現波の count 体まで湧かせる。湧かせ切ったら供給停止(残りを倒すと上で次波へ)。
     if (this.waveSpawned >= wave.count) return;
     this.spawnTimer = (this.spawnTimer || 0) - dt;
@@ -3332,7 +3359,8 @@ class BattleScene extends Phaser.Scene {
     this.clearFields(); // 残エリアを掃除
     this.spawnTimer = 0; // 即座に補充開始 (maintainSpawns が前方を満たす)
     this.bossDefeated = false; // 新ステージ: ボスを再び出せるように
-    this.waveIndex = 0; // ウェーブ-1: 現在の波(0..WAVE_PLAN.length)。length到達=全波クリア→ボス
+    this.wavePlan = stageWavePlan(this.stage); // ウェーブ-2: このステージ(地域深度)の波構成を確定
+    this.waveIndex = 0; // 現在の波(0..wavePlan.length)。length到達=全波クリア→ボス
     this.waveKills = 0; // 現波の撃破数 (count 到達で次波へ)
     this.waveSpawned = 0; // 現波で湧かせた数 (count まで湧かせたら供給停止し残りを倒すのを待つ)
     this.hideBossBar();

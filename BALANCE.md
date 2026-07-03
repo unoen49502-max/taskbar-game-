@@ -71,7 +71,7 @@
 | `BOSS` [外] | game.js:607 | ボス倍率(hpMul6/atkMul1.8/scale1.5…) |
 | `MOVE_PROFILE` / `SPEED_IV_STRENGTH` / `ENEMY_SPEED_JITTER` [外] | game.js:570 付近 | 移動個体差 |
 | `SKILLS` / `SUPPORT_SHOT` / `ULT` / `FIELD` [外] | game.js:626 / :652 / :672 | 各スキル・大技(ULT.dmgMul 等)・設置 |
-| `COMBAT_CALC` [外] | game.js:695 | ダメージ計算(mitK80/minFrac0.15/minDamage1) |
+| `COMBAT_CALC` [外] | game.js:695 | ダメージ計算(mitK80/minFrac0.15/minDamage1/**subMul0.3**=反対ステ由来サブダメ倍率。0で無効=回帰) |
 | `KNOCK` [外] | game.js:707 | ノックバック物理 |
 | `PLAYER_STATS` / `ENEMY_STATS` [外] | game.js:692-693 | 素ステ既定 |
 | `LEVEL`(game) [外] | game.js:477 | プレイヤーLv/敵ステージスケール ※collection の `ALLY_GROWTH` とは別物 |
@@ -89,6 +89,7 @@
 - **ハクスラ体験** → equipment.js 冒頭(`DROP.rate`, `RARITY_WEIGHT`, `AFFIX_*`)
 - **放置リターン** → `OFFLINE`, `DROP`, `ORB_RATE`, `RARE_CROW`
 - **戦闘の手触り** → `COMBAT_CALC`, `KNOCK`, `SKILLS`, `ULT`, `BOSS`, `CRIT_DEFAULT`
+- **死にステ(反対ステ)の効き** → `COMBAT_CALC.subMul`（物理はmagic源/魔法はatk源の低倍率サブダメ。属性システムの器・第1段）
 - **ロール変化(special)の強弱** → game.js `SPECIAL_DEFS[role].statMul`（乗算・仮値。magic=魔導寄り(magic↑/atk↓)・support=回復寄り(graceMul↑/maxHp・def↑/atk↓)）＋位置取りは `SPECIAL_POS`
 
 ## 未決（設計判断が要るもの・別途）

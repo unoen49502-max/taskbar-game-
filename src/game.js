@@ -700,6 +700,7 @@ const COMBAT_CALC = {
   mitK: 80, // 軽減の効き: ダメージ ×= mitK/(mitK+耐性)。耐性=mitK でダメージ半減。小さいほど防御が強い
   minFrac: 0.15, // どれだけ硬くても素ダメージのこの割合は必ず通す(完全無効化を防ぐ)
   minDamage: 1, // 最終ダメージの下限 (0ダメージを防ぐ)
+  subMul: 0.3, // 反対ステ由来サブダメの倍率(仮値)。物理攻撃はmagic源/魔法攻撃はatk源で低倍率の追加ダメ=死にステ解消。0で完全に無効(回帰確認用)。属性は次段
 };
 
 // --- knockback physics + tempo advantage (world units / seconds) ---
@@ -2464,7 +2465,7 @@ class BattleScene extends Phaser.Scene {
       const valid = victim === this.player || this.enemies.indexOf(victim) >= 0 || this.allies.indexOf(victim) >= 0;
       if (!valid) return;
       if (hit == null) { this.spawnAttackFx(attacker, victim); return; } // debug無敵プレイヤー
-      this.applyHit(attacker, victim, hit.dmg, null, hit.crit);
+      this.applyHit(attacker, victim, hit.dmg, null, hit.crit, hit.subDmg);
     });
   }
 
@@ -2474,7 +2475,7 @@ class BattleScene extends Phaser.Scene {
   computeHit(attacker, victim, opts) {
     const o = opts || {};
     if (this.debugMode && victim === this.player) return null; // プレイヤー無敵
-    if (this.debugMode && attacker === this.player) return { dmg: Math.ceil(victim.maxHp / 3), crit: false };
+    if (this.debugMode && attacker === this.player) return { dmg: Math.ceil(victim.maxHp / 3), subDmg: 0, crit: false };
     const mul = o.mul || 1;
     // 系統で参照ステータスを切り替え: 物理=atk/def, 魔法=magic/magicRes
     const power = (o.magic ? (attacker.magic != null ? attacker.magic : attacker.atk) : attacker.atk) || 1;
@@ -2482,38 +2483,48 @@ class BattleScene extends Phaser.Scene {
     const raw = power * mul;
     // 軽減カーブ: 耐性が高いほど通りにくいが、最低 minFrac は必ず通す(完全無効化を防ぐ)
     let dmg = Math.max(raw * COMBAT_CALC.minFrac, raw * (COMBAT_CALC.mitK / (COMBAT_CALC.mitK + resist)));
-    // ★3条件効果 (与ダメ側)。PD = パッシブ定義 (効果量は collection 側で変数管理)。
+    // サブダメージ(無属性・器 第1段): 主攻撃の「反対ステ」を源にした低倍率ダメージ=死にステ解消。
+    // 物理攻撃→magic源/magicRes減衰、魔法攻撃→atk源/def減衰。減衰カーブ・技倍率はメインと共通。属性は次段。
+    const subPower = Math.max(0, (o.magic ? attacker.atk : attacker.magic) || 0);
+    const subResist = Math.max(0, (o.magic ? victim.def : victim.magicRes) || 0);
+    const subRaw = subPower * COMBAT_CALC.subMul * mul;
+    let subDmg = Math.max(subRaw * COMBAT_CALC.minFrac, subRaw * (COMBAT_CALC.mitK / (COMBAT_CALC.mitK + subResist)));
+    // ★3条件効果 (与ダメ側)。PD = パッシブ定義 (効果量は collection 側で変数管理)。メイン/サブ両方に同率で掛ける。
     const PD = window.Collection && window.Collection.PASSIVE_DEFS;
     if (PD && attacker.t3) {
       // フルパワー★3: 現在の連続ヒット数に応じてダメージ加速 (上限あり)
-      if (attacker.t3.power) dmg *= 1 + Math.min((attacker.combo || 0) * PD.power.t3.perHit, PD.power.t3.max);
+      if (attacker.t3.power) { const f = 1 + Math.min((attacker.combo || 0) * PD.power.t3.perHit, PD.power.t3.max); dmg *= f; subDmg *= f; }
       // しんしょく★3: 状態異常(鈍足エリア)中の敵への与ダメUP
-      if (attacker.t3.erode && victim.slowMul != null && victim.slowMul < 1) dmg *= 1 + PD.erode.t3.bonus;
+      if (attacker.t3.erode && victim.slowMul != null && victim.slowMul < 1) { const f = 1 + PD.erode.t3.bonus; dmg *= f; subDmg *= f; }
     }
-    // クリティカル: critRate% で発生し、ダメージに critDmg(倍率)を乗算 (物理/魔法どちらも)
+    // クリティカル: critRate% で発生し、ダメージに critDmg(倍率)を乗算 (物理/魔法どちらも)。1回の判定でメイン/サブ両方を倍化。
     const crit = Math.random() * 100 < (attacker.critRate || 0);
-    if (crit) dmg *= (attacker.critDmg || CRIT_DEFAULT.dmg) / 100;
-    return { dmg: Math.max(COMBAT_CALC.minDamage, Math.round(dmg)), crit };
+    if (crit) { const cm = (attacker.critDmg || CRIT_DEFAULT.dmg) / 100; dmg *= cm; subDmg *= cm; }
+    return { dmg: Math.max(COMBAT_CALC.minDamage, Math.round(dmg)), subDmg: Math.max(0, Math.round(subDmg)), crit };
   }
 
   // 命中処理: ダメージ・被弾リアクション・エフェクト・ノックバック・ヒットスタン。
   // 近接でも遠隔(着弾時)でも共通で使う。攻撃側の前進はここではしない(隊列維持)。
-  applyHit(attacker, victim, dmg, kbOverride, crit) {
+  applyHit(attacker, victim, dmg, kbOverride, crit, subDmg) {
+    subDmg = subDmg || 0; // 無属性サブダメ(反対ステ由来)。0=従来と完全同一
     // ★3条件効果 (被ダメ側)。てっぺき=一定割合カット / タフ=低HP時カット。軽減したら青く光らせる。
+    // メイン(dmg)は下限1、サブ(subDmg)は0許容。この段ではサブも同じ軽減を受ける(貫通は次段)。
     const PD = window.Collection && window.Collection.PASSIVE_DEFS;
     let mitigated = false;
     if (PD && victim.t3) {
-      if (victim.t3.guard) { dmg = Math.max(1, Math.round(dmg * (1 - PD.guard.t3.cut))); mitigated = true; }
+      if (victim.t3.guard) { const c = 1 - PD.guard.t3.cut; dmg = Math.max(1, Math.round(dmg * c)); subDmg = Math.max(0, Math.round(subDmg * c)); mitigated = true; }
       if (victim.t3.vigor && victim.maxHp && victim.hp / victim.maxHp <= PD.vigor.t3.loHp) {
-        dmg = Math.max(1, Math.round(dmg * (1 - PD.vigor.t3.cut))); mitigated = true;
+        const c = 1 - PD.vigor.t3.cut; dmg = Math.max(1, Math.round(dmg * c)); subDmg = Math.max(0, Math.round(subDmg * c)); mitigated = true;
       }
     }
     // ★4 場効果(被ダメ側): 防御フィールド内は auraDefMul で軽減 / タフ★4 バリア中は大幅軽減。
-    if (victim.auraDefMul != null && victim.auraDefMul < 1) { dmg = Math.max(1, Math.round(dmg * victim.auraDefMul)); mitigated = true; }
-    if (PD && victim.barrierTimer > 0) { dmg = Math.max(1, Math.round(dmg * (1 - PD.vigor.t4.cut))); mitigated = true; }
-    victim.hp -= dmg;
+    if (victim.auraDefMul != null && victim.auraDefMul < 1) { dmg = Math.max(1, Math.round(dmg * victim.auraDefMul)); subDmg = Math.max(0, Math.round(subDmg * victim.auraDefMul)); mitigated = true; }
+    if (PD && victim.barrierTimer > 0) { const c = 1 - PD.vigor.t4.cut; dmg = Math.max(1, Math.round(dmg * c)); subDmg = Math.max(0, Math.round(subDmg * c)); mitigated = true; }
+    // サブは被ダメ側パッシブ適用後、HP適用の直前でメインと合算(別変数のまま運び、次段で貫通/軽減対象外に拡張できる)。
+    const total = dmg + subDmg;
+    victim.hp -= total;
     this.flash(victim.sprite, crit ? 0xffe066 : (mitigated ? 0x66aaff : 0xff6666)); // クリ=黄 / 軽減=青 / 通常=赤
-    if (crit) this.spawnCritPopup(victim, dmg); // クリだけダメージ数字を大きく表示
+    if (crit) this.spawnCritPopup(victim, total); // クリだけダメージ数字を大きく表示(サブ込みの合計)
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
     if (victim.cfg.anims.damage) {
@@ -2618,9 +2629,10 @@ class BattleScene extends Phaser.Scene {
     const o = opts || null;
     const hit = this.computeHit(attacker, victim, { magic: true, mul: o && o.dmgMul != null ? o.dmgMul : 1 }); // 遠隔=魔法ルート
     const dmg = hit == null ? null : hit.dmg;
+    const subDmg = hit == null ? 0 : hit.subDmg; // 反対ステ(atk)由来サブダメ。着弾まで弾に載せて運ぶ
     const crit = hit == null ? false : hit.crit;
     if (!this.ensureWfx()) { // weapon-fx 未読込時は即着弾でフォールバック (機能は止めない)
-      if (dmg != null) this.applyHit(attacker, victim, dmg, o ? o.kb : null, crit);
+      if (dmg != null) this.applyHit(attacker, victim, dmg, o ? o.kb : null, crit, subDmg);
       return;
     }
     const sk = SKILLS.orb;
@@ -2634,7 +2646,7 @@ class BattleScene extends Phaser.Scene {
     b._fxType = fxType;
     if (!this.bullets) this.bullets = [];
     this.bullets.push({
-      spr: b, attacker, target: victim, dmg, fxType, crit, // crit=着弾時にクリ表示
+      spr: b, attacker, target: victim, dmg, subDmg, fxType, crit, // crit=着弾時にクリ表示 / subDmg=着弾時に合算
       speed: o ? o.speed : sk.projSpeed, hitR: o ? o.hitR : sk.hitR, life: o ? o.life : sk.life,
       kb: o ? o.kb : null, // 着弾時のノックバック上書き (null=技の既定 kb)
     });
@@ -2656,7 +2668,7 @@ class BattleScene extends Phaser.Scene {
         const step = o.speed * dt;
         if (d <= o.hitR || d <= step) {
           window.WeaponFX.spawnHitEffect(this, tx, ty, o.fxType);
-          if (o.dmg != null && t.hp > 0) this.applyHit(o.attacker, t, o.dmg, o.kb, o.crit);
+          if (o.dmg != null && t.hp > 0) this.applyHit(o.attacker, t, o.dmg, o.kb, o.crit, o.subDmg);
           o.spr.destroy();
           this.bullets.splice(i, 1);
           continue;
@@ -2803,7 +2815,7 @@ class BattleScene extends Phaser.Scene {
       if (Math.abs(v.worldX - cx) > ULT.radius) continue;
       const hit = this.computeHit(caster, v, { magic: false, mul: ULT.dmgMul }); // 大技は今は物理扱い
       if (hit == null) continue; // debug無敵プレイヤー
-      this.applyHit(caster, v, hit.dmg, null, hit.crit);
+      this.applyHit(caster, v, hit.dmg, null, hit.crit, hit.subDmg);
     }
   }
 

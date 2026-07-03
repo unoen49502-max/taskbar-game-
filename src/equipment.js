@@ -49,13 +49,15 @@
     atkSpd: [1, 3], critRate: [2, 5], critDmg: [5, 15], knockback: [5, 15], hp: [15, 40], // hpは絶対値大(フォールバック用)
   };
   const RARITY_AFFIX_MUL = { common: 1, magical: 1.3, rare: 1.7, epic: 2.2, legendary: 3 };
-  // === 案イ(装備-1): ドロップ元の敵実ステに連動して数値をスケール ===============
-  // 基礎値 = 敵の該当ステ × *_BASE_FRAC[rarity]。affix値(atk/def/magic/magicRes/hp) = 敵の該当ステ ×
-  // AFFIX_FRAC[stat] × RARITY_AFFIX_MUL[rarity]。moveSpd/atkSpd/crit系は非連動(従来 AFFIX_BASE)。
-  // 敵実ステが無い経路(デバッグ/未指定)は BASE_RANGE/AFFIX_BASE の固定値へフォールバック。割合は全て仮値(装備-2で調整)。
-  const WEAPON_BASE_FRAC = { common: 0.08, magical: 0.11, rare: 0.14, epic: 0.18, legendary: 0.22 }; // 敵atk比
-  const ARMOR_BASE_FRAC = { common: 0.08, magical: 0.11, rare: 0.14, epic: 0.18, legendary: 0.22 }; // 敵def比
-  const AFFIX_FRAC = { atk: 0.05, def: 0.05, magic: 0.05, magicRes: 0.05, hp: 0.04 }; // 敵の該当ステ比(hpは絶対値大なので割合小さめ・仮値)
+  // === 案イ(装備-1/大確定): ドロップ元の「敵HP(ステージ深度の安定軸)」に連動してスケール =====
+  // 基礎値/affix値ともスケール基準は敵maxHp(=ilvl相当)。敵atkはホードで薄くした(別軸)ので基準に使わない。
+  //   weapon base(atk) = 敵HP × WEAPON_BASE_FRAC[rarity] / armor base(def) = 敵HP × ARMOR_BASE_FRAC[rarity]
+  //   affix値(atk/def/magic/magicRes/hp) = 敵HP × AFFIX_FRAC[stat] × RARITY_AFFIX_MUL[rarity]
+  // moveSpd/atkSpd/crit系は非連動(従来 AFFIX_BASE)。敵実ステ無しは BASE_RANGE/AFFIX_BASE へフォールバック。
+  // 目標=legendaryフルで素ステ+40〜50%(装備-2試算・stage23基準で逆算)。全て仮値(通しプレイで微調整)。
+  const WEAPON_BASE_FRAC = { common: 0.05, magical: 0.07, rare: 0.10, epic: 0.12, legendary: 0.15 }; // 敵HP比→atk
+  const ARMOR_BASE_FRAC = { common: 0.03, magical: 0.045, rare: 0.06, epic: 0.075, legendary: 0.09 }; // 敵HP比→def
+  const AFFIX_FRAC = { atk: 0.03, def: 0.013, magic: 0.03, magicRes: 0.013, hp: 0.22 }; // 敵HP比(素ステ絶対値の差でstat別に調整)
   // %表記の stat (詳細表示で末尾に % を付ける)。
   const PCT_STATS = { critRate: true, critDmg: true, knockback: true };
 
@@ -100,10 +102,10 @@
     const stat = pick(pool);
     used[stat] = true;
     const mul = RARITY_AFFIX_MUL[rarity] || 1;
-    const es = dropStats ? dropStats[stat] : null; // 敵の該当ステ (atk/def/magic/magicRes/hp)
+    const es = dropStats ? dropStats.hp : null; // スケール基準=敵HP(深度の安定軸)
     let value;
     if (es != null && AFFIX_FRAC[stat] != null) {
-      value = Math.max(1, Math.round(es * AFFIX_FRAC[stat] * mul)); // 案イ: 敵実ステ連動
+      value = Math.max(1, Math.round(es * AFFIX_FRAC[stat] * mul)); // 案イ: 敵HP連動
     } else {
       const [lo, hi] = AFFIX_BASE[stat]; // 非連動stat/フォールバック
       value = Math.max(1, Math.round(ri(lo, hi) * mul));
@@ -122,8 +124,8 @@
     const mainKey = SLOT_MAIN[slot];
     if (mainKey) {
       const fracTbl = slot === 'weapon' ? WEAPON_BASE_FRAC : ARMOR_BASE_FRAC;
-      if (ds && ds[mainKey] != null && fracTbl[rarity] != null) {
-        base[mainKey] = Math.max(1, Math.round(ds[mainKey] * fracTbl[rarity])); // 案イ: 敵実ステ連動
+      if (ds && ds.hp != null && fracTbl[rarity] != null) {
+        base[mainKey] = Math.max(1, Math.round(ds.hp * fracTbl[rarity])); // 案イ: 敵HP連動(深度の安定軸)
       } else {
         const [lo, hi] = BASE_RANGE[rarity];
         base[mainKey] = ri(lo, hi); // フォールバック(従来固定値)

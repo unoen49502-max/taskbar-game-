@@ -1826,6 +1826,9 @@ class BattleScene extends Phaser.Scene {
   removeEnemyNoReward(e) {
     const i = this.enemies.indexOf(e);
     if (i < 0) return;
+    // ウェーブ: 逃走/非撃破の除去は「湧かせた数」から差し引く。こうしないと waveKills が count に届かず
+    // (逃げた1体ぶん不足で)次の波/ボスが永久に湧かず棒立ちになる。撃破ではないので waveKills は増やさない。
+    if (!e.isBoss && this.waveSpawned > 0) this.waveSpawned -= 1;
     this.destroyUnit(e);
     this.enemies.splice(i, 1);
   }

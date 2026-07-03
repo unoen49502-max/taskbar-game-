@@ -639,8 +639,9 @@ const COMBAT = {
 // 強化したもの。窓に収まらない場合はサイズをクランプ (ズームアウトはしない)。倍率・
 // 出現条件はすべてここで調整できる。出現条件 = 通常敵を killsToClear 体倒したら。
 const BOSS = {
-  hpMul: 6, // HP倍率 (撃破に時間がかかる手応え優先; tunable)
-  atkMul: 1.8, // 攻撃力倍率
+  hpMul: 10, // HP倍率(2分ステージの山場; 雑魚は軽いぶんボスで手応え。旧6・仮値)
+  hpMulPerTier: 2, // 地域深度ごとにHP倍率+この値(後半ステージのボスほど硬い)。実効=hpMul+tier*this
+  atkMul: 1.8, // 攻撃力倍率(理不尽死を避けるため据え置き=硬いが痛すぎない)
   scale: 1.5, // サイズ倍率 (大柄ベースは窓に収まりきらないので少しはみ出しを許容して拡大)
   topMargin: -24, // 頭頂の許容上限 (負=画面上端より上にこれだけはみ出してよい)。HPバー/上端と
   // 多少被ってよい前提にし、元から大きいボスもちゃんと拡大されるようにする
@@ -2027,8 +2028,11 @@ class BattleScene extends Phaser.Scene {
     const eff = Math.min(desired, maxByHeight);
     const scaleMul = eff / cfg.scale;
     const base = this.enemyStatsForStage();
+    // 後半ステージのボスほど硬い: HP倍率 = hpMul + 地域深度 × hpMulPerTier (atkは据え置きで理不尽死回避)
+    const bTier = Math.max(0, Math.min(WAVE_CURVE.maxTier, Math.floor((Math.max(1, this.stage) - 1) / STAGE.perMap)));
+    const bossHpMul = BOSS.hpMul + bTier * (BOSS.hpMulPerTier || 0);
     const stats = {
-      maxHp: Math.round(base.maxHp * BOSS.hpMul),
+      maxHp: Math.round(base.maxHp * bossHpMul),
       atk: Math.max(1, Math.round(base.atk * BOSS.atkMul)),
       def: base.def, // ボスも9種を引き継ぐ (攻撃倍率はatk/magicのみ; 防御は等倍)
       magic: Math.max(1, Math.round(base.magic * BOSS.atkMul)),

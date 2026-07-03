@@ -192,7 +192,7 @@ const SPECIES_TAGS = {
   bat: { family: 'beast', role: 'physical', box: 'assault', skillType: 'flurry' },
   tentacle: { family: 'aquatic', role: 'ailment', box: 'curse', skillType: 'charge' },
   // --- クリスタルの洞窟 (バイオーム3) の3体 ---
-  crystalem: { family: 'crystal', role: 'tank', box: 'heavy', skillType: 'field' },
+  crystalem: { family: 'crystal', role: 'tank', box: 'heavy', skillType: 'field', element: 'ice' }, // 第2段テスト: ice
   beholder: { family: 'eye', role: 'magic', box: 'bombard', skillType: 'orb' },
   mimic: { family: 'object', role: 'physical', box: 'assault', skillType: 'charge' },
   // --- おもちゃの町 (バイオーム4) の新規3体 (beetle/mimic は別バイオームで設定済み) ---
@@ -220,7 +220,7 @@ const SPECIES_TAGS = {
   cerberus: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'flurry' },
   hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult' },
   // --- 凍てついた聖域 (バイオーム8) の新規3体 (crystalem/harpy は設定済み) ---
-  tenshi: { family: 'angel', role: 'support', box: 'support', skillType: 'field' },
+  tenshi: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' }, // 第2段テスト: holy
   griffin: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'charge' },
   unicorn: { family: 'beast', role: 'magic', box: 'bombard', skillType: 'orb' },
   // --- デビルキャンディ工場 (バイオーム9) の新規2体 (他は別バイオームで設定済み) ---
@@ -234,7 +234,7 @@ const SPECIES_TAGS = {
   yamidra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult' },
   lich: { family: 'aquatic', role: 'magic', box: 'decisive', skillType: 'ult' },
   necromancer: { family: 'undead', role: 'magic', box: 'bombard', skillType: 'orb' },
-  darkknight: { family: 'undead', role: 'physical', box: 'heavy', skillType: 'charge' },
+  darkknight: { family: 'undead', role: 'physical', box: 'heavy', skillType: 'charge', element: 'dark' }, // 第2段テスト: dark
   // --- レコーディングスタジオ (バイオーム11) の7体 ---
   micmon: { family: 'object', role: 'magic', box: 'bombard', skillType: 'orb' },
   mixmon: { family: 'object', role: 'support', box: 'support', skillType: 'field' },
@@ -255,7 +255,7 @@ const SPECIES_TAGS = {
   slimec: { family: 'slime', role: 'wall', box: 'heavy', skillType: 'charge' },
   gearorb: { family: 'slime', role: 'physical', box: 'assault', skillType: 'flurry' },
   fireorb: { family: 'slime', role: 'physical', box: 'assault', skillType: 'charge' },
-  boltorb: { family: 'slime', role: 'magic', box: 'bombard', skillType: 'orb' },
+  boltorb: { family: 'slime', role: 'magic', box: 'bombard', skillType: 'orb', element: 'thunder' }, // 第2段テスト: thunder
   // --- ユニバーサル: メイ友 (カラス) 各色 ---
   crow_black: { family: 'bird', role: 'physical', box: 'assault', skillType: 'flurry' },
   crow_blue: { family: 'bird', role: 'ailment', box: 'curse', skillType: 'orb' },
@@ -264,7 +264,7 @@ const SPECIES_TAGS = {
   crow_gold: { family: 'bird', role: 'support', box: 'support', skillType: 'field' },
   crow_silver: { family: 'bird', role: 'support', box: 'support', skillType: 'field' },
   // --- STEP 9: 新規15体 (dragon/aquatic/demon/angel/golem。既存 family に収まる) ---
-  firelizard: { family: 'dragon', role: 'physical', box: 'assault', skillType: 'charge' },
+  firelizard: { family: 'dragon', role: 'physical', box: 'assault', skillType: 'charge', element: 'fire' }, // 第2段テスト: fire
   babydragon: { family: 'dragon', role: 'magic', box: 'bombard', skillType: 'orb' },
   wyvern: { family: 'dragon', role: 'physical', box: 'decisive', skillType: 'charge' },
   dragon_new: { family: 'dragon', role: 'physical', box: 'decisive', skillType: 'ult' }, // 既存 dragon/hydra/yamidra と別 id
@@ -1354,6 +1354,7 @@ class BattleScene extends Phaser.Scene {
       facing,
       cfg,
       scale, // effective display scale (cfg.scale * scaleMul)
+      element: 'neutral', // 属性(第2段)。敵=applySkill / 仲間=syncParty で種族から上書き。プレイヤーは neutral 固定
       atk: stats.atk, // 物理攻撃力
       def: stats.def != null ? stats.def : 0, // 物理防御力
       magic: stats.magic != null ? stats.magic : stats.atk, // 魔法攻撃力 (未指定は atk 同等)
@@ -1510,6 +1511,7 @@ class BattleScene extends Phaser.Scene {
       // ロール順の前後配置(段)＋ skillType による攻撃挙動を割り当てる。
       const role = (sp && sp.role) || 'physical';
       ally.role = role;
+      ally.element = (sp && sp.element) || 'neutral'; // 属性(第2段)。未設定種は neutral
       ally.tier = sp && sp.noDirectAttack ? 5 : (ROLE_TIER[role] != null ? ROLE_TIER[role] : PLAYER_TIER);
       ally.skill = (sp && sp.skillType) || DEFAULT_SKILL;
       ally.ranged = ally.skill === 'orb'; // orb=後衛遠隔。後方の持ち場から撃つ
@@ -1888,6 +1890,7 @@ class BattleScene extends Phaser.Scene {
     const sk = SKILLS[skill] || SKILLS[DEFAULT_SKILL];
     e.skill = skill;
     e.role = role;
+    e.element = (sp && sp.element) || 'neutral'; // 属性(第2段)。未設定種は neutral
     e.ranged = skill === 'orb';
     e.fieldKind = skill === 'field' ? (role === 'support' ? 'heal' : role === 'ailment' ? 'slow' : null) : null;
     e.setter = !!e.fieldKind;

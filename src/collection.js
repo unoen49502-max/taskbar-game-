@@ -25,6 +25,7 @@
       role: 'physical', // ロール: wall/physical/ailment/tank/support/magic/allround
       box: 'assault', // 箱・性格: heavy/assault/curse/bombard/decisive/support/allround
       skillType: 'charge', // 固有技: orb/charge/flurry/ult/field
+      element: 'neutral', // 属性(第2段)。未指定は neutral
       rarity: 2,
       shardsNeeded: 10,
       // 特殊ボーナス敵フラグ (金銀メイ友のみ true。実挙動は後STEP)
@@ -49,7 +50,8 @@
   const ROLES = ['wall', 'physical', 'ailment', 'tank', 'support', 'magic', 'allround'];
   const BOXES = ['heavy', 'assault', 'curse', 'bombard', 'decisive', 'support', 'allround'];
   const SKILL_TYPES = ['orb', 'charge', 'flurry', 'ult', 'field'];
-  const TAG_ENUMS = { family: FAMILIES, role: ROLES, box: BOXES, skillType: SKILL_TYPES };
+  const ELEMENTS = ['neutral', 'fire', 'ice', 'thunder', 'dark', 'holy']; // 属性(第2段)。VFX資産に揃える
+  const TAG_ENUMS = { family: FAMILIES, role: ROLES, box: BOXES, skillType: SKILL_TYPES, element: ELEMENTS };
 
   // null/未設定はスキップ。範囲外の値だけ警告 (エラーで止めず、開発時に気付ける形)。
   function validateTags(spec) {
@@ -77,6 +79,7 @@
       role: spec.role || null, // wall / physical / ailment / tank / support / magic / allround
       box: spec.box || null, // 箱・性格 (heavy / assault / curse / bombard / decisive / support / allround)
       skillType: spec.skillType || null, // 固有技 (orb / charge / flurry / ult / field)
+      element: spec.element || 'neutral', // 属性(第2段)。未指定は neutral。サブダメの倍率差に使用
       rarity: spec.rarity || 1,
       shardsNeeded: spec.shardsNeeded || 10,
       // 特殊ボーナス敵フラグ (器のみ; 渡されなければ false/null)。挙動は後STEPで実装。

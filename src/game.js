@@ -454,7 +454,7 @@ const WAVE_CURVE = {
   maxTier: 7, // 地域深度 0..7 (8段階)
   wavesMin: 3, wavesMax: 6, // 波数 序盤3→終盤6
   zakoMin: 45, zakoMax: 110, // 1ステージ雑魚総数 序盤45→終盤110(~2分ぶん・仮)
-  aliveMin: 5, aliveMax: 10, // 同時上限(密度)。コミット2で 8→18 に引き上げ
+  aliveMin: 8, aliveMax: 18, // 同時上限(密度=わちゃわちゃ)。序盤8→終盤18。負荷は60体でも一定なので余裕(実測)
   escalate: 0.6, // 波ごとの敵数の増分重み(小<中<大の緩急)
   waveHp: 0.2, waveAtk: 0.1, // 波内の強さ増(小波→大波)
   tierHp: 0.15, tierAtk: 0.1, // 地域での強さ微増(主軸は数=ホード)

@@ -1026,6 +1026,14 @@ class BattleScene extends Phaser.Scene {
       window.Collection.grantOrb('accmarl'); // dev: instant-recruit one ally
       this.syncParty();
     }
+    // 最序盤救済(D): 新規ゲーム開始時に初期仲間 crow_black(メイ友・黒)を1体付与＆編成。
+    // 開始直後メイン1体だと敵atkが全集中して溶けるため、最小パーティ(メイン+crow_black)で導入する。
+    // crow_black は rarity1 の通常仲間(BONUS_ENEMY/進化除外ではない)ので味方として普通に攻撃・被弾・成長する。
+    // grantOrb が付与＋自動編成(deployUid)まで一括で行う。!restored ガードで復元時は再付与しない(オートセーブで永続)。
+    if (!restored && window.Collection && window.Collection.grantOrb) {
+      window.Collection.grantOrb('crow_black');
+      this.syncParty();
+    }
     // dev: TBH_SPECIAL=1 でロール変化(special)アクセを最初から所持 (装備タブで着脱してロール切替を確認)。
     // 冪等付与なので復元時でも重複しない。本番の入手手段ではない。
     if (window.tbh && window.tbh.devSpecial && window.Equipment && window.Equipment.debugGrantSpecial) {

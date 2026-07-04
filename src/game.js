@@ -3056,9 +3056,69 @@ class BattleScene extends Phaser.Scene {
   castUlt(caster) {
     const def = caster.uniqueSkill || ULT;
     if (def.kind === 'elemental') { this.castElementalSkill(caster, def); return; } // A系(属性連動・技-1)
+    if (def.kind === 'heal') { this.castHealArea(caster, def); return; }     // B系支援: 範囲回復(angel/sweets)
+    if (def.kind === 'buffDef') { this.castBuffDef(caster, def); return; }   // B系支援: 味方defバフ(crystal)
+    if (def.kind === 'debuff') { this.castDebuffArea(caster, def); return; } // B系制御: 敵slow(ghost)
+    if (def.kind === 'field') { this.castTempField(caster, def); return; }   // B系制御: 鈍足/DoT雲(plant/spore)
     // 既定 'aoe': 攻撃/タンク系(beast/demon/undead/insect/golem・技-2)＋器placeholder。威力ルートは def.magic/role。
     const useMagic = def.magic != null ? def.magic : (caster.role === 'magic' || caster.skill === 'orb');
     this.castAoE(caster, def, useMagic);
+  }
+
+  // 支援側の対象プール(味方対象): caster が敵側(ボス)なら enemies、味方側なら actors(味方+主人公)。
+  uniqueAllyPool(caster) { return this.enemies.indexOf(caster) >= 0 ? this.enemies.slice() : this.actors(); }
+  // 制御側の対象プール(相手対象): caster が敵側なら actors、味方側なら enemies。
+  uniqueFoePool(caster) { return this.enemies.indexOf(caster) >= 0 ? this.actors() : this.enemies.slice(); }
+  // 固有技の範囲中心X: ターゲット生存ならその位置、居なければ前方 aheadX。
+  uniqueCenterX(caster, def) {
+    const t = caster.target;
+    return t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * (def.aheadX || 0);
+  }
+
+  // B系支援(技-2): 範囲の味方を回復(angel=大/sweets=小)。回復量=対象maxHp×healFrac×graceMul(慈雨連動)。攻撃はしない。
+  castHealArea(caster, def) {
+    const radius = def.radius || 120, cx = caster.worldX; // 味方は自分周辺
+    this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, this.enemies.indexOf(caster) >= 0);
+    for (const u of this.uniqueAllyPool(caster)) {
+      if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
+      const heal = Math.max(1, Math.round(u.maxHp * (def.healFrac || 0.1) * (caster.graceMul || 1)));
+      u.hp = Math.min(u.maxHp, u.hp + heal);
+      this.flash(u.sprite, 0x5effc0); // 回復=ミント
+    }
+  }
+
+  // B系支援(技-2): 範囲の味方に一時的な防御バフ(vulnerableMul<1=被ダメ減。crystal)。攻撃はしない。
+  castBuffDef(caster, def) {
+    const radius = def.radius || 130, cx = caster.worldX;
+    this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, this.enemies.indexOf(caster) >= 0);
+    for (const u of this.uniqueAllyPool(caster)) {
+      if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
+      u.vulnerableTimer = def.dur || 4; u.vulnerableMul = def.mul || 0.6; // 被ダメ×mul(<1)
+      this.flash(u.sprite, 0x6ab0ff); // 青=防御
+    }
+  }
+
+  // B系制御(技-2): 範囲の敵に slow 付与(ghost=鈍足特化)。def.dmgMul があれば薄いダメージも。
+  castDebuffArea(caster, def) {
+    const radius = def.radius || 100, cx = this.uniqueCenterX(caster, def);
+    this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, this.enemies.indexOf(caster) >= 0);
+    for (const u of this.uniqueFoePool(caster)) {
+      if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
+      this.applyStatus(u, 'slow', def.slowDur || 3, def.slowMag || 0.5);
+      if (def.dmgMul) { const hit = this.computeHit(caster, u, { magic: false, mul: def.dmgMul }); if (hit) this.applyHit(caster, u, hit.dmg, null, hit.crit, hit.subDmg); }
+      else this.flash(u.sprite, 0xb060e0); // 紫=鈍足(ダメージ無しでも反応)
+    }
+  }
+
+  // B系制御(技-2): 鈍足雲を設置(可視・持続)＋設置時に範囲内の敵へ burn(DoT)付与。plant=拘束(強slow弱DoT)/spore=毒(弱slow強DoT)。
+  castTempField(caster, def) {
+    const radius = def.radius || 90, cx = this.uniqueCenterX(caster, def);
+    const ownerAllies = this.enemies.indexOf(caster) < 0;
+    this.spawnTempField(cx, radius, def.dur || 4, def.slowMag || 0.5, ownerAllies); // 鈍足雲(既存fields流用・自動消滅)
+    for (const u of this.uniqueFoePool(caster)) {
+      if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
+      if (def.burn) this.applyStatus(u, def.burn.key || 'burn', def.burn.dur, def.burn.mag); // DoTは burn status が継続処理
+    }
   }
 
   // 属性連動技(技-1・A系): caster の element に応じた属性で範囲攻撃。属性ダメージ(subMul/相性/貫通)と

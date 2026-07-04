@@ -79,6 +79,13 @@
   FAMILY_SKILLS.undead = { id: 'undead_curse',  kind: 'aoe', cdMul: 12, windup: 0.55, radius: 100, dmgMul: 2.6, aheadX: 72, status: { key: 'burn', dur: 5, mag: 8 } }; // 範囲+強burn(長・高DoT)
   FAMILY_SKILLS.insect = { id: 'insect_flurry', kind: 'aoe', cdMul: 7,  windup: 0.20, radius: 66,  dmgMul: 1.6, aheadX: 52 }; // 小範囲・低CT・軽威力(手数型)
   FAMILY_SKILLS.golem  = { id: 'golem_guard',   kind: 'aoe', cdMul: 13, windup: 0.50, radius: 92,  dmgMul: 1.2, aheadX: 36, kb: 2.6, selfVuln: { dur: 3.0, mul: 0.5 } }; // 範囲強KB+自己防御(被ダメ半減)
+  // 支援/制御系: angel=範囲回復 / crystal=味方defバフ / sweets=小回復 / ghost=敵slow / plant=拘束(強slow) / spore=毒(強DoT)。
+  FAMILY_SKILLS.angel   = { id: 'angel_heal',   kind: 'heal',    cdMul: 12, windup: 0.40, radius: 130, healFrac: 0.18 }; // 範囲の味方回復(大)
+  FAMILY_SKILLS.crystal = { id: 'crystal_ward', kind: 'buffDef', cdMul: 13, windup: 0.40, radius: 130, dur: 5, mul: 0.6 }; // 範囲の味方に一時defバフ(被ダメ0.6)
+  FAMILY_SKILLS.sweets  = { id: 'sweets_treat', kind: 'heal',    cdMul: 10, windup: 0.30, radius: 110, healFrac: 0.09 }; // 小回復
+  FAMILY_SKILLS.ghost   = { id: 'ghost_haunt',  kind: 'debuff',  cdMul: 10, windup: 0.35, radius: 100, aheadX: 64, slowDur: 3.5, slowMag: 0.45, dmgMul: 0.8 }; // 範囲slow+薄ダメ
+  FAMILY_SKILLS.plant   = { id: 'plant_bind',   kind: 'field',   cdMul: 12, windup: 0.45, radius: 92,  aheadX: 64, dur: 4.5, slowMag: 0.35, burn: { key: 'burn', dur: 3, mag: 4 } }; // 拘束(強slow)+弱DoT
+  FAMILY_SKILLS.spore   = { id: 'spore_cloud',  kind: 'field',   cdMul: 12, windup: 0.45, radius: 92,  aheadX: 64, dur: 4.5, slowMag: 0.60, burn: { key: 'burn', dur: 6, mag: 9 } }; // 毒(強DoT)+弱slow
 
   // null/未設定はスキップ。範囲外の値だけ警告 (エラーで止めず、開発時に気付ける形)。
   function validateTags(spec) {

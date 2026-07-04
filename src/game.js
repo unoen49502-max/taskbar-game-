@@ -3042,9 +3042,26 @@ class BattleScene extends Phaser.Scene {
   }
 
   // 大技発動: 前方範囲(円)に高威力。範囲内の相手を全員巻き込む。演出は一発で破棄。
+  // 固有技の発動エントリ (tickUlt から呼ばれる)。def.kind で効果を分岐する。
+  //   'elemental' = 属性連動技(A系。casterのelementで属性が変わる) / 既定 'aoe' = 器の物理AoE。
   castUlt(caster) {
-    // 器: この段は全family 'aoe'(前方AoE=従来ultのcast相当)。次段で def.kind ごとに効果を分岐する。
     const def = caster.uniqueSkill || ULT;
+    if (def.kind === 'elemental') { this.castElementalSkill(caster, def); return; }
+    this.castAoE(caster, def, false); // 器の 'aoe' 仮効果(物理AoE)
+  }
+
+  // 属性連動技(技-1・A系): caster の element に応じた属性で範囲攻撃。属性ダメージ(subMul/相性/貫通)と
+  // 状態異常(fire→burn / ice→slow / holy→mres / neutral・雷・闇=状態異常なし)は computeHit/applyHit が
+  // caster.element から ELEMENT_DEFS を引いて自動で乗せる(属性を足せば技側は不変)。威力ルートは skillType/role 準拠
+  // (magic家系=magic vs magicRes、それ以外=atk vs def)。def.magic で強制上書き可(ブレス等)。
+  castElementalSkill(caster, def) {
+    const useMagic = def.magic != null ? def.magic : (caster.role === 'magic' || caster.skill === 'orb');
+    this.castAoE(caster, def, useMagic);
+  }
+
+  // 前方円AoE: 範囲内の相手に computeHit+applyHit。属性サブ/相性/貫通(computeHit)・状態異常/KB(applyHit)は
+  // caster.element から自動で乗る。useMagic=魔法ルート(main=magic vs magicRes)。共通処理(器/属性連動が流用)。
+  castAoE(caster, def, useMagic) {
     const aheadX = def.aheadX || ULT.aheadX, radius = def.radius || ULT.radius, dmgMul = def.dmgMul || ULT.dmgMul;
     this.startLunge(caster, ULT.castLunge); // 踏み込み
     const enemySide = this.enemies.indexOf(caster) >= 0;
@@ -3055,9 +3072,9 @@ class BattleScene extends Phaser.Scene {
     for (const v of pool) {
       if (!v || v.hp <= 0) continue;
       if (Math.abs(v.worldX - cx) > radius) continue;
-      const hit = this.computeHit(caster, v, { magic: false, mul: dmgMul }); // 器: 物理AoE。次段で属性/状態異常等に分岐
+      const hit = this.computeHit(caster, v, { magic: !!useMagic, mul: dmgMul });
       if (hit == null) continue; // debug無敵プレイヤー
-      this.applyHit(caster, v, hit.dmg, null, hit.crit, hit.subDmg);
+      this.applyHit(caster, v, hit.dmg, null, hit.crit, hit.subDmg); // 属性状態異常はここで付与(applyHitがcaster.elementから引く)
     }
   }
 

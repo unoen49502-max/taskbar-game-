@@ -267,7 +267,9 @@
     effBase: 0.08, effPerLevel: 0.004, effPerRarity: 0.05, effMin: 0.05, effMax: 0.5,
     // --- 上限(キャップ): 主体の素ステに対する割合。高レア主体ほど上限が高い ---
     // cap = 主体素ステ × (capBaseFrac + (主体レア-1)*capPerRarity)。上乗せはこの上限へ漸近。
-    capBaseFrac: 0.6, capPerRarity: 0.4,
+    // 3要素揃え(装備+40〜55%アンカー): r1+45%/r2+50%/r3+55%/r4+60%/r5+65%。装備と同帯・レア差(+0.05/段)は残す
+    // が r5+220%のような独走はしない(旧 base0.6/perRarity0.4)。
+    capBaseFrac: 0.45, capPerRarity: 0.05,
     statKeys: ['hp', 'atk', 'def', 'magic', 'magicRes'], // 恒久上乗せ対象ステ
     // --- 進化条件 ---
     // 進化に必要な主体レベル = base + (主体レア-1)*perRarity (仮値・テストプレイで調整)。
@@ -979,6 +981,13 @@
         bonus: Object.assign({}, i.bonus || {}), // 合体の恒久上乗せ (9-d。旧セーブは空)
         locked: !!i.locked,
       });
+    }
+    // 合体capを引き下げた際、旧セーブで cap 超過の上乗せを持つ個体を新cap へクランプ(全個体が新balanceに揃う)。
+    // species はモジュール読込時に登録済みなのでここで mergeCap を引ける。
+    for (const ind of individuals) {
+      if (!ind.bonus) continue;
+      const cap = mergeCap(ind);
+      for (const k of MERGE.statKeys) if (ind.bonus[k] != null) ind.bonus[k] = Math.min(ind.bonus[k], cap[k]);
     }
     for (const k of Object.keys(shards)) delete shards[k];
     Object.assign(shards, s.shards || {});

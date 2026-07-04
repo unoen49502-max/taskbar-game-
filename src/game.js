@@ -271,18 +271,22 @@ const SPECIES_TAGS = {
   babydragon: { family: 'dragon', role: 'magic', box: 'bombard', skillType: 'orb', element: 'fire' },
   wyvern: { family: 'dragon', role: 'physical', box: 'decisive', skillType: 'charge', element: 'fire' },
   dragon_new: { family: 'dragon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'fire' }, // 既存 dragon/hydra/yamidra と別 id
-  oldone: { family: 'aquatic', role: 'magic', box: 'decisive', skillType: 'ult', element: 'ice' },
+  oldone: { family: 'aquatic', role: 'magic', box: 'decisive', skillType: 'ult', element: 'ice',
+    uniqueSkill: { id: 'oldone_madness', kind: 'debuff', cdMul: 20, windup: 0.7, radius: 170, aheadX: 90, dmgMul: 1.0,
+      statuses: [{ key: 'slow', dur: 5, mag: 0.4 }, { key: 'mres', dur: 5, mag: 0.5 }, { key: 'burn', dur: 5, mag: 6 }] } }, // 看板: 広範囲の狂気デバフ(slow+mres+burn 全盛り)
   archdemon: { family: 'demon', role: 'magic', box: 'decisive', skillType: 'ult', element: 'thunder' },
   demonlord: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'dark',
     uniqueSkill: { id: 'demonlord_ruin', kind: 'aoe', forceElement: 'dark', cdMul: 22, windup: 0.7, radius: 200, dmgMul: 4.2, aheadX: 80, selfVuln: { dur: 5, mul: 0.5 } } }, // 看板: 超広範囲の闇爆発+自己強化(自傷でなく防御バフ=王の格)
   cherub: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
   seraph_low: { family: 'angel', role: 'physical', box: 'assault', skillType: 'charge', element: 'holy' },
   archangel: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
-  seraphim: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
+  seraphim: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy',
+    uniqueSkill: { id: 'seraphim_grace', kind: 'heal', cdMul: 22, windup: 0.6, allTargets: true, healFrac: 0.45, buffMul: 0.6, buffDur: 6 } }, // 看板: 全味方大回復+一時全能バフ(被ダメ減)
   stonegolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'charge', element: 'neutral' },
   claygolem: { family: 'golem', role: 'wall', box: 'heavy', skillType: 'field', element: 'neutral' },
   diamondgolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'ult', element: 'neutral' }, // 既存 crystalem(crystal) と区別 (family=golem)
-  titan: { family: 'golem', role: 'tank', box: 'decisive', skillType: 'ult', element: 'neutral' }, // golem(B系)=技-2予定。専用挙動は技-3
+  titan: { family: 'golem', role: 'tank', box: 'decisive', skillType: 'ult', element: 'neutral',
+    uniqueSkill: { id: 'titan_fortress', kind: 'aoe', cdMul: 20, windup: 0.6, radius: 120, dmgMul: 1.5, aheadX: 40, kb: 3.0, selfVuln: { dur: 2.5, mul: 0.08 } } }, // 看板: 全体KB+自己ほぼ無敵(被ダメ8%・短時間)
 };
 
 // 特殊ボーナス敵のフラグ器 (金銀メイ友のみ)。器だけで、逃走/後方配置/格上ドロップ/
@@ -3085,9 +3089,11 @@ class BattleScene extends Phaser.Scene {
     const radius = def.radius || 120, cx = caster.worldX; // 味方は自分周辺
     this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, this.enemies.indexOf(caster) >= 0);
     for (const u of this.uniqueAllyPool(caster)) {
-      if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
+      if (!u || u.hp <= 0) continue;
+      if (!def.allTargets && Math.abs(u.worldX - cx) > radius) continue; // allTargets=範囲無視で全味方(seraphim)
       const heal = Math.max(1, Math.round(u.maxHp * (def.healFrac || 0.1) * (caster.graceMul || 1)));
       u.hp = Math.min(u.maxHp, u.hp + heal);
+      if (def.buffMul) { u.vulnerableTimer = def.buffDur || 5; u.vulnerableMul = def.buffMul; } // seraphim: 回復に一時バフ(被ダメ減)を併せる
       this.flash(u.sprite, 0x5effc0); // 回復=ミント
     }
   }
@@ -3109,7 +3115,8 @@ class BattleScene extends Phaser.Scene {
     this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, this.enemies.indexOf(caster) >= 0);
     for (const u of this.uniqueFoePool(caster)) {
       if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
-      this.applyStatus(u, 'slow', def.slowDur || 3, def.slowMag || 0.5);
+      if (def.statuses) { for (const s of def.statuses) this.applyStatus(u, s.key, s.dur, s.mag); } // 複数状態異常盛り(oldone=slow+mres+burn)
+      else this.applyStatus(u, 'slow', def.slowDur || 3, def.slowMag || 0.5);
       if (def.dmgMul) { const hit = this.computeHit(caster, u, { magic: false, mul: def.dmgMul }); if (hit) this.applyHit(caster, u, hit.dmg, null, hit.crit, hit.subDmg); }
       else this.flash(u.sprite, 0xb060e0); // 紫=鈍足(ダメージ無しでも反応)
     }

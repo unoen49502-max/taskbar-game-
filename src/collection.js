@@ -72,6 +72,13 @@
   FAMILY_SKILLS.eye     = { id: 'eye_beam',      kind: 'elemental', cdMul: 12, windup: 0.50, radius: 60,  dmgMul: 3.8, aheadX: 130, magic: true }; // 単体寄り貫通ビーム(狭・遠)
   FAMILY_SKILLS.object  = { id: 'object_burst',  kind: 'elemental', cdMul: 11, windup: 0.40, radius: 102, dmgMul: 2.8, aheadX: 72 };  // 汎用範囲
   FAMILY_SKILLS.aquatic = { id: 'aquatic_area',  kind: 'elemental', cdMul: 12, windup: 0.45, radius: 112, dmgMul: 2.8, aheadX: 80 };  // 氷/闇範囲
+  // === 技-2: B系ファミリー(挙動が個性・固定効果) = kind:'aoe'(castAoE)＋def params で差別化(仮値・控えめ) ==========
+  // 攻撃/タンク系: beast=前方範囲+強KB+発動後無防備 / demon=闇範囲(貫通)+自傷 / undead=範囲+強burn / insect=小範囲低CT手数 / golem=範囲強KB+自己防御。
+  FAMILY_SKILLS.beast  = { id: 'beast_charge',  kind: 'aoe', cdMul: 11, windup: 0.40, radius: 96,  dmgMul: 3.0, aheadX: 80, kb: 2.2, selfVuln: { dur: 1.2, mul: 1.4 } }; // 突進範囲+強KB、発動後わずか無防備
+  FAMILY_SKILLS.demon  = { id: 'demon_blast',   kind: 'aoe', cdMul: 12, windup: 0.50, radius: 100, dmgMul: 3.4, aheadX: 40, forceElement: 'dark', selfHpFrac: 0.08 }; // 周囲闇範囲(dark貫通)+自傷8%
+  FAMILY_SKILLS.undead = { id: 'undead_curse',  kind: 'aoe', cdMul: 12, windup: 0.55, radius: 100, dmgMul: 2.6, aheadX: 72, status: { key: 'burn', dur: 5, mag: 8 } }; // 範囲+強burn(長・高DoT)
+  FAMILY_SKILLS.insect = { id: 'insect_flurry', kind: 'aoe', cdMul: 7,  windup: 0.20, radius: 66,  dmgMul: 1.6, aheadX: 52 }; // 小範囲・低CT・軽威力(手数型)
+  FAMILY_SKILLS.golem  = { id: 'golem_guard',   kind: 'aoe', cdMul: 13, windup: 0.50, radius: 92,  dmgMul: 1.2, aheadX: 36, kb: 2.6, selfVuln: { dur: 3.0, mul: 0.5 } }; // 範囲強KB+自己防御(被ダメ半減)
 
   // null/未設定はスキップ。範囲外の値だけ警告 (エラーで止めず、開発時に気付ける形)。
   function validateTags(spec) {

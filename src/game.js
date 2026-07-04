@@ -3055,8 +3055,10 @@ class BattleScene extends Phaser.Scene {
   //   'elemental' = 属性連動技(A系。casterのelementで属性が変わる) / 既定 'aoe' = 器の物理AoE。
   castUlt(caster) {
     const def = caster.uniqueSkill || ULT;
-    if (def.kind === 'elemental') { this.castElementalSkill(caster, def); return; }
-    this.castAoE(caster, def, false); // 器の 'aoe' 仮効果(物理AoE)
+    if (def.kind === 'elemental') { this.castElementalSkill(caster, def); return; } // A系(属性連動・技-1)
+    // 既定 'aoe': 攻撃/タンク系(beast/demon/undead/insect/golem・技-2)＋器placeholder。威力ルートは def.magic/role。
+    const useMagic = def.magic != null ? def.magic : (caster.role === 'magic' || caster.skill === 'orb');
+    this.castAoE(caster, def, useMagic);
   }
 
   // 属性連動技(技-1・A系): caster の element に応じた属性で範囲攻撃。属性ダメージ(subMul/相性/貫通)と
@@ -3070,6 +3072,9 @@ class BattleScene extends Phaser.Scene {
 
   // 前方円AoE: 範囲内の相手に computeHit+applyHit。属性サブ/相性/貫通(computeHit)・状態異常/KB(applyHit)は
   // caster.element から自動で乗る。useMagic=魔法ルート(main=magic vs magicRes)。共通処理(器/属性連動が流用)。
+  // オプション def パラメータ(技-2 B系攻撃/タンクが使用。A系/器は未指定で無効):
+  //   forceElement=攻撃属性を一時上書き(demon=dark貫通) / kb=強ノックバック(kbOverride) / status={key,dur,mag}=固定付与(undead=burn強) /
+  //   selfHpFrac=発動後の自傷(HP消費・下限1で自滅しない) / selfVuln={dur,mul}=発動後の自己被ダメ乗算(>1無防備/<1防御バフ)。
   castAoE(caster, def, useMagic) {
     const aheadX = def.aheadX || ULT.aheadX, radius = def.radius || ULT.radius, dmgMul = def.dmgMul || ULT.dmgMul;
     this.startLunge(caster, ULT.castLunge); // 踏み込み
@@ -3077,14 +3082,21 @@ class BattleScene extends Phaser.Scene {
     const t = caster.target;
     const cx = t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * aheadX;
     this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, enemySide);
+    const savedEl = caster.element;
+    if (def.forceElement) caster.element = def.forceElement; // demon等: 技固定の攻撃属性(貫通/状態異常)を computeHit/applyHit に効かせる
     const pool = (enemySide ? this.actors() : this.enemies).slice();
     for (const v of pool) {
       if (!v || v.hp <= 0) continue;
       if (Math.abs(v.worldX - cx) > radius) continue;
       const hit = this.computeHit(caster, v, { magic: !!useMagic, mul: dmgMul });
       if (hit == null) continue; // debug無敵プレイヤー
-      this.applyHit(caster, v, hit.dmg, null, hit.crit, hit.subDmg); // 属性状態異常はここで付与(applyHitがcaster.elementから引く)
+      this.applyHit(caster, v, hit.dmg, def.kb != null ? def.kb : null, hit.crit, hit.subDmg); // def.kb で強KB上書き可。属性状態異常は applyHit が付与
+      if (def.status) this.applyStatus(v, def.status.key, def.status.dur, def.status.mag); // 技固定の状態異常(undead=burn強 等)
     }
+    if (def.forceElement) caster.element = savedEl; // 属性を戻す
+    // 発動後の自己トレードオフ: 自傷(HP消費・下限1で自滅しない) / 一時的な被ダメ乗算(無防備 or 防御バフ)。
+    if (def.selfHpFrac && caster.maxHp) caster.hp = Math.max(1, caster.hp - Math.round(caster.maxHp * def.selfHpFrac));
+    if (def.selfVuln) { caster.vulnerableTimer = def.selfVuln.dur; caster.vulnerableMul = def.selfVuln.mul; }
   }
 
   // 大技の見せ場: 広がるリング＋フラッシュ＋weapon-fxの派手な着弾。すべて tween で自動破棄。

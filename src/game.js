@@ -615,6 +615,10 @@ function mapIndexForStage(stage) {
   for (let i = 0; i < MAP_STAGE_COUNTS.length; i++) { acc += MAP_STAGE_COUNTS[i]; if (s < acc) return i; }
   return MAP_STAGE_COUNTS.length - 1;
 }
+// 難易度ループ(段階2): 1周(45)クリアで難易度++ (ノーマル→ハード→ヘル)。敵HP/atkに倍率を掛け、装備も
+// 敵実ステ連動で自動追従。味方Lvは1周で上限=難易度では上げない(装備/パッシブ/合体で挑むエンドコンテンツ)。
+const DIFFICULTY_MUL = [1.0, 2.0, 4.0]; // 敵HP/atk 倍率(仮値・体感調整前提)。配列長=難易度段数(将来増やせる)
+const DIFFICULTY_NAMES = ['ノーマル', 'ハード', 'ヘル'];
 
 // ----------------------------------------------------------------------------
 // Tunables (all gathered here for easy adjustment later)
@@ -954,6 +958,7 @@ class BattleScene extends Phaser.Scene {
     // --- stage / map / level state ---
     this.stage = (restored && restored.stage) || (window.tbh && window.tbh.startStage) || 1;
     this.stage = Math.max(1, Math.min(STAGE.total, this.stage)); // 旧65セーブ等を1周(45)以内へクランプ
+    this.difficulty = Math.max(0, Math.min(DIFFICULTY_MUL.length - 1, (restored && restored.difficulty) || 0)); // 0=ノーマル。旧セーブ(なし)は0
     this.mapIndex = mapIndexForStage(this.stage);
     this.stageKills = (restored && restored.stageKills) || 0;
     this.loopStage = false; // farm mode: replay the current stage instead of advancing
@@ -1192,6 +1197,7 @@ class BattleScene extends Phaser.Scene {
   dumpProgress() {
     return {
       stage: this.stage,
+      difficulty: this.difficulty, // 難易度ループ段階(0=ノーマル/1=ハード/2=ヘル)
       maxStageReached: this.maxStageReached,
       level: this.level,
       xp: this.xp,

@@ -946,6 +946,10 @@ class BattleScene extends Phaser.Scene {
       if (!map.layers) continue; // map_2 biomes draw their own layers internally
       for (const layer of map.layers) this.load.image(layer.key, layer.file);
     }
+    // 固有技(必殺技)の属性エフェクト (要素別バースト・64px×12frame)。誰が何属性の技を撃ったか一目で分かる。
+    for (const el of ['fire', 'ice', 'thunder', 'dark', 'holy']) {
+      this.load.spritesheet('fx_unique_' + el, '../assets/effects/unique_' + el + '_sheet.png', { frameWidth: 64, frameHeight: 64 });
+    }
     // Don't crash silently if an asset is missing — log and continue.
     this.load.on('loaderror', (file) => {
       // eslint-disable-next-line no-console
@@ -956,6 +960,7 @@ class BattleScene extends Phaser.Scene {
   create() {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
+    this.buildUniqueFxAnims(); // 固有技の属性エフェクト(fire/ice/thunder/dark/holy)のアニメを登録
     this.bullets = []; // 飛翔中の orb 弾 (weapon-fx)
     this.fields = []; // 設置中の field エリア (回復/鈍足)
     this.ensureWfx(); // weapon-fx の弾テクスチャを生成 (module 読込が遅れたら fireOrb で再試行)
@@ -3087,7 +3092,7 @@ class BattleScene extends Phaser.Scene {
   // B系支援(技-2): 範囲の味方を回復(angel=大/sweets=小)。回復量=対象maxHp×healFrac×graceMul(慈雨連動)。攻撃はしない。
   castHealArea(caster, def) {
     const radius = def.radius || 120, cx = caster.worldX; // 味方は自分周辺
-    this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, this.enemies.indexOf(caster) >= 0);
+    this.spawnUniqueFx(cx, 'holy', radius, this.enemies.indexOf(caster) >= 0); // 回復=聖光エフェクト
     for (const u of this.uniqueAllyPool(caster)) {
       if (!u || u.hp <= 0) continue;
       if (!def.allTargets && Math.abs(u.worldX - cx) > radius) continue; // allTargets=範囲無視で全味方(seraphim)
@@ -3101,7 +3106,7 @@ class BattleScene extends Phaser.Scene {
   // B系支援(技-2): 範囲の味方に一時的な防御バフ(vulnerableMul<1=被ダメ減。crystal)。攻撃はしない。
   castBuffDef(caster, def) {
     const radius = def.radius || 130, cx = caster.worldX;
-    this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, this.enemies.indexOf(caster) >= 0);
+    this.spawnUniqueFx(cx, 'holy', radius, this.enemies.indexOf(caster) >= 0); // 防御バフ=聖光エフェクト
     for (const u of this.uniqueAllyPool(caster)) {
       if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
       u.vulnerableTimer = def.dur || 4; u.vulnerableMul = def.mul || 0.6; // 被ダメ×mul(<1)
@@ -3112,7 +3117,7 @@ class BattleScene extends Phaser.Scene {
   // B系制御(技-2): 範囲の敵に slow 付与(ghost=鈍足特化)。def.dmgMul があれば薄いダメージも。
   castDebuffArea(caster, def) {
     const radius = def.radius || 100, cx = this.uniqueCenterX(caster, def);
-    this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, this.enemies.indexOf(caster) >= 0);
+    this.spawnUniqueFx(cx, caster.element, radius, this.enemies.indexOf(caster) >= 0); // 制御=個体属性エフェクト(ghost=氷等)
     for (const u of this.uniqueFoePool(caster)) {
       if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
       if (def.statuses) { for (const s of def.statuses) this.applyStatus(u, s.key, s.dur, s.mag); } // 複数状態異常盛り(oldone=slow+mres+burn)
@@ -3154,7 +3159,7 @@ class BattleScene extends Phaser.Scene {
     const enemySide = this.enemies.indexOf(caster) >= 0;
     const t = caster.target;
     const cx = centerX != null ? centerX : (t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * aheadX);
-    this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, enemySide);
+    this.spawnUniqueFx(cx, def.forceElement || caster.element, radius, enemySide); // 攻撃AoE=攻撃属性のバースト(demon等はforceElement)
     const savedEl = caster.element;
     if (def.forceElement) caster.element = def.forceElement; // demon等: 技固定の攻撃属性(貫通/状態異常)を computeHit/applyHit に効かせる
     const pool = (enemySide ? this.actors() : this.enemies).slice();
@@ -3192,6 +3197,30 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: flash, scaleX: 1.5, scaleY: 1.5, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
     if (this.ensureWfx()) window.WeaponFX.spawnHitEffect(this, x, y, enemySide ? 'galaxy' : 'breaker');
     AttackFx.shock(this, x, y, { scale: 3 });
+  }
+
+  // 固有技の属性エフェクトのアニメを登録 (テクスチャは preload 済み。未ロードならスキップ)。
+  buildUniqueFxAnims() {
+    for (const el of ['fire', 'ice', 'thunder', 'dark', 'holy']) {
+      const key = 'unique_' + el;
+      if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key, { start: 0, end: 11 }), frameRate: 28, repeat: 0, hideOnComplete: true });
+    }
+  }
+
+  // 固有技のエフェクト: element(fire/ice/thunder/dark/holy)に対応するバーストを cast 位置で再生。radius で大きさを合わせる。
+  // 未対応(neutral 等)は従来のリング(spawnUltBurst)にフォールバック。誰が何属性の技を撃ったかが一目で分かる。
+  spawnUniqueFx(worldX, element, radius, enemySide) {
+    const sx = this.worldToScreenX(worldX), sy = SPRITE_BASELINE_Y - 20;
+    const key = 'unique_' + element;
+    if (element && this.anims.exists(key)) {
+      const scale = Phaser.Math.Clamp((radius || 96) / 34, 1, 5);
+      const spr = this.add.sprite(sx, sy, 'fx_' + key).setDepth(46).setScale(scale);
+      spr.play(key);
+      spr.once('animationcomplete', () => spr.destroy());
+    } else {
+      this.spawnUltBurst(sx, sy, enemySide); // neutral 等: 従来のゴールド/紫リング
+    }
   }
 
   // Choose a random attack motion for the attacker and time it to the attack

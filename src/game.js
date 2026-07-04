@@ -1532,6 +1532,7 @@ class BattleScene extends Phaser.Scene {
       auraDefMul: 1, auraHaste: 1, auraMoveMul: 1, // ★4フィールドの被影響(毎フレーム再計算)
       shockTimer: 0, // フルパワー★4 衝撃波の内部CT
       barrierTimer: 0, barrierCd: 0, // タフ★4 自動バリアの残り/再使用CT
+      vulnerableTimer: 0, vulnerableMul: 1, // 固有技(技-2): 一時的な被ダメ乗算(残り秒/倍率)。>1=無防備 / <1=防御バフ。barrierTimerとは別枠
       lungeMul: 1, // 踏み込み量の倍率 (種族で差別化)
       moveVel: 0, // 現在の接近速度 (加速して詰めるためのイージング用)
       vx: 0, // knockback velocity (world units/sec), decays via friction
@@ -2353,6 +2354,8 @@ class BattleScene extends Phaser.Scene {
       if (unit.damageTime > 0) unit.damageTime = Math.max(0, unit.damageTime - dt);
       if (unit.attackTime > 0) unit.attackTime = Math.max(0, unit.attackTime - dt);
       if (unit.lungeTime > 0) unit.lungeTime = Math.max(0, unit.lungeTime - dt); // 踏み込み演出
+      // 固有技(技-2): 一時的な被ダメ乗算の減衰(全ユニット)。切れたら等倍(1)へ戻す。
+      if (unit.vulnerableTimer > 0) { unit.vulnerableTimer -= dt; if (unit.vulnerableTimer <= 0) unit.vulnerableMul = 1; }
     }
   }
 
@@ -2750,6 +2753,12 @@ class BattleScene extends Phaser.Scene {
     // ★4 場効果(被ダメ側): 防御フィールド内は auraDefMul で軽減 / タフ★4 バリア中は大幅軽減。
     if (victim.auraDefMul != null && victim.auraDefMul < 1) { dmg = Math.max(1, Math.round(dmg * victim.auraDefMul)); subDmg = Math.max(0, Math.round(subDmg * victim.auraDefMul)); mitigated = true; }
     if (PD && victim.barrierTimer > 0) { const c = 1 - PD.vigor.t4.cut; dmg = Math.max(1, Math.round(dmg * c)); subDmg = Math.max(0, Math.round(subDmg * c)); mitigated = true; }
+    // 固有技(技-2): 一時被ダメ乗算(>1=無防備で増 / <1=防御バフで減。beast発動後=増・golem/crystal=減)。
+    if (victim.vulnerableTimer > 0 && victim.vulnerableMul !== 1) {
+      const m = victim.vulnerableMul;
+      dmg = Math.max(1, Math.round(dmg * m)); subDmg = Math.max(0, Math.round(subDmg * m));
+      if (m < 1) mitigated = true; // 軽減時のみ青フラッシュ
+    }
     // サブは被ダメ側パッシブ適用後、HP適用の直前でメインと合算(別変数のまま運び、次段で貫通/軽減対象外に拡張できる)。
     const total = dmg + subDmg;
     victim.hp -= total;
@@ -2998,7 +3007,7 @@ class BattleScene extends Phaser.Scene {
 
   clearFields() {
     if (this.fields) { for (const f of this.fields) f.gfx.destroy(); this.fields = []; }
-    for (const u of this.actors().concat(this.enemies)) if (u) { u.activeField = null; u.slowMul = 1; u.statuses = {}; }
+    for (const u of this.actors().concat(this.enemies)) if (u) { u.activeField = null; u.slowMul = 1; u.statuses = {}; u.vulnerableTimer = 0; u.vulnerableMul = 1; }
   }
 
   // ult持ちの大技タイマー。戻り値 true = 溜め中/発動した(=この frame は通常攻撃を止める)。
@@ -3316,7 +3325,7 @@ class BattleScene extends Phaser.Scene {
       victim.downTimer = REVIVE_DELAY;
       victim.vx = 0;
       victim.moveVel = 0;
-      victim.statuses = {}; // ダウンで状態異常クリア (第3段-B2)
+      victim.statuses = {}; victim.vulnerableTimer = 0; victim.vulnerableMul = 1; // ダウンで状態異常/一時被ダメ乗算クリア
       this.spawnBonusPopup(this.worldToScreenX(victim.worldX), SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale - 4, 'ダウン…', '#ff8f9e');
     }
   }

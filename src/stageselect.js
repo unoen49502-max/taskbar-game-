@@ -33,20 +33,22 @@
       listEl.innerHTML = '<div class="ssNote">読み込み中…</div>';
       return;
     }
-    const perMap = inf.perMap;
+    const counts = inf.mapStageCounts || inf.mapNames.map(() => inf.perMap); // 背景ごとの可変ステージ数(旧固定perMapへフォールバック)
+    const starts = []; { let a = 0; for (let i = 0; i < counts.length; i++) { starts.push(a); a += counts[i]; } } // 各背景の開始(0-based=stage-1)
     let html = '<div class="ssAreas">';
     for (let bi = 0; bi < inf.mapNames.length; bi++) {
-      const first = bi * perMap + 1;
+      const cnt = counts[bi];
+      const first = starts[bi] + 1;
       const reached = first <= inf.maxReached;
-      const cleared = Math.max(0, Math.min(perMap, inf.maxReached - bi * perMap));
-      const hasCur = inf.current >= first && inf.current < first + perMap;
+      const cleared = Math.max(0, Math.min(cnt, inf.maxReached - starts[bi]));
+      const hasCur = inf.current >= first && inf.current < first + cnt;
       const tile = "url('../assets/ui/mapbg_" + bi + ".png')";
       if (reached) {
         html +=
           '<button class="ssArea' + (hasCur ? ' cur' : '') + '" data-bi="' + bi + '">' +
           '<span class="ssAreaThumb" style="background-image:' + tile + '"></span>' +
           '<span class="ssAreaText"><span class="ssAreaName">' + inf.mapNames[bi] + '</span>' +
-          '<span class="ssAreaSub">エリア ' + (bi + 1) + ' ・ ' + cleared + '/' + perMap + '</span></span>' +
+          '<span class="ssAreaSub">エリア ' + (bi + 1) + ' ・ ' + cleared + '/' + cnt + '</span></span>' +
           (hasCur ? '<span class="ssAreaTag">現在</span>' : '') +
           '</button>';
       } else {
@@ -105,9 +107,11 @@
   function renderMap(scrollEl, focusBi) {
     const inf = info();
     if (!scrollEl || !inf) return;
-    const perMap = inf.perMap;
     const biomes = inf.mapNames.length;
-    const total = biomes * perMap;
+    const counts = inf.mapStageCounts || inf.mapNames.map(() => inf.perMap); // 背景ごとの可変ステージ数
+    const total = inf.total; // 1周のステージ数(=Σcounts=45)
+    const starts = []; { let a = 0; for (let i = 0; i < counts.length; i++) { starts.push(a); a += counts[i]; } } // 各背景の開始(0-based)
+    const biomeOf = (i) => { for (let b = 0; b < counts.length; b++) if (i < starts[b] + counts[b]) return b; return counts.length - 1; }; // 0-based stage index → 背景
 
     scrollEl.innerHTML = '<div class="ssMap"></div>';
     const map = scrollEl.querySelector('.ssMap');
@@ -122,8 +126,8 @@
     let html = '';
     // per-biome background bands (each its own map graphic), contiguous top->bottom
     for (let bi = 0; bi < biomes; bi++) {
-      const top = bi === 0 ? 0 : TOP + (bi * perMap - 0.5) * V;
-      const bot = bi === biomes - 1 ? H : TOP + ((bi + 1) * perMap - 0.5) * V;
+      const top = bi === 0 ? 0 : TOP + (starts[bi] - 0.5) * V;
+      const bot = bi === biomes - 1 ? H : TOP + (starts[bi] + counts[bi] - 0.5) * V;
       html +=
         '<div class="ssBand" style="top:' + top + 'px;height:' + (bot - top) + 'px;' +
         "background-image:linear-gradient(rgba(8,16,14,.36),rgba(8,16,14,.36))," +
@@ -140,11 +144,11 @@
 
     // biome region tags + stage nodes
     let curY = null;
-    const focusY = TOP + (focusBi * perMap + Math.floor(perMap / 2)) * V;
+    const focusY = TOP + (starts[focusBi] + Math.floor(counts[focusBi] / 2)) * V;
     for (let i = 0; i < total; i++) {
       const n = i + 1;
-      const bi = Math.floor(i / perMap);
-      const sub = (i % perMap) + 1;
+      const bi = biomeOf(i);
+      const sub = i - starts[bi] + 1;
       const label = bi + 1 + '-' + sub;
       const p = pts[i];
       const reached = n <= inf.maxReached;
@@ -174,7 +178,7 @@
 
     // open scrolled to the current stage if it's in the focused area, else to
     // the middle of the focused area
-    const target = curY != null && Math.abs(curY - focusY) < perMap * V ? curY : focusY;
+    const target = curY != null && Math.abs(curY - focusY) < counts[focusBi] * V ? curY : focusY;
     scrollEl.scrollTop = Math.max(0, target - scrollEl.clientHeight / 2);
   }
 

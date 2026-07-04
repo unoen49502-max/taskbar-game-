@@ -449,9 +449,9 @@ const SHADOW = {
 // the bottom). depth keeps every layer behind the units.
 // ----------------------------------------------------------------------------
 // --- stage / map progression ---
-// 15 stages total; the map (biome) changes every 5 stages. After the last it
-// loops back to stage 1. killsToClear = foes to defeat to clear a stage.
-const STAGE = { perMap: 5, total: 15, killsToClear: 5 }; // killsToClear は旧単一波の名残(ウェーブ化後は WAVE_PLAN が実クリア条件)
+// 1周=45ステージ / 13背景(可変配分 MAP_STAGE_COUNTS)。stage45=Lv99到達(解禁カーブ stages45 と一致)。
+// perMap は「ウェーブ難易度tier」(5ステージごとに+1tier)専用で、背景切替とは別軸(背景は可変配分で切替)。
+const STAGE = { perMap: 5, total: 15, killsToClear: 5 }; // total は MAP_STAGE_COUNTS 合計(=45)で下記上書き。killsToClear は旧名残(実クリア=WAVE_PLAN)
 // ウェーブ-2(道A・ホード): 1ステージ = 複数の雑魚波 → ボス。地域が深いほど 波数/敵数/密度/強さ が増す。
 // stageWavePlan(stage) が地域深度(tier 0..7)から波構成を生成。値は仮(大確定でEXP/解禁カーブと詰める)。
 const WAVE_CURVE = {
@@ -605,7 +605,16 @@ const MAPS = [
   M2('レコーディングスタジオ', 'recordingStudio'),
   M2('自宅', 'streamerRoom'),
 ];
-STAGE.total = MAPS.length * STAGE.perMap; // 13 biomes x 5 = 65 stages
+// 背景ごとのステージ数(可変配分)。前7背景×3 + 後6背景×4 = 45 = 1周。※どの背景を4にするかは仮(背景↔敵の紐づけ最適化は別途)。
+const MAP_STAGE_COUNTS = [3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]; // 13背景(=MAPS.length)、合計45
+STAGE.total = MAP_STAGE_COUNTS.reduce((a, c) => a + c, 0); // 1周のステージ数(=45)。旧: MAPS.length*perMap=65(stage46-65が間延び)
+// stage(1..total) → どの背景(mapIndex)か。可変配分の累積で引く(旧: 固定 floor((stage-1)/5))。
+function mapIndexForStage(stage) {
+  const s = (Math.max(1, stage) - 1) % STAGE.total; // 0-based (0..total-1)
+  let acc = 0;
+  for (let i = 0; i < MAP_STAGE_COUNTS.length; i++) { acc += MAP_STAGE_COUNTS[i]; if (s < acc) return i; }
+  return MAP_STAGE_COUNTS.length - 1;
+}
 
 // ----------------------------------------------------------------------------
 // Tunables (all gathered here for easy adjustment later)
@@ -944,7 +953,8 @@ class BattleScene extends Phaser.Scene {
 
     // --- stage / map / level state ---
     this.stage = (restored && restored.stage) || (window.tbh && window.tbh.startStage) || 1;
-    this.mapIndex = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
+    this.stage = Math.max(1, Math.min(STAGE.total, this.stage)); // 旧65セーブ等を1周(45)以内へクランプ
+    this.mapIndex = mapIndexForStage(this.stage);
     this.stageKills = (restored && restored.stageKills) || 0;
     this.loopStage = false; // farm mode: replay the current stage instead of advancing
     this.debugMode = false; // debug: invincible + 3-hit kills + all stages unlocked
@@ -1038,7 +1048,7 @@ class BattleScene extends Phaser.Scene {
       .setDepth(46)
       .setVisible(false);
 
-    this.maxStageReached = Math.max((restored && restored.maxStageReached) || 0, this.stage); // 復元 or 現ステージ
+    this.maxStageReached = Math.min(STAGE.total, Math.max((restored && restored.maxStageReached) || 0, this.stage)); // 復元or現在。旧65セーブは45へクランプ
     window.TBHGame = this; // expose to the DOM UI (inventory / stage select)
 
     // debug commands (window must have focus, e.g. after clicking the band/menu):
@@ -1284,6 +1294,7 @@ class BattleScene extends Phaser.Scene {
     return {
       total: STAGE.total,
       perMap: STAGE.perMap,
+      mapStageCounts: MAP_STAGE_COUNTS.slice(), // 背景ごとの可変ステージ数(UIのノード配置・エリア進捗に使用)
       current: this.stage,
       maxReached: this.maxStageReached,
       mapNames: MAPS.map((m) => m.name),
@@ -1296,7 +1307,7 @@ class BattleScene extends Phaser.Scene {
     n = Math.max(1, Math.min(this.maxStageReached, Math.floor(n)));
     this.stage = n;
     this.stageKills = 0;
-    const newMap = Math.floor((n - 1) / STAGE.perMap) % MAPS.length;
+    const newMap = mapIndexForStage(n);
     if (newMap !== this.mapIndex) {
       this.mapIndex = newMap;
       this.buildBackground(newMap);
@@ -3415,13 +3426,13 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  // Clear the current stage and move on: bump the stage, swap the map when we
-  // cross a 5-stage boundary, and loop back to stage 1 after the last.
+  // Clear the current stage and move on: bump the stage, swap the map at each
+  // biome boundary (可変配分 MAP_STAGE_COUNTS), loop back to stage 1 after the last (=1周45)。
   advanceStage() {
-    this.stage = (this.stage % STAGE.total) + 1; // 1..N then back to 1
+    this.stage = (this.stage % STAGE.total) + 1; // 1..45 then back to 1 (周回完了フック=難易度++ は段階2)
     this.maxStageReached = Math.max(this.maxStageReached, this.stage);
     this.stageKills = 0;
-    const newMap = Math.floor((this.stage - 1) / STAGE.perMap) % MAPS.length;
+    const newMap = mapIndexForStage(this.stage);
     if (newMap !== this.mapIndex) {
       this.mapIndex = newMap;
       this.buildBackground(newMap);

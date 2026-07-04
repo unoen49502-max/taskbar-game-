@@ -3239,7 +3239,7 @@ class BattleScene extends Phaser.Scene {
           this.spawnBonusPopup(dropX, dropY - 14, '格上ドロップ!', '#ffd24b');
           const drops = window.Equipment.dropFromGold({
             dropStats: { atk: victim.atk, def: victim.def, magic: victim.magic, magicRes: victim.magicRes, hp: victim.maxHp },
-            stage: this.stage,
+            stage: this.dropIlvl(), // 難易度オフセット込み(ハード/ヘルは格上ilvl)
           });
           drops.forEach((it, i) => this.spawnEquipPopup(dropX, dropY + 2 + i * 15, it));
         }
@@ -3256,7 +3256,7 @@ class BattleScene extends Phaser.Scene {
         // 案イ: ドロップ元の敵実ステ(ステージ倍率済み)を渡し、装備数値をその帯に連動スケール
         const item = window.Equipment.rollAndAddDrop({
           dropStats: { atk: victim.atk, def: victim.def, magic: victim.magic, magicRes: victim.magicRes, hp: victim.maxHp },
-          stage: this.stage,
+          stage: this.dropIlvl(), // 難易度オフセット込み(ハード/ヘルは格上ilvl)
         });
         if (item) this.spawnEquipPopup(dropX, dropY, item);
       }
@@ -3289,9 +3289,12 @@ class BattleScene extends Phaser.Scene {
   // --- level system ---
   enemyStatsForStage() {
     const s = this.stage;
+    // 難易度倍率(ノーマル1.0/ハード2.0/ヘル4.0)。ここ1箇所で掛けると 雑魚/ボス(spawnBoss)/装備ドロップ
+    // (dropStats=victim.maxHp連動)が一括で追従する。味方Lvは不変=装備/パッシブ/合体で挑むエンドコンテンツ。
+    const difMul = DIFFICULTY_MUL[Math.min(this.difficulty || 0, DIFFICULTY_MUL.length - 1)] || 1;
     // stage1-3 は緩和係数で敵HP/atkを抑制(最小パーティで理不尽死しない)。stage4+ は係数1.0で大確定のまま不変。
-    const growHp = (1 + LEVEL.enemyHpPerStage * (s - 1)) * stageRelief(s, 'hp'); // HP/防御系: 撃破感(据え置き)
-    const growAtk = (1 + LEVEL.enemyAtkPerStage * (s - 1)) * stageRelief(s, 'atk'); // 攻撃系: 薄く(ホードで前衛が溶けない)。HPと別軸
+    const growHp = (1 + LEVEL.enemyHpPerStage * (s - 1)) * stageRelief(s, 'hp') * difMul; // HP/防御系: 撃破感(据え置き)
+    const growAtk = (1 + LEVEL.enemyAtkPerStage * (s - 1)) * stageRelief(s, 'atk') * difMul; // 攻撃系: 薄く(ホードで前衛が溶けない)。HPと別軸
     return {
       maxHp: Math.round(ENEMY_STATS.maxHp * growHp),
       atk: Math.max(1, Math.round(ENEMY_STATS.atk * growAtk)),
@@ -3303,6 +3306,10 @@ class BattleScene extends Phaser.Scene {
       cooldown: ENEMY_STATS.cooldown,
     };
   }
+
+  // 装備ドロップの ilvl: 難易度で 45(=1周) ずつ格上げ(表示・経験値変換価値の区別用)。装備の数値自体は
+  // 敵実ステ(victim.maxHp=難易度倍率済み)連動で既に追従するので、ここは"帯"を区別するだけ。
+  dropIlvl() { return this.stage + (this.difficulty || 0) * STAGE.total; }
 
   // 解禁カーブの想定Lv(grind-gate基準・進行目安)。省略時は現ステージ。敵スケール調整/UIの基準に使う。
   unlockLv(stage) { return unlockLvForStage(stage == null ? this.stage : stage); }

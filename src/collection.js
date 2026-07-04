@@ -53,6 +53,16 @@
   const ELEMENTS = ['neutral', 'fire', 'ice', 'thunder', 'dark', 'holy']; // 属性(第2段)。VFX資産に揃える
   const TAG_ENUMS = { family: FAMILIES, role: ROLES, box: BOXES, skillType: SKILL_TYPES, element: ELEMENTS };
 
+  // === 固有技(必殺技) 器 =====================================================
+  // 通常攻撃(skillType)とは別枠の必殺技。発動機構は game.js の ult 機構を流用(ゲージ→溜め→cast)。
+  // この段は器＝全 family 共通の仮効果1つ(前方AoE=従来 ult の cast 相当)。次段で family ごとに中身を作る。
+  // def: kind=効果種別(game.js の castが分岐) / cdMul=固有技CT倍率(baseInterval×これ。長め=ここぞの一撃) /
+  //      windup=溜め秒 / radius=AoE半径 / dmgMul=威力倍率(ステ連動) / aheadX=対象不在時に前方へ置く距離。
+  const UNIQUE_PLACEHOLDER = { id: 'placeholder_aoe', kind: 'aoe', cdMul: 12, windup: 0.45, radius: 96, dmgMul: 4.0, aheadX: 72 };
+  // family → 固有技。器では全17family 共通の仮効果。次段で各familyの技(炎ブレス/回復バフ/自己防御+KB等)へ差し替える。
+  const FAMILY_SKILLS = {};
+  FAMILIES.forEach((f) => { FAMILY_SKILLS[f] = UNIQUE_PLACEHOLDER; });
+
   // null/未設定はスキップ。範囲外の値だけ警告 (エラーで止めず、開発時に気付ける形)。
   function validateTags(spec) {
     for (const k of Object.keys(TAG_ENUMS)) {
@@ -80,6 +90,7 @@
       box: spec.box || null, // 箱・性格 (heavy / assault / curse / bombard / decisive / support / allround)
       skillType: spec.skillType || null, // 固有技 (orb / charge / flurry / ult / field)
       element: spec.element || 'neutral', // 属性(第2段)。未指定は neutral。サブダメの倍率差に使用
+      uniqueSkill: spec.uniqueSkill || FAMILY_SKILLS[spec.family] || null, // 固有技(必殺技)。種族個別(看板レア) > family既定 > なし
       rarity: spec.rarity || 1,
       shardsNeeded: spec.shardsNeeded || 10,
       // 特殊ボーナス敵フラグ (器のみ; 渡されなければ false/null)。挙動は後STEPで実装。
@@ -1036,6 +1047,8 @@
     SKILL_TYPES,
     speciesById,
     registerSpecies,
+    FAMILY_SKILLS, // 固有技: family→技定義 (器・仮効果)
+    DEFAULT_UNIQUE: UNIQUE_PLACEHOLDER, // 主人公など family 無しユニットの既定固有技
     dumpSpecies, // デバッグ: 設計書タグ一覧
     makeIndividual,
     statsOf,

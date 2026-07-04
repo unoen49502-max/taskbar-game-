@@ -218,7 +218,7 @@ const SPECIES_TAGS = {
   akadevi: { family: 'demon', role: 'physical', box: 'assault', skillType: 'charge', element: 'ice' },
   demon: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'dark' },
   cerberus: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'flurry', element: 'neutral' },
-  hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'ice' },
+  hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'ice', uniqueSkill: { id: 'hydra_special', kind: 'aoe', cdMul: 14, windup: 0.5, radius: 120, dmgMul: 5.0, aheadX: 84 } }, // 看板レア専用(器・仮で family既定を上書き)
   // --- 凍てついた聖域 (バイオーム8) の新規3体 (crystalem/harpy は設定済み) ---
   tenshi: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
   griffin: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'charge', element: 'neutral' },
@@ -278,7 +278,7 @@ const SPECIES_TAGS = {
   stonegolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'charge', element: 'neutral' },
   claygolem: { family: 'golem', role: 'wall', box: 'heavy', skillType: 'field', element: 'neutral' },
   diamondgolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'ult', element: 'neutral' }, // 既存 crystalem(crystal) と区別 (family=golem)
-  titan: { family: 'golem', role: 'tank', box: 'decisive', skillType: 'ult', element: 'neutral' },
+  titan: { family: 'golem', role: 'tank', box: 'decisive', skillType: 'ult', element: 'neutral', uniqueSkill: { id: 'titan_special', kind: 'aoe', cdMul: 16, windup: 0.6, radius: 130, dmgMul: 6.0, aheadX: 90 } }, // 看板レア専用(器・仮で family既定を上書き)
 };
 
 // 特殊ボーナス敵のフラグ器 (金銀メイ友のみ)。器だけで、逃走/後方配置/格上ドロップ/
@@ -985,6 +985,12 @@ class BattleScene extends Phaser.Scene {
       ? restored.playerPassives.slice(0, 4) : [null, null, null, null];
     while (this.playerPassives.length < 4) this.playerPassives.push(null);
     this.applyPlayerStats(true); // 素ステ+レベル+装備+パッシブでステータス確定 + 満タン
+    // 固有技(必殺技): 主人公は family が無いので既定の固有技を1つ持つ(器・仮効果)。ゲージは baseInterval 確定後に初期化。
+    this.player.uniqueSkill = (window.Collection && window.Collection.DEFAULT_UNIQUE) || null;
+    if (this.player.uniqueSkill) {
+      this.player.ultCdMax = this.player.baseInterval * (this.player.uniqueSkill.cdMul || ULT.cdMul);
+      this.player.ultCd = this.player.ultCdMax;
+    }
     // 装備の着脱でプレイヤーのステータスを即再計算 (装着が戦闘に反映される)
     if (window.Equipment && window.Equipment.onChange) {
       window.Equipment.onChange(() => this.applyPlayerStats(false));
@@ -1489,6 +1495,7 @@ class BattleScene extends Phaser.Scene {
       cfg,
       scale, // effective display scale (cfg.scale * scaleMul)
       element: 'neutral', // 属性(第2段)。敵=applySkill / 仲間=syncParty で種族から上書き。プレイヤーは neutral 固定
+      uniqueSkill: null, // 固有技(必殺技)。敵=applySkill / 仲間=syncParty で種族から上書き。プレイヤーは create で既定を付与
       atk: stats.atk, // 物理攻撃力
       def: stats.def != null ? stats.def : 0, // 物理防御力
       magic: stats.magic != null ? stats.magic : stats.atk, // 魔法攻撃力 (未指定は atk 同等)
@@ -1648,6 +1655,7 @@ class BattleScene extends Phaser.Scene {
       const role = (sp && sp.role) || 'physical';
       ally.role = role;
       ally.element = (sp && sp.element) || 'neutral'; // 属性(第2段)。未設定種は neutral
+      ally.uniqueSkill = (sp && sp.uniqueSkill) || null; // 固有技(必殺技)。全味方が持つ(器)。skillType据え置きの別枠
       ally.tier = sp && sp.noDirectAttack ? 5 : (ROLE_TIER[role] != null ? ROLE_TIER[role] : PLAYER_TIER);
       ally.skill = (sp && sp.skillType) || DEFAULT_SKILL;
       ally.ranged = ally.skill === 'orb'; // orb=後衛遠隔。後方の持ち場から撃つ
@@ -1685,7 +1693,8 @@ class BattleScene extends Phaser.Scene {
       a.interval = a.baseInterval * sk.cdMul;
       a.cooldown = Math.min(a.cooldown, a.interval);
       a.cooldownMax = a.interval;
-      if (a.skill === 'ult') { a.ultCdMax = a.baseInterval * ULT.cdMul; if (!a.ultCd) a.ultCd = a.ultCdMax; }
+      // 固有技ゲージ(ult機構を流用): uniqueSkill を持てば初期化。CT倍率は技定義(なければ ULT.cdMul)。
+      if (a.uniqueSkill) { a.ultCdMax = a.baseInterval * (a.uniqueSkill.cdMul || ULT.cdMul); if (!a.ultCd) a.ultCd = a.ultCdMax; }
       // 移動速度を種族の重さ＋個体値(spd)で差別化 (同種でも個体ごとに微妙に違う)
       const sp2 = window.Collection.speciesById(a.speciesId);
       const ind = window.Collection.indByUid(a.uid);
@@ -2058,6 +2067,7 @@ class BattleScene extends Phaser.Scene {
     e.skill = skill;
     e.role = role;
     e.element = (sp && sp.element) || 'neutral'; // 属性(第2段)。未設定種は neutral
+    e.uniqueSkill = (sp && sp.uniqueSkill) || null; // 固有技(必殺技)。発動は敵ではボス/格上のみ(stepループでgate)
     e.ranged = skill === 'orb';
     e.fieldKind = skill === 'field' ? (role === 'support' ? 'heal' : role === 'ailment' ? 'slow' : null) : null;
     e.setter = !!e.fieldKind;
@@ -2074,7 +2084,8 @@ class BattleScene extends Phaser.Scene {
     e.interval = e.baseInterval * sk.cdMul;
     e.cooldown = e.interval;
     e.cooldownMax = e.interval;
-    if (e.skill === 'ult') { e.ultCdMax = e.baseInterval * ULT.cdMul; e.ultCd = e.ultCdMax; }
+    // 固有技ゲージ(ult機構を流用): uniqueSkill を持てば初期化(発動可否は stepループのgateで敵種別判定)。
+    if (e.uniqueSkill) { e.ultCdMax = e.baseInterval * (e.uniqueSkill.cdMul || ULT.cdMul); e.ultCd = e.ultCdMax; }
     // 敵は個体値が無いので、移動速度に±ジッターをかけて同種でも動きを散らす。
     this.applyMoveProfile(e, sp, MOVE.ENEMY_SPEED, null);
   }
@@ -2436,6 +2447,13 @@ class BattleScene extends Phaser.Scene {
         }
         continue;
       }
+      // 固有技(必殺技): 溜まっていれば通常行動より優先して発動(orb/setter/近接すべて)。noAttack(金銀)は対象外。
+      // ゲージ(tickUlt)は攻撃CTとは独立。溜め/発動中は holdFormation で待機し通常攻撃を止める。
+      if (h.uniqueSkill && !h.noAttack && this.tickUlt(h, dt)) {
+        if (h !== this.player) this.holdFormation(h, dt);
+        if (this.state !== 'fighting') return; // 固有技でステージが片付いた場合
+        continue;
+      }
       // 設置型(field heal/slow): 前に出ず持ち場でエリアを置く(前のエリアが消えたら画面内で
       // 再設置)。加えて、攻撃手段ゼロを補うため弱い魔法弾も撃つ(設置とは独立したCT)。
       if (h.setter) {
@@ -2464,13 +2482,7 @@ class BattleScene extends Phaser.Scene {
         }
         continue;
       }
-      // ult(大技): 長CTが明けたら溜め→前方範囲。溜め中はその場待機(通常近接は止める)。
-      if (h.skill === 'ult' && this.tickUlt(h, dt)) {
-        if (h !== this.player) this.holdFormation(h, dt);
-        if (this.state !== 'fighting') return; // 大技でステージが片付いた場合
-        continue;
-      }
-      // melee(charge/flurry/暫定field/ult平常運転): 近接射程まで詰めて殴る
+      // melee(charge/flurry/暫定field/ult平常運転): 近接射程まで詰めて殴る (固有技はループ先頭で処理済み)
       if (!t || this.enemies.indexOf(t) < 0) {
         if (h !== this.player) this.holdFormation(h, dt); // 目標なし: 隊列へ待機 (被弾追従しない)
         continue; // 次フレームで最寄りへ再ターゲット
@@ -2511,6 +2523,8 @@ class BattleScene extends Phaser.Scene {
       // 特殊ボーナス敵(金銀メイ友): 通常ロジックと分岐。後方に留まり攻撃せず、猶予で逃走。
       if (e.isBonusEnemy) { this.stepBonusEnemy(e, dt); continue; }
       if (e.noAttack) continue; // 直接攻撃しない敵 (現状プールには居ない)
+      // 固有技(必殺技): 敵はボス(＋将来の格上フラグ)のみ発動。雑魚ホードは通常攻撃のまま(カオス防止)。skillType不問。
+      if (e.uniqueSkill && e.isBoss && this.tickUlt(e, dt)) continue;
       e.cooldown -= dt * e.slowMul; // 鈍足エリア内は攻撃も遅く
       // 設置型の敵(field support/ailment): 前に出ず、その場でエリアを置く。ただし画面外
       // からは発動させず、カメラ内に入ってから (= プレイヤーが近づいてから) 設置する。
@@ -2522,8 +2536,6 @@ class BattleScene extends Phaser.Scene {
         }
         continue;
       }
-      // ult(大技)の敵(ボス含む): 長CT明けに溜め→範囲大技。溜め中は通常攻撃しない。
-      if (e.skill === 'ult' && this.tickUlt(e, dt)) continue;
       const t = e.target;
       if (!t) continue;
       const gap = t.worldX - e.worldX;
@@ -3010,14 +3022,15 @@ class BattleScene extends Phaser.Scene {
   ultHasTarget(caster) {
     const enemySide = this.enemies.indexOf(caster) >= 0;
     const pool = enemySide ? this.actors() : this.enemies;
-    const reach = ULT.radius + ULT.aheadX;
+    const def = caster.uniqueSkill || ULT;
+    const reach = (def.radius || ULT.radius) + (def.aheadX || ULT.aheadX);
     for (const v of pool) if (v && v.hp > 0 && Math.abs(v.worldX - caster.worldX) <= reach) return true;
     return false;
   }
 
   // 溜め(予備動作)開始: 少し引いてタメ、足元に膨らむチャージ表示を出す。
   startUltWindup(unit) {
-    unit.ultWindup = ULT.windup;
+    unit.ultWindup = (unit.uniqueSkill && unit.uniqueSkill.windup) || ULT.windup;
     this.startLunge(unit, -ULT.windupLunge); // 引き(アンティシペーション)
     this.triggerAttackMotion(unit);
     const enemySide = this.enemies.indexOf(unit) >= 0;
@@ -3030,16 +3043,19 @@ class BattleScene extends Phaser.Scene {
 
   // 大技発動: 前方範囲(円)に高威力。範囲内の相手を全員巻き込む。演出は一発で破棄。
   castUlt(caster) {
+    // 器: この段は全family 'aoe'(前方AoE=従来ultのcast相当)。次段で def.kind ごとに効果を分岐する。
+    const def = caster.uniqueSkill || ULT;
+    const aheadX = def.aheadX || ULT.aheadX, radius = def.radius || ULT.radius, dmgMul = def.dmgMul || ULT.dmgMul;
     this.startLunge(caster, ULT.castLunge); // 踏み込み
     const enemySide = this.enemies.indexOf(caster) >= 0;
     const t = caster.target;
-    const cx = t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * ULT.aheadX;
+    const cx = t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * aheadX;
     this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, enemySide);
     const pool = (enemySide ? this.actors() : this.enemies).slice();
     for (const v of pool) {
       if (!v || v.hp <= 0) continue;
-      if (Math.abs(v.worldX - cx) > ULT.radius) continue;
-      const hit = this.computeHit(caster, v, { magic: false, mul: ULT.dmgMul }); // 大技は今は物理扱い
+      if (Math.abs(v.worldX - cx) > radius) continue;
+      const hit = this.computeHit(caster, v, { magic: false, mul: dmgMul }); // 器: 物理AoE。次段で属性/状態異常等に分岐
       if (hit == null) continue; // debug無敵プレイヤー
       this.applyHit(caster, v, hit.dmg, null, hit.crit, hit.subDmg);
     }

@@ -218,7 +218,7 @@ const SPECIES_TAGS = {
   akadevi: { family: 'demon', role: 'physical', box: 'assault', skillType: 'charge', element: 'ice' },
   demon: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'dark' },
   cerberus: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'flurry', element: 'neutral' },
-  hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'ice', uniqueSkill: { id: 'hydra_special', kind: 'aoe', cdMul: 14, windup: 0.5, radius: 120, dmgMul: 5.0, aheadX: 84 } }, // 看板レア専用(器・仮で family既定を上書き)
+  hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'ice' }, // 技-1: dragon属性連動(=アイスブレス)。専用挙動は技-3
   // --- 凍てついた聖域 (バイオーム8) の新規3体 (crystalem/harpy は設定済み) ---
   tenshi: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
   griffin: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'charge', element: 'neutral' },
@@ -278,7 +278,7 @@ const SPECIES_TAGS = {
   stonegolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'charge', element: 'neutral' },
   claygolem: { family: 'golem', role: 'wall', box: 'heavy', skillType: 'field', element: 'neutral' },
   diamondgolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'ult', element: 'neutral' }, // 既存 crystalem(crystal) と区別 (family=golem)
-  titan: { family: 'golem', role: 'tank', box: 'decisive', skillType: 'ult', element: 'neutral', uniqueSkill: { id: 'titan_special', kind: 'aoe', cdMul: 16, windup: 0.6, radius: 130, dmgMul: 6.0, aheadX: 90 } }, // 看板レア専用(器・仮で family既定を上書き)
+  titan: { family: 'golem', role: 'tank', box: 'decisive', skillType: 'ult', element: 'neutral' }, // golem(B系)=技-2予定。専用挙動は技-3
 };
 
 // 特殊ボーナス敵のフラグ器 (金銀メイ友のみ)。器だけで、逃走/後方配置/格上ドロップ/

@@ -59,9 +59,19 @@
   // def: kind=効果種別(game.js の castが分岐) / cdMul=固有技CT倍率(baseInterval×これ。長め=ここぞの一撃) /
   //      windup=溜め秒 / radius=AoE半径 / dmgMul=威力倍率(ステ連動) / aheadX=対象不在時に前方へ置く距離。
   const UNIQUE_PLACEHOLDER = { id: 'placeholder_aoe', kind: 'aoe', cdMul: 12, windup: 0.45, radius: 96, dmgMul: 4.0, aheadX: 72 };
-  // family → 固有技。器では全17family 共通の仮効果。次段で各familyの技(炎ブレス/回復バフ/自己防御+KB等)へ差し替える。
+  // family → 固有技。B系(挙動が個性)は当面 仮効果、A系(属性が個性)は属性連動技(下記)に差し替え済み。
   const FAMILY_SKILLS = {};
   FAMILIES.forEach((f) => { FAMILY_SKILLS[f] = UNIQUE_PLACEHOLDER; });
+  // === 技-1: A系ファミリー(属性が個性) = 属性連動技 kind:'elemental' ==========================
+  // element は個体依存(ELEMENT_DEFS から自動: fire=炎+burn / ice=氷+slow / holy=光+mres / 雷闇=貫通 / neutral=無)。
+  // 範囲(radius/aheadX)・威力(dmgMul)・CT(cdMul)・溜め(windup)を family で差別化(仮値・控えめ=再配分原則)。
+  // magic:true は威力を魔法ルート(magic vs magicRes)に強制(ブレス/ビーム)。未指定は個体の role/skillType 準拠。
+  FAMILY_SKILLS.dragon  = { id: 'dragon_breath', kind: 'elemental', cdMul: 14, windup: 0.55, radius: 132, dmgMul: 3.2, aheadX: 100, magic: true }; // 前方広ブレス
+  FAMILY_SKILLS.slime   = { id: 'slime_burst',   kind: 'elemental', cdMul: 10, windup: 0.35, radius: 80,  dmgMul: 2.6, aheadX: 40 };  // 周囲小爆発
+  FAMILY_SKILLS.bird    = { id: 'bird_strike',   kind: 'elemental', cdMul: 9,  windup: 0.30, radius: 92,  dmgMul: 2.4, aheadX: 64 };  // 素早い範囲(メイ友=色ごとの属性)
+  FAMILY_SKILLS.eye     = { id: 'eye_beam',      kind: 'elemental', cdMul: 12, windup: 0.50, radius: 60,  dmgMul: 3.8, aheadX: 130, magic: true }; // 単体寄り貫通ビーム(狭・遠)
+  FAMILY_SKILLS.object  = { id: 'object_burst',  kind: 'elemental', cdMul: 11, windup: 0.40, radius: 102, dmgMul: 2.8, aheadX: 72 };  // 汎用範囲
+  FAMILY_SKILLS.aquatic = { id: 'aquatic_area',  kind: 'elemental', cdMul: 12, windup: 0.45, radius: 112, dmgMul: 2.8, aheadX: 80 };  // 氷/闇範囲
 
   // null/未設定はスキップ。範囲外の値だけ警告 (エラーで止めず、開発時に気付ける形)。
   function validateTags(spec) {

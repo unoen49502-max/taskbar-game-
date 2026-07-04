@@ -3338,31 +3338,33 @@ class BattleScene extends Phaser.Scene {
     // moveSpd/atkSpd/crit は味方同様 levelMul 非適用(下で従来どおり flat)。special の statMul は末尾 applyPlayerRole で適用。
     const lm = (window.Collection && window.Collection.levelMul) ? window.Collection.levelMul(lvl) : 1;
     const sc = (base) => Math.round((base || 0) * lm * PLAYER_SCALE_MUL);
-    p.maxHp = sc(PLAYER_STATS.maxHp) + b('hp') + pb.hp; // HP=カーブ+装備(hp affix・装備-1)+パッシブ
-    p.atk = sc(PLAYER_STATS.atk) + b('atk') + pb.atk;
-    p.def = sc(PLAYER_STATS.def) + b('def') + pb.def;
+    // パッシブは {flat, pct}(collection の passiveBonus と同形式)。素ステ×(1+パッシブ%) + 装備 + 固定パッシブ。
+    // (%化パッシブ=power/guard/vigor は pct、swift/crit/special は flat)。※味方 statsOf と同じ積み方。
+    p.maxHp = Math.round(sc(PLAYER_STATS.maxHp) * (1 + (pb.pct.hp || 0))) + b('hp') + (pb.flat.hp || 0);
+    p.atk = Math.round(sc(PLAYER_STATS.atk) * (1 + (pb.pct.atk || 0))) + b('atk') + (pb.flat.atk || 0);
+    p.def = Math.round(sc(PLAYER_STATS.def) * (1 + (pb.pct.def || 0))) + b('def') + (pb.flat.def || 0);
     // ★3条件効果フラグ。てっぺき★3=防御の一部を攻撃へ還元 (派生ステ)。
     p.t3 = (window.Collection && window.Collection.passiveTier3) ? window.Collection.passiveTier3(this.playerPassives) : {};
     p.t4 = (window.Collection && window.Collection.passiveTier4) ? window.Collection.passiveTier4(this.playerPassives) : {};
     const guardT3 = window.Collection && window.Collection.PASSIVE_DEFS.guard.t3;
     if (p.t3.guard && guardT3) p.atk += Math.round(p.def * guardT3.convFrac);
-    p.magic = sc(PLAYER_STATS.magic) + b('magic') + pb.magic;
-    p.magicRes = sc(PLAYER_STATS.magicRes) + b('magicRes') + pb.magicRes;
-    p.critRate = PLAYER_STATS.critRate + b('critRate') + pb.critRate;
-    p.critDmg = PLAYER_STATS.critDmg + b('critDmg') + pb.critDmg;
+    p.magic = Math.round(sc(PLAYER_STATS.magic) * (1 + (pb.pct.magic || 0))) + b('magic') + (pb.flat.magic || 0);
+    p.magicRes = Math.round(sc(PLAYER_STATS.magicRes) * (1 + (pb.pct.magicRes || 0))) + b('magicRes') + (pb.flat.magicRes || 0);
+    p.critRate = PLAYER_STATS.critRate + b('critRate') + (pb.flat.critRate || 0);
+    p.critDmg = PLAYER_STATS.critDmg + b('critDmg') + (pb.flat.critDmg || 0);
     // atkSpd → 攻撃間隔 (速いほど短い。素 + 装備 + パッシブ)。攻撃が速くなる = 敵を倒すのが速くなる。
-    const atkSpd = (PLAYER_STATS.atkSpd || 0) + b('atkSpd') + pb.atkSpd;
+    const atkSpd = (PLAYER_STATS.atkSpd || 0) + b('atkSpd') + (pb.flat.atkSpd || 0);
     p.interval = Phaser.Math.Clamp(1.4 - atkSpd * 0.04, 0.4, 1.6);
     p.baseInterval = p.interval;
     if (p.cooldownMax < p.interval) p.cooldownMax = p.interval;
     if (p.cooldown > p.interval) p.cooldown = p.interval;
     // moveSpd → 接近速度を穏やかに上げる / knockback → 与ノックバック倍率(%加算)
-    p.speed = MOVE.PLAYER_SPEED * (1 + (b('moveSpd') + pb.moveSpd) * 0.03);
+    p.speed = MOVE.PLAYER_SPEED * (1 + (b('moveSpd') + (pb.flat.moveSpd || 0)) * 0.03);
     p.kbPower = 1 + b('knockback') / 100;
     // パッシブ蝕み/慈雨/強欲のメカニクス係数 (1=効果なし)。回復/状態異常エリア等で参照。
-    p.erodeMul = 1 + pb.erode;
-    p.graceMul = 1 + pb.grace;
-    p.greedMul = 1 + pb.greed;
+    p.erodeMul = 1 + (pb.flat.erode || 0);
+    p.graceMul = 1 + (pb.flat.grace || 0);
+    p.greedMul = 1 + (pb.flat.greed || 0);
     p.hp = heal ? p.maxHp : Math.min(p.hp, p.maxHp);
     this.applyPlayerRole(); // special(アクセ)のロール配線を毎回確定 (無ければ近接へ完全リセット)
   }

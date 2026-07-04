@@ -3757,7 +3757,7 @@ class BattleScene extends Phaser.Scene {
     const w = UNIT_SIZE * unit.scale * HAZE.scale;
     hz.setDisplaySize(w, w * HAZE.aspectY);
     hz.x = sx;
-    hz.y = SPRITE_BASELINE_Y - unit.sprite.height * unit.scale * HAZE.yOffsetFrac; // 胴あたり(hop非依存で安定)
+    hz.y = SPRITE_BASELINE_Y - unit.cfg.headHeight * unit.scale * HAZE.yOffsetFrac; // 胴あたり(実頭高=バーと同基準。フレーム高だと低身長×大scaleのメインで中心が上へ寄る。hop非依存で安定)
     hz.setDepth(dyn - HAZE.behind);
     hz.setAlpha((unit.isBoss ? HAZE.bossAlphaMul : 1) * HAZE.alpha);
     hz.setVisible(this.isOnScreen(unit) && unit.hp > 0);

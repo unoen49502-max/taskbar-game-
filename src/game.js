@@ -887,6 +887,24 @@ const ROLE_RING = {
   depthOffset: -0.2, // AURA.depth の少し下 (★4オーラが上に来て濁らない)
 };
 
+// キャラ重なり時の視認性(B-1): 各ユニットのすぐ奥に放射グラデ半透過フィルターを追従させ、後ろに重なった
+// キャラだけをかすませる。重なり判定は不要(depthの前後で自動)。同型どうしの重なり(密集ホードの主因)にも
+// 効かせるため、drawUnit で型バンド(敵10/味方20/Player30/ボス56)内も screenX 順に個別depth化する。
+const DEPTH_SORT = {
+  range: 8, // バンド内の位置順オフセット幅(手前=画面左=大depth)。バンド間隔10未満に収める(敵[10,18]等)
+  outlineBehind: 0.01, // アウトラインを本体のすぐ奥へ(動的depth化に追従。同型重なりでも自分の縁として付く)
+};
+const HAZE = {
+  color: 0xdbe4f0,   // 空気遠近: 背景寄りの淡い白青。実背景で見て調整
+  alpha: 0.4,        // 中心の最大不透明度(端はグラデで0へ)。1枚では薄く・数枚重なってちょうど(実背景で調整)
+  scale: 1.4,        // 本体スプライト幅に対する倍率(かすませ範囲)
+  aspectY: 0.9,      // 楕円の縦つぶし(横広めにして隣接キャラも拾う)
+  yOffsetFrac: 0.5,  // 本体高さのどこを中心にするか(0=足元,1=頭上)。0.5=胴
+  behind: 0.006,     // 本体depthのすぐ奥に置くオフセット(<同型の最小ギャップ狙い。後ろのキャラだけ覆う)
+  bossAlphaMul: 0.3, // ボスは最前列で後方全体に効くため弱める(0で無効化も可)
+  texSize: 128,      // 放射グラデテクスチャの解像度
+};
+
 class BattleScene extends Phaser.Scene {
   constructor() {
     super('battle');
@@ -1501,6 +1519,7 @@ class BattleScene extends Phaser.Scene {
       attackDurationMs: 0, // playback length of that swing (matched to attack pace)
       attackRange: attackRange == null ? MOVE.ATTACK_RANGE : attackRange, // melee reach
       individual: individual || null, // 入手個体 ref (allies only; player/enemy = null)
+      baseDepth: d, // 型バンドの基準depth(敵10/味方20/Player30/ボス56)。drawUnitで位置順に微加算する
       sprite,
     };
     unit.bars = this.makeBars(cfg.headHeight * scale, d);
@@ -3461,6 +3480,7 @@ class BattleScene extends Phaser.Scene {
     unit.shadow.destroy();
     for (const s of unit.outline) s.destroy();
     if (unit.auraGfx) for (const k in unit.auraGfx) { if (unit.auraGfx[k]) unit.auraGfx[k].destroy(); }
+    if (unit.haze) unit.haze.destroy();
     unit.sprite.destroy();
     if (unit.downLabel) unit.downLabel.destroy();
     if (unit.wipeBg) unit.wipeBg.destroy();
@@ -3632,14 +3652,36 @@ class BattleScene extends Phaser.Scene {
     if (u.downLabel) u.downLabel.setVisible(false);
   }
 
+  // 放射グラデ(中心α最大→端α0)の白テクスチャを1枚だけ用意。各ユニットのフィルターはこれを tint して
+  // 使う(端が自然にぼけ、ベタ矩形の境界カクつきを避ける)。生成済みなら何もしない。
+  ensureHazeTexture() {
+    if (this.textures.exists('hazeRadial')) return;
+    const s = HAZE.texSize;
+    const cv = this.textures.createCanvas('hazeRadial', s, s);
+    if (!cv) return;
+    const ctx = cv.getContext();
+    const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.7)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+    cv.refresh();
+  }
+
   drawUnit(unit) {
     this.updateUnitAnim(unit);
 
     const sx = this.worldToScreenX(unit.worldX);
     // ダウン中の仲間: 画面隅の「ワイプ」(灰色の小窓)に表示し、隊列には描かない
-    if (unit.downTimer > 0) { if (unit.roleRing) unit.roleRing.setVisible(false); this.drawWipe(unit); return; }
+    if (unit.downTimer > 0) { if (unit.roleRing) unit.roleRing.setVisible(false); if (unit.haze) unit.haze.setVisible(false); this.drawWipe(unit); return; }
     if (unit.downLabel) unit.downLabel.setVisible(false);
     if (unit.wipeBg) unit.wipeBg.setVisible(false);
+    // 型バンド内も画面X順(手前=画面左=大depth)に個別depth化。これで「本体depth−ε」のフィルターが
+    // 同型どうしの重なりにも差し込め、後ろ(奥)のキャラだけがかすむ。バンド間隔(10)未満に収める。
+    const sxN = Phaser.Math.Clamp(sx / VIEW_W, 0, 1);
+    const dyn = (unit.baseDepth != null ? unit.baseDepth : DEPTH.enemy) + (1 - sxN) * DEPTH_SORT.range;
+    unit.sprite.setDepth(dyn);
     // hit reaction (render-only): instant squash that eases back, plus a small
     // recoil lean in the knockback direction. Never affects worldX/combat.
     // squash/lean reaction only for units WITHOUT a damage animation (the player
@@ -3668,6 +3710,7 @@ class BattleScene extends Phaser.Scene {
       s.y = unit.sprite.y + s.oy;
       s.scaleX = unit.sprite.scaleX;
       s.scaleY = unit.sprite.scaleY;
+      s.setDepth(dyn - DEPTH_SORT.outlineBehind); // 本体のすぐ奥へ追従(動的depth化に合わせる)
     }
     const b = unit.bars;
     // HP
@@ -3681,6 +3724,10 @@ class BattleScene extends Phaser.Scene {
     b.cdFill.width = b.fw * ready;
     b.cdBg.x = sx;
     b.cdFill.x = sx - b.fw / 2;
+    // 動的depth化に追従: バーは常に本体の少し上(dyn + BAR_DEPTH_OFFSET)に置き直す(でないと本体に隠れる)
+    const bd = dyn + BAR_DEPTH_OFFSET;
+    b.hpBg.setDepth(bd); b.hpFill.setDepth(bd + 0.01);
+    b.cdBg.setDepth(bd); b.cdFill.setDepth(bd + 0.01);
     // 昇華: プレイヤーの現ロール足元リング(色のみ・追従)。★4オーラと同じ足元・可視制御。
     // role が無い(=近接)/非プレイヤーは非表示。ロール切替で色は毎フレーム反映。
     if (unit === this.player) {
@@ -3699,6 +3746,20 @@ class BattleScene extends Phaser.Scene {
         unit.roleRing.setVisible(false);
       }
     }
+    // 重なり視認性フィルター(B-1): 本体のすぐ奥(dyn − behind)に放射グラデ半透過板を追従。後ろに重なった
+    // キャラだけがフィルター越しにかすむ(重なり判定なし=depthの前後で自動)。全ユニットに1枚。
+    this.ensureHazeTexture();
+    if (!unit.haze) {
+      unit.haze = this.add.image(0, 0, 'hazeRadial').setTint(HAZE.color).setBlendMode(Phaser.BlendModes.NORMAL);
+    }
+    const hz = unit.haze;
+    const w = UNIT_SIZE * unit.scale * HAZE.scale;
+    hz.setDisplaySize(w, w * HAZE.aspectY);
+    hz.x = sx;
+    hz.y = SPRITE_BASELINE_Y - unit.sprite.height * unit.scale * HAZE.yOffsetFrac; // 胴あたり(hop非依存で安定)
+    hz.setDepth(dyn - HAZE.behind);
+    hz.setAlpha((unit.isBoss ? HAZE.bossAlphaMul : 1) * HAZE.alpha);
+    hz.setVisible(this.isOnScreen(unit) && unit.hp > 0);
   }
 
   drawDebug() {

@@ -156,13 +156,13 @@
   // t4 = ★4「場効果」(8-d。オーラ/フィールド/トリガー)。常時効果はユーティリティ中心で常時%火力に
   // しない(設計の歯止め)。効果量・範囲は控えめスタート。game.js が t4 パラメータを読んで展開する。
   const PASSIVE_DEFS = {
-    power: { name: 'フルパワー', short: 'フ', stats: { atk: [4, 10] }, // 攻撃力↑
+    power: { name: 'フルパワー', short: 'フ', statPct: { atk: [0.09, 0.18, 0.27, 0.36] }, // 攻撃力↑(素ステ%・★1..★4。★4で+36%)
       t3: { text: '連続ヒットでダメージUP(最大+60%)', perHit: 0.08, max: 0.6, window: 2.0 },
       t4: { text: '攻撃時、足元に衝撃波(周囲の敵を追撃)', radius: 40, dmgFrac: 0.5, cd: 0.8 } },
-    guard: { name: 'てっぺき', short: 'て', stats: { def: [3, 8] }, // 物理防御↑
+    guard: { name: 'てっぺき', short: 'て', statPct: { def: [0.09, 0.18, 0.27, 0.36] }, // 物理防御↑(素ステ%・★1..★4。★4で+36%)
       t3: { text: '被ダメ-15% ／ 防御の50%を攻撃に加算', cut: 0.15, convFrac: 0.5 },
       t4: { text: '周囲に防御フィールド(範囲内の味方の被ダメ-20%)', radius: 58, cut: 0.2 } },
-    vigor: { name: 'タフ', short: 'タ', stats: { hp: [30, 80] }, // 最大HP↑
+    vigor: { name: 'タフ', short: 'タ', statPct: { hp: [0.09, 0.18, 0.27, 0.36] }, // 最大HP↑(素ステ%・★1..★4。★4で+36%)
       t3: { text: 'HP30%以下で被ダメ-35% ＋ 小回復', loHp: 0.3, cut: 0.35, regenPerSec: 0.01 },
       t4: { text: 'HP30%以下で自動バリア(短時間 被ダメ大幅減)', loHp: 0.3, cut: 0.6, dur: 2.5, cd: 10 } },
     swift: { name: 'はやあし', short: 'は', stats: { atkSpd: [2, 5], moveSpd: [1, 2] }, // 攻撃速度(+移動)↑
@@ -207,17 +207,24 @@
   function passiveEffectAt(family, tier) {
     const def = PASSIVE_DEFS[family];
     if (!def) return '';
-    if ((tier || 1) >= 4 && def.t4) return def.t4.text; // ★4 = 場効果の説明
-    if ((tier || 1) >= 3 && def.t3) return def.t3.text; // ★3 = 条件・複合効果の説明
-    const ti = Math.max(1, Math.min(STAT_TIER_CAP, tier || 1)) - 1;
+    const t = Math.max(1, tier || 1);
     const parts = [];
+    // 素ステ%(power/guard/vigor。★1..★4で増える)
+    if (def.statPct) {
+      const tp = Math.min(PASSIVE_MAX_TIER, t) - 1;
+      for (const k in def.statPct) parts.push(PASSIVE_STAT_LABEL[k] + ' +' + Math.round(def.statPct[k][tp] * 100) + '%');
+    }
+    // 固定ステ(swift/crit)・special(★1/★2でクランプ)
+    const ti = Math.min(STAT_TIER_CAP, t) - 1;
     if (def.stats) for (const k in def.stats) {
-      const v = def.stats[k][ti];
-      parts.push(PASSIVE_STAT_LABEL[k] + ' +' + v + (k === 'critRate' || k === 'critDmg' ? '%' : ''));
+      parts.push(PASSIVE_STAT_LABEL[k] + ' +' + def.stats[k][ti] + (k === 'critRate' || k === 'critDmg' ? '%' : ''));
     }
     if (def.special) for (const k in def.special) {
       parts.push(PASSIVE_SPECIAL_LABEL[k] + ' +' + Math.round(def.special[k][ti] * 100) + '%');
     }
+    // ★3/★4 の条件・場効果を追記 (素ステ%と併記。★4も%は増えるので早期returnしない)
+    if (t >= 4 && def.t4) parts.push(def.t4.text);
+    else if (t >= 3 && def.t3) parts.push(def.t3.text);
     return parts.join(' / ');
   }
   const PASSIVE_SLOTS = 4; // 採用できる枠数 (4 < 欲しい数: ここが取捨選択になる)
@@ -359,19 +366,28 @@
 
   // パッシブ集計。9種ステへの加算とメカニクス係数(生の合算)を返す。プール配列(equipped 判定)
   // でも、旧4枠配列(プレイヤー側 [null|{family,tier}]、equipped 無し=採用扱い)でも受け付ける。
+  // パッシブ4枠の合算。flat=固定加算(swift/crit の速度・クリ / special メカ係数)、
+  // pct=素ステ%(power/guard/vigor の atk/def/hp 底上げ。★1..★4で増える。固定値だと高Lvで死ぬため%化)。
+  // statsOf 側で 素ステ×(1+pct) + flat + 合体bonus に積む。
   function passiveBonus(passives) {
-    const b = { hp: 0, atk: 0, def: 0, magic: 0, magicRes: 0, moveSpd: 0, atkSpd: 0, critRate: 0, critDmg: 0, erode: 0, grace: 0, greed: 0 };
-    if (!passives) return b;
+    const flat = { hp: 0, atk: 0, def: 0, magic: 0, magicRes: 0, moveSpd: 0, atkSpd: 0, critRate: 0, critDmg: 0, erode: 0, grace: 0, greed: 0 };
+    const pct = { hp: 0, atk: 0, def: 0, magic: 0, magicRes: 0 };
+    if (!passives) return { flat, pct };
     for (const p of passives) {
       if (!p || !p.family) continue;
       if (p.equipped === false) continue; // 採用していないパッシブはステに乗らない
       const def = PASSIVE_DEFS[p.family];
       if (!def) continue;
-      const ti = Math.max(1, Math.min(STAT_TIER_CAP, p.tier || 1)) - 1; // 0=段1 / 1=段2
-      if (def.stats) for (const k in def.stats) b[k] += def.stats[k][ti] || 0;
-      if (def.special) for (const k in def.special) b[k] += def.special[k][ti] || 0;
+      const ti = Math.max(1, Math.min(STAT_TIER_CAP, p.tier || 1)) - 1; // 固定ステ/special は ★1/★2 でクランプ(従来)
+      if (def.stats) for (const k in def.stats) flat[k] += def.stats[k][ti] || 0;
+      if (def.special) for (const k in def.special) flat[k] += def.special[k][ti] || 0;
+      // 素ステ%(★1..★4。★3/★4も%が増える=STAT_TIER_CAPではクランプしない)
+      if (def.statPct) {
+        const tp = Math.max(1, Math.min(PASSIVE_MAX_TIER, p.tier || 1)) - 1; // 0..3 (★1..★4)
+        for (const k in def.statPct) pct[k] += def.statPct[k][tp] || 0;
+      }
     }
-    return b;
+    return { flat, pct };
   }
 
   // 1枠ぶんのファミリーを親和マップから抽選。used で系統の重複を回避。返り値 {family, specialist}。
@@ -621,27 +637,29 @@
       return Math.round(STAT_BASE[key] * tpl[key] * rmul * (mp.level ? m : 1) * (ivv == null ? 1 : ivv));
     };
     // パッシブ4枠の加算/係数を合算 (素ステ + パッシブ)。装備はメインのみなのでここでは乗せない。
-    const pb = passiveBonus(ind.passives);
+    const pb = passiveBonus(ind.passives); // {flat, pct}
     const t3 = passiveTier3(ind.passives); // ★3条件効果のフラグ(戦闘側で使用)
-    const bo = ind.bonus || {}; // 合体の恒久上乗せ (9-d)
-    let atk = g('atk') + pb.atk + (bo.atk || 0); // 物理攻撃力
-    const def = g('def') + pb.def + (bo.def || 0); // 物理防御力
+    const bo = ind.bonus || {}; // 合体の恒久上乗せ (9-d。loadState で新capにクランプ済み)
+    // 素ステ×(1+パッシブ%) + 固定パッシブ + 合体bonus。%も合体も素ステ基準で加算的に積む(task準拠)。
+    const stat = (k) => Math.round(g(k) * (1 + (pb.pct[k] || 0))) + (pb.flat[k] || 0) + (bo[k] || 0);
+    let atk = stat('atk'); // 物理攻撃力
+    const def = stat('def'); // 物理防御力
     // てっぺき★3: 防御の一部を攻撃へ還元 (派生ステ。tooltip/戦闘で同じ値になるようここで合算)。
     if (t3.guard && PASSIVE_DEFS.guard.t3) atk += Math.round(def * PASSIVE_DEFS.guard.t3.convFrac);
     return {
-      hp: g('hp') + pb.hp + (bo.hp || 0),
+      hp: stat('hp'),
       atk: atk,
       def: def,
-      magic: g('magic') + pb.magic + (bo.magic || 0), // 魔法攻撃力 (IV_MAP: atk個体値を流用)
-      magicRes: g('magicRes') + pb.magicRes + (bo.magicRes || 0), // 魔法耐性 (IV_MAP: def個体値を流用)
-      moveSpd: g('moveSpd') + pb.moveSpd, // 移動速度 (IV_MAP: spd個体値・レベル非依存)
-      atkSpd: g('atkSpd') + pb.atkSpd, // 攻撃頻度 (IV_MAP: spd個体値・レベル非依存)
-      critRate: tpl.critRate + pb.critRate, // クリティカル率(%)
-      critDmg: tpl.critDmg + pb.critDmg, // クリティカル倍率(%。150=1.5倍)
+      magic: stat('magic'), // 魔法攻撃力 (IV_MAP: atk個体値を流用)
+      magicRes: stat('magicRes'), // 魔法耐性 (IV_MAP: def個体値を流用)
+      moveSpd: g('moveSpd') + pb.flat.moveSpd, // 移動速度 (IV_MAP: spd個体値・レベル非依存)
+      atkSpd: g('atkSpd') + pb.flat.atkSpd, // 攻撃頻度 (IV_MAP: spd個体値・レベル非依存)
+      critRate: tpl.critRate + pb.flat.critRate, // クリティカル率(%)
+      critDmg: tpl.critDmg + pb.flat.critDmg, // クリティカル倍率(%。150=1.5倍)
       // メカニクス係数 (1+合算)。erode=状態異常 / grace=回復 / greed=ドロップ。戦闘側で使用。
-      erodeMul: 1 + pb.erode,
-      graceMul: 1 + pb.grace,
-      greedMul: 1 + pb.greed,
+      erodeMul: 1 + pb.flat.erode,
+      graceMul: 1 + pb.flat.grace,
+      greedMul: 1 + pb.flat.greed,
       tier3: t3, // ★3条件効果フラグ {power,guard,vigor,...}
       tier4: passiveTier4(ind.passives), // ★4場効果フラグ
     };

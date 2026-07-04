@@ -218,7 +218,8 @@ const SPECIES_TAGS = {
   akadevi: { family: 'demon', role: 'physical', box: 'assault', skillType: 'charge', element: 'ice' },
   demon: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'dark' },
   cerberus: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'flurry', element: 'neutral' },
-  hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'ice' }, // 技-1: dragon属性連動(=アイスブレス)。専用挙動は技-3
+  hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'ice',
+    uniqueSkill: { id: 'hydra_multibreath', kind: 'multi_breath', magic: true, cdMul: 20, windup: 0.7, radius: 88, dmgMul: 3.0, offsets: [70, 145, 220] } }, // 看板: 多頭同時アイスブレス(3ゾーン)
   // --- 凍てついた聖域 (バイオーム8) の新規3体 (crystalem/harpy は設定済み) ---
   tenshi: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
   griffin: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'charge', element: 'neutral' },
@@ -227,11 +228,13 @@ const SPECIES_TAGS = {
   mug: { family: 'object', role: 'ailment', box: 'curse', skillType: 'field', element: 'neutral' },
   metalgolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'ult', element: 'neutral' },
   // --- 堕ちた天国 (バイオーム10) の新規8体 (demon/skeleton は設定済み) ---
-  datten: { family: 'angel', role: 'physical', box: 'decisive', skillType: 'ult', element: 'holy' },
+  datten: { family: 'angel', role: 'physical', box: 'decisive', skillType: 'ult', element: 'holy',
+    uniqueSkill: { id: 'datten_judgment', kind: 'aoe', forceElement: 'holy', cdMul: 20, windup: 0.65, radius: 150, dmgMul: 4.0, aheadX: 90, selfHpFrac: 0.12 } }, // 看板: 範囲殲滅の光(holy=mres付与)+自傷12%(堕天の代償)
   ankoku: { family: 'angel', role: 'magic', box: 'bombard', skillType: 'orb', element: 'dark' },
   shito: { family: 'angel', role: 'physical', box: 'assault', skillType: 'flurry', element: 'thunder' },
   vampire: { family: 'undead', role: 'magic', box: 'decisive', skillType: 'ult', element: 'dark' },
-  yamidra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'dark' },
+  yamidra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'dark',
+    uniqueSkill: { id: 'yamidra_voidbreath', kind: 'elemental', magic: true, cdMul: 22, windup: 0.8, radius: 220, dmgMul: 4.0, aheadX: 120 } }, // 看板: 全画面級の闇ブレス(dark貫通・超広範囲・長CT)
   lich: { family: 'aquatic', role: 'magic', box: 'decisive', skillType: 'ult', element: 'dark' },
   necromancer: { family: 'undead', role: 'magic', box: 'bombard', skillType: 'orb', element: 'dark' },
   darkknight: { family: 'undead', role: 'physical', box: 'heavy', skillType: 'charge', element: 'dark' },
@@ -270,7 +273,8 @@ const SPECIES_TAGS = {
   dragon_new: { family: 'dragon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'fire' }, // 既存 dragon/hydra/yamidra と別 id
   oldone: { family: 'aquatic', role: 'magic', box: 'decisive', skillType: 'ult', element: 'ice' },
   archdemon: { family: 'demon', role: 'magic', box: 'decisive', skillType: 'ult', element: 'thunder' },
-  demonlord: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'dark' },
+  demonlord: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'dark',
+    uniqueSkill: { id: 'demonlord_ruin', kind: 'aoe', forceElement: 'dark', cdMul: 22, windup: 0.7, radius: 200, dmgMul: 4.2, aheadX: 80, selfVuln: { dur: 5, mul: 0.5 } } }, // 看板: 超広範囲の闇爆発+自己強化(自傷でなく防御バフ=王の格)
   cherub: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
   seraph_low: { family: 'angel', role: 'physical', box: 'assault', skillType: 'charge', element: 'holy' },
   archangel: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
@@ -3056,6 +3060,7 @@ class BattleScene extends Phaser.Scene {
   castUlt(caster) {
     const def = caster.uniqueSkill || ULT;
     if (def.kind === 'elemental') { this.castElementalSkill(caster, def); return; } // A系(属性連動・技-1)
+    if (def.kind === 'multi_breath') { this.castMultiBreath(caster, def); return; } // 看板(hydra): 多頭同時ブレス
     if (def.kind === 'heal') { this.castHealArea(caster, def); return; }     // B系支援: 範囲回復(angel/sweets)
     if (def.kind === 'buffDef') { this.castBuffDef(caster, def); return; }   // B系支援: 味方defバフ(crystal)
     if (def.kind === 'debuff') { this.castDebuffArea(caster, def); return; } // B系制御: 敵slow(ghost)
@@ -3135,28 +3140,40 @@ class BattleScene extends Phaser.Scene {
   // オプション def パラメータ(技-2 B系攻撃/タンクが使用。A系/器は未指定で無効):
   //   forceElement=攻撃属性を一時上書き(demon=dark貫通) / kb=強ノックバック(kbOverride) / status={key,dur,mag}=固定付与(undead=burn強) /
   //   selfHpFrac=発動後の自傷(HP消費・下限1で自滅しない) / selfVuln={dur,mul}=発動後の自己被ダメ乗算(>1無防備/<1防御バフ)。
-  castAoE(caster, def, useMagic) {
+  // centerX(省略時=ターゲット/前方) と hitSet(多段発動で同一敵の重複ヒットを防ぐ)は看板技(multi_breath)用の任意引数。
+  castAoE(caster, def, useMagic, centerX, hitSet) {
     const aheadX = def.aheadX || ULT.aheadX, radius = def.radius || ULT.radius, dmgMul = def.dmgMul || ULT.dmgMul;
     this.startLunge(caster, ULT.castLunge); // 踏み込み
     const enemySide = this.enemies.indexOf(caster) >= 0;
     const t = caster.target;
-    const cx = t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * aheadX;
+    const cx = centerX != null ? centerX : (t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * aheadX);
     this.spawnUltBurst(this.worldToScreenX(cx), SPRITE_BASELINE_Y - 20, enemySide);
     const savedEl = caster.element;
     if (def.forceElement) caster.element = def.forceElement; // demon等: 技固定の攻撃属性(貫通/状態異常)を computeHit/applyHit に効かせる
     const pool = (enemySide ? this.actors() : this.enemies).slice();
     for (const v of pool) {
       if (!v || v.hp <= 0) continue;
+      if (hitSet && hitSet.has(v)) continue; // 多段発動: 既に当てた敵はスキップ(重複ヒットで過剰にしない)
       if (Math.abs(v.worldX - cx) > radius) continue;
       const hit = this.computeHit(caster, v, { magic: !!useMagic, mul: dmgMul });
       if (hit == null) continue; // debug無敵プレイヤー
       this.applyHit(caster, v, hit.dmg, def.kb != null ? def.kb : null, hit.crit, hit.subDmg); // def.kb で強KB上書き可。属性状態異常は applyHit が付与
       if (def.status) this.applyStatus(v, def.status.key, def.status.dur, def.status.mag); // 技固定の状態異常(undead=burn強 等)
+      if (hitSet) hitSet.add(v);
     }
     if (def.forceElement) caster.element = savedEl; // 属性を戻す
     // 発動後の自己トレードオフ: 自傷(HP消費・下限1で自滅しない) / 一時的な被ダメ乗算(無防備 or 防御バフ)。
     if (def.selfHpFrac && caster.maxHp) caster.hp = Math.max(1, caster.hp - Math.round(caster.maxHp * def.selfHpFrac));
     if (def.selfVuln) { caster.vulnerableTimer = def.selfVuln.dur; caster.vulnerableMul = def.selfVuln.mul; }
+  }
+
+  // 看板(hydra): 多頭同時ブレス。個体elementの属性AoEを前方の複数ゾーンへ同時発動(1Dなので距離違いで表現)。
+  // hitSet を共有して同じ敵に重複ヒットさせない(広く薙ぐが過剰火力にしない)。
+  castMultiBreath(caster, def) {
+    const useMagic = def.magic != null ? def.magic : (caster.role === 'magic' || caster.skill === 'orb');
+    const base = caster.worldX, hitSet = new Set();
+    const offs = def.offsets || [70, 140, 210];
+    for (const off of offs) this.castAoE(caster, def, useMagic, base + caster.facing * off, hitSet);
   }
 
   // 大技の見せ場: 広がるリング＋フラッシュ＋weapon-fxの派手な着弾。すべて tween で自動破棄。

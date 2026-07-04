@@ -3911,9 +3911,14 @@ class BattleScene extends Phaser.Scene {
     b.hpFill.fillColor = hpRatio > 0.5 ? 0x4be08c : hpRatio > 0.25 ? 0xe0c84b : 0xe05050;
     b.hpBg.x = sx;
     b.hpFill.x = sx - b.fw / 2;
-    // cooldown readiness (1 = ready to strike). Drops back when hit-stunned.
-    const ready = Phaser.Math.Clamp(1 - unit.cooldown / unit.cooldownMax, 0, 1);
+    // クールタイム表示: 必殺技(固有技)を撃つユニット(味方/主人公/ボス)は"必殺技チャージ"を表示、それ以外(雑魚等)は
+    // 従来の通常攻撃CT。満タン=発動間近。必殺技=金(溜め中は白点滅感)・通常=青 で色分け。
+    const castsUnique = unit.ultCdMax > 0 && (unit === this.player || this.allies.indexOf(unit) >= 0 || unit.isBoss);
+    const ready = castsUnique
+      ? Phaser.Math.Clamp(1 - unit.ultCd / unit.ultCdMax, 0, 1)
+      : Phaser.Math.Clamp(1 - unit.cooldown / unit.cooldownMax, 0, 1);
     b.cdFill.width = b.fw * ready;
+    b.cdFill.fillColor = castsUnique ? (unit.ultWindup > 0 ? 0xffffff : 0xffd24a) : 0x6fc7ff;
     b.cdBg.x = sx;
     b.cdFill.x = sx - b.fw / 2;
     // 動的depth化に追従: バーは常に本体の少し上(dyn + BAR_DEPTH_OFFSET)に置き直す(でないと本体に隠れる)

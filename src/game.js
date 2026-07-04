@@ -1118,7 +1118,7 @@ class BattleScene extends Phaser.Scene {
     }
 
     this.draw();
-    this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
+    this.showBanner(this.stageBannerText()); // ハイフン無し・狭スペース
     // tell the DOM UI the scene is live (so a menu opened during load refreshes)
     window.dispatchEvent(new CustomEvent('tbh:ready'));
     // セーブ復元時はステージ途中から再開 (入場演出はスキップして乱戦へ)
@@ -1304,6 +1304,8 @@ class BattleScene extends Phaser.Scene {
       current: this.stage,
       maxReached: this.maxStageReached,
       mapNames: MAPS.map((m) => m.name),
+      difficulty: this.difficulty || 0, // 難易度ループ段階(0=ノーマル)
+      difficultyName: DIFFICULTY_NAMES[this.difficulty || 0] || '', // 表示名(ノーマル/ハード/ヘル)
     };
   }
 
@@ -1330,7 +1332,7 @@ class BattleScene extends Phaser.Scene {
     this.beginAdvance(); // spawns the first wave (clears any leftover foes)
     this.repositionParty();
     this.state = 'entering'; // ...then walk in from the left
-    this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
+    this.showBanner(this.stageBannerText()); // ハイフン無し・狭スペース
   }
 
   // (Re)build the background for a map. Static maps (meadow) use tiled parallax
@@ -2276,7 +2278,7 @@ class BattleScene extends Phaser.Scene {
     if (this.loopStage) {
       // farm mode: replay the SAME stage — just reset its kills (keep stage/map)
       this.stageKills = 0;
-      this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
+      this.showBanner(this.stageBannerText()); // ハイフン無し・狭スペース
     } else {
       this.advanceStage(); // bump stage/map (+ swap background), show stage banner
     }
@@ -3441,8 +3443,28 @@ class BattleScene extends Phaser.Scene {
 
   // Clear the current stage and move on: bump the stage, swap the map at each
   // biome boundary (可変配分 MAP_STAGE_COUNTS), loop back to stage 1 after the last (=1周45)。
+  // 難易度表示込みのステージバナー文字列 (難易度>0 のとき「ハード STAGE ...」)。
+  stageBannerText() {
+    const N = ' '; // 狭スペース(原文 thin space に合わせる)
+    const d = (this.difficulty || 0) > 0 ? DIFFICULTY_NAMES[this.difficulty] + N : '';
+    return d + 'STAGE' + N + this.stage + N + MAPS[this.mapIndex].name;
+  }
+
+  // 1周(45)クリア時: 上限未満なら難易度を1段上げ進捗を stage1 からに戻す。上限(ヘル)は昇格せず周回継続。
+  // 返り値 true=昇格(バナー切替用)。※stage45→1 の1回だけ呼ばれる(多重発火しない)。
+  onLapComplete() {
+    if (this.difficulty < DIFFICULTY_MUL.length - 1) {
+      this.difficulty += 1;
+      this.maxStageReached = 1; // 新難易度は stage1 から (stage-select 再進行)
+      return true;
+    }
+    return false; // ヘル(上限): 頭打ち=ヘルを繰り返す
+  }
+
   advanceStage() {
-    this.stage = (this.stage % STAGE.total) + 1; // 1..45 then back to 1 (周回完了フック=難易度++ は段階2)
+    const wrapped = this.stage >= STAGE.total; // 現在が最終(45)なら次で1へ戻る=1周完了
+    this.stage = (this.stage % STAGE.total) + 1;
+    const promoted = wrapped ? this.onLapComplete() : false; // 1周完了で難易度++(上限未満)
     this.maxStageReached = Math.max(this.maxStageReached, this.stage);
     this.stageKills = 0;
     const newMap = mapIndexForStage(this.stage);
@@ -3450,7 +3472,12 @@ class BattleScene extends Phaser.Scene {
       this.mapIndex = newMap;
       this.buildBackground(newMap);
     }
-    this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
+    if (promoted) {
+      this.showBanner('◆ ' + DIFFICULTY_NAMES[this.difficulty] + ' 解禁！ ◆'); // 次難易度解禁の演出
+      window.dispatchEvent(new CustomEvent('tbh:ready')); // 難易度表示/stage-select を更新
+    } else {
+      this.showBanner(this.stageBannerText());
+    }
   }
 
   // Spawn the next foe ahead and switch to the "running forward" state. The
@@ -3498,7 +3525,7 @@ class BattleScene extends Phaser.Scene {
     this.beginAdvance(); // spawn the first wave
     this.repositionParty();
     this.state = 'entering'; // walk back in from the left
-    this.showBanner('STAGE ' + this.stage + ' ' + MAPS[this.mapIndex].name); // ハイフン無し・狭スペース
+    this.showBanner(this.stageBannerText()); // ハイフン無し・狭スペース
   }
 
   destroyUnit(unit) {

@@ -35,7 +35,7 @@
     }
     const counts = inf.mapStageCounts || inf.mapNames.map(() => inf.perMap); // 背景ごとの可変ステージ数(旧固定perMapへフォールバック)
     const starts = []; { let a = 0; for (let i = 0; i < counts.length; i++) { starts.push(a); a += counts[i]; } } // 各背景の開始(0-based=stage-1)
-    let html = '<div class="ssAreas">';
+    let html = '<div class="ssDiff">難易度: ' + (inf.difficultyName || 'ノーマル') + '</div><div class="ssAreas">';
     for (let bi = 0; bi < inf.mapNames.length; bi++) {
       const cnt = counts[bi];
       const first = starts[bi] + 1;
@@ -94,8 +94,10 @@
     if (global.tbh && global.tbh.setWidth) global.tbh.setWidth(true); // widen window
 
     const inf = info();
-    if (inf && win.querySelector('#mwTitle'))
-      win.querySelector('#mwTitle').textContent = inf.mapNames[focusBi] || 'ワールドマップ';
+    if (inf && win.querySelector('#mwTitle')) {
+      const dif = inf.difficulty > 0 ? '【' + inf.difficultyName + '】' : '';
+      win.querySelector('#mwTitle').textContent = dif + (inf.mapNames[focusBi] || 'ワールドマップ');
+    }
     renderMap(win.querySelector('#mwScroll'), focusBi);
   }
 

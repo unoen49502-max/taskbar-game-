@@ -963,6 +963,10 @@ class BattleScene extends Phaser.Scene {
     for (const el of ['fire', 'ice', 'thunder', 'dark', 'holy']) {
       this.load.spritesheet('fx_unique_' + el, '../assets/effects/unique_' + el + '_sheet.png', { frameWidth: 64, frameHeight: 64 });
     }
+    // 大技(ult)の作り直し版 (128px×16frame)。固有技発動時に再生。火のみ B/D 交互、他属性は D系のみ。
+    for (const key of ['ult_fireB', 'ult_fireD', 'ult_iceD', 'ult_thunderD', 'ult_darkD', 'ult_holyD', 'ult_neutralD']) {
+      this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 128, frameHeight: 128 });
+    }
     // 汎用ヒット(打撃)エフェクト (32px×8frame)。近接命中の接触点で再生。
     this.load.spritesheet('fx_hit_v1', '../assets/effects/hit_v1_sheet.png', { frameWidth: 48, frameHeight: 48 });
     // 近接ヒットの別種(32px)。family→種の割り当て(HIT_BY_FAMILY)で使い分け。
@@ -3265,6 +3269,11 @@ class BattleScene extends Phaser.Scene {
       if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
       this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key, { start: 0, end: 11 }), frameRate: 28, repeat: 0, hideOnComplete: true });
     }
+    // 大技の作り直し版: ゆっくりめ(18fps)で1回再生。
+    for (const key of ['ult_fireB', 'ult_fireD', 'ult_iceD', 'ult_thunderD', 'ult_darkD', 'ult_holyD', 'ult_neutralD']) {
+      if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key), frameRate: 18, repeat: 0, hideOnComplete: true });
+    }
     // 汎用ヒット(打撃)エフェクト
     if (!this.anims.exists('hit_v1') && this.textures.exists('fx_hit_v1')) {
       this.anims.create({ key: 'hit_v1', frames: this.anims.generateFrameNumbers('fx_hit_v1', { start: 0, end: 8 }), frameRate: 34, repeat: 0, hideOnComplete: true });
@@ -3397,10 +3406,14 @@ class BattleScene extends Phaser.Scene {
     spr.once('animationcomplete', () => spr.destroy());
   }
 
-  // 固有技のエフェクト: element(fire/ice/thunder/dark/holy)に対応するバーストを cast 位置で再生。radius で大きさを合わせる。
-  // 未対応(neutral 等)は従来のリング(spawnUltBurst)にフォールバック。誰が何属性の技を撃ったかが一目で分かる。
+  // 固有技のエフェクト: element に対応する大技バーストを cast 位置で再生。radius で大きさを合わせる。
+  // 全属性が作り直し版(ult_<el>D、火は B/D 交互)を持つ。アニメ未登録時のみ従来リング(spawnUltBurst)にフォールバック。
   spawnUniqueFx(worldX, element, radius, enemySide) {
     const sx = this.worldToScreenX(worldX), sy = SPRITE_BASELINE_Y - 20;
+    // 大技の作り直し版(128px)。火のみ B(メテオシャワー)/D(火球→新星)を交互、他属性は D系のみ。
+    const el = element || 'neutral';
+    const big = el === 'fire' ? ((this._fireUltPick ^= 1) ? 'ult_fireD' : 'ult_fireB') : 'ult_' + el + 'D';
+    if (this.anims.exists(big)) { this.spawnBigUltFx(worldX, big, radius); return; }
     const key = 'unique_' + element;
     if (element && this.anims.exists(key)) {
       const scale = Phaser.Math.Clamp((radius || 96) / 34, 1, 5);
@@ -3410,6 +3423,17 @@ class BattleScene extends Phaser.Scene {
     } else {
       this.spawnUltBurst(sx, sy, enemySide); // neutral 等: 従来のゴールド/紫リング
     }
+  }
+
+  // 大技(作り直し版)の再生: 128pxフレームの地面ライン(y=84)を足元(baseline)へ合わせ、
+  // range に応じて控えめにスケール。着弾は接地・トレイルは上空へ伸びる。
+  spawnBigUltFx(worldX, key, radius) {
+    if (!this.anims.exists(key)) return;
+    const x = this.worldToScreenX(worldX);
+    const spr = this.add.sprite(x, SPRITE_BASELINE_Y, 'fx_' + key)
+      .setDepth(46).setOrigin(0.5, 84 / 128).setScale(Phaser.Math.Clamp((radius || 96) / 100, 0.9, 1.5));
+    spr.play(key);
+    spr.once('animationcomplete', () => spr.destroy());
   }
 
   // Choose a random attack motion for the attacker and time it to the attack

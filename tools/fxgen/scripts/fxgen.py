@@ -141,6 +141,99 @@ class Canvas:
             elif edge is not None: self.chunk(x, y, max(1, sz), col, edge)
             else: self.disk(x, y, sz, col)
 
+    # ---- ordered (Bayer) dithering + glow primitives (quality pass) ----
+    _BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6],
+                        [3, 11, 1, 9], [15, 7, 13, 5]], np.float64) / 16.0
+
+    def _bayer(self):
+        """SxS tile of Bayer thresholds in [0,1) — deterministic, clean gradients."""
+        S = self.S; idx = np.arange(S) % 4
+        return Canvas._BAYER4[np.ix_(idx, idx)]
+
+    def grad(self, heat, ramp):
+        """Map a heat field (SxS float, 1=core .. 0=edge) onto a palette ramp
+        (outer/coolest -> inner/hottest) with ORDERED Bayer dither at the band
+        boundaries. Kills concentric banding; only paints where heat>0."""
+        ramp = np.asarray(ramp); n = len(ramp)
+        B = self._bayer(); h = np.clip(heat, 0, 1)
+        lf = h * (n - 1); base = np.floor(lf).astype(int); frac = lf - base
+        idx = np.clip(base + (B < frac).astype(int), 0, n - 1)
+        m = heat > 0
+        self.b[m] = ramp[idx][m]
+
+    def orb(self, cx, cy, R, ramp, ox=0, oy=0):
+        """Glowing sphere done right: white-hot core offset toward the light
+        (ox,oy), concentric hue-shifted rings, Bayer-dithered transitions.
+        ramp = [coolest_outer, ..., hottest_inner] palette indices."""
+        S = self.S; y, x = np.ogrid[0:S, 0:S]
+        inside = (x - cx) ** 2 + (y - cy) ** 2 <= R * R
+        doff = np.sqrt((x - cx - ox) ** 2 + (y - cy - oy) ** 2)
+        heat = np.clip(1.0 - doff / max(1e-3, R), 0, 1)
+        heat = np.where(inside, np.maximum(heat, 1e-3), 0.0)   # inside always drawn
+        self.grad(heat, ramp)
+
+    def billow(self, cx, cy, R, ramp, phase=0.0, lobes=7, rise=0.0, spread=0.5,
+               seed=1, lightx=-0.30, lighty=-0.34, squash=0.7):
+        """VOLUMETRIC billowing mass = a cluster of overlapping light-shaded
+        lobes (each an orb lit from a shared direction). Back/upper lobes are
+        drawn first and get a cooler ramp (no hot core) => they read as behind;
+        front/lower lobes occlude them => depth. `phase` (pass the frame index)
+        rotates + roils the cluster so the surface boils, and `rise` lifts it —
+        this frame-to-frame churn is what makes fire/smoke read as 3D, not flat."""
+        random.seed(seed)
+        specs = []
+        for i in range(lobes):
+            a0 = i * (2 * math.pi / lobes) + random.uniform(-0.35, 0.35)
+            rad = R * spread * (0.5 + 0.5 * random.random())
+            lr = R * (0.42 + 0.30 * random.random())
+            wob = random.uniform(0, 6.28)
+            specs.append((a0, rad, lr, wob))
+        specs.append((0.0, 0.0, R * 0.80, 0.0))          # central core lobe
+        drawn = []
+        for a0, rad, lr, wob in specs:
+            a = a0 + phase * 0.22
+            rr = rad * (0.82 + 0.18 * math.sin(phase * 0.85 + wob))
+            lx = cx + math.cos(a) * rr
+            ly = cy + math.sin(a) * rr * squash - rise
+            cr = lr * (0.88 + 0.12 * math.sin(phase * 1.05 + wob))
+            drawn.append((ly, lx, cr))
+        drawn.sort(key=lambda t: t[0])                    # back(top) first -> front(bottom) last
+        nback = max(1, len(drawn) // 3)
+        for j, (ly, lx, cr) in enumerate(drawn):
+            rmp = ramp if j >= nback else ramp[:max(2, len(ramp) - 2)]   # back lobes: cool, no hot core
+            self.orb(int(round(lx)), int(round(ly)), max(2, int(round(cr))), rmp,
+                     ox=lightx * cr, oy=lighty * cr)
+
+    def halo(self, cx, cy, r0, r1, val):
+        """Dithered bloom: a soft glow ring from r0 (dense) fading to transparent
+        at r1. Fakes additive light bleed in a limited palette (no blending)."""
+        S = self.S; y, x = np.ogrid[0:S, 0:S]
+        d = np.sqrt((x - cx) ** 2 + (y - cy) ** 2)
+        t = np.clip(1 - (d - r0) / max(1e-3, r1 - r0), 0, 1)
+        m = (d >= r0) & (d <= r1) & (self._bayer() < t)
+        self.b[m] = val
+
+    def odither(self, cx, cy, rx, ry, val, dens=0.5, falloff=False):
+        """Ordered (Bayer) dither inside an ellipse — clean structured texture
+        (smoke / frost / dust) instead of random static. falloff=True makes it
+        dense at the center and thin out toward the edge."""
+        S = self.S; y, x = np.ogrid[0:S, 0:S]
+        e = ((x - cx) / rx) ** 2 + ((y - cy) / max(1, ry)) ** 2
+        t = np.clip((1 - e) * dens * 1.7, 0, 1) if falloff else np.full((S, S), dens)
+        m = (e <= 1) & (self._bayer() < t)
+        self.b[m] = val
+
+    def outline(self, val):
+        """Add a 1px outline (palette index val) around the current non-zero
+        silhouette. For SOLID matter (ice shards, rock debris) so it pops against
+        a busy background. Do NOT use on glowy/additive effects."""
+        b = self.b; filled = b > 0
+        edge = np.zeros_like(filled)
+        edge[1:, :] |= filled[:-1, :]; edge[:-1, :] |= filled[1:, :]
+        edge[:, 1:] |= filled[:, :-1]; edge[:, :-1] |= filled[:, 1:]
+        edge &= ~filled
+        self.b[edge] = val
+
     def coarsen(self, block=2):
         if block <= 1: return self
         S = self.S; out = self.b.copy()

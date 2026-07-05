@@ -29,6 +29,7 @@
       '<div class="stRow"><span class="stLabel">音量</span>' +
       '<input id="stVol" type="range" min="0" max="100" value="60">' +
       '<span id="stVolVal" class="stVolVal">60</span></div>' +
+      '<button id="stReset" class="stQuit stDanger">セーブデータをリセット</button>' +
       '<button id="stQuit" class="stQuit">ゲームを終了</button>' +
       '</div>';
     document.body.appendChild(panel);
@@ -50,6 +51,25 @@
 
     panel.querySelector('#stQuit').addEventListener('click', () => {
       if (tbh.quit) tbh.quit();
+    });
+
+    // セーブデータのリセット (破壊的なので確認ダイアログを挟む)。
+    panel.querySelector('#stReset').addEventListener('click', () => {
+      const doReset = () => {
+        try { if (global.Save && global.Save.suspend) global.Save.suspend(); } catch (_) {} // 以降の自動/終了保存を止める
+        try { if (tbh.resetSave) tbh.resetSave(); } catch (_) {}                              // セーブファイル削除
+        try { if (global.localStorage) localStorage.removeItem('tbh:loop'); } catch (_) {}    // 放置モード等の進行系も消す
+        try { global.location.reload(); } catch (_) {}                                        // 新規状態で再起動
+      };
+      if (global.ConfirmDialog) {
+        global.ConfirmDialog.show({
+          title: 'セーブデータをリセット',
+          body: '入手した個体・欠片・装備・進行がすべて消えて最初からになります。<br>この操作は元に戻せません。',
+          okLabel: 'リセットする', cancelLabel: 'やめる', onOk: doReset,
+        });
+      } else if (global.confirm && global.confirm('セーブデータをリセットしますか？（元に戻せません）')) {
+        doReset();
+      }
     });
 
     // close when another panel (the menu) opens

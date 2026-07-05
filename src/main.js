@@ -191,6 +191,11 @@ ipcMain.on('tbh:load-sync', (e) => { e.returnValue = readSaveRaw(); });
 ipcMain.on('tbh:save', (_e, json) => writeSaveAsync(json));
 // 終了時保存 (同期: ウィンドウが閉じ切る前に確実に書き込む)
 ipcMain.on('tbh:save-sync', (e, json) => { writeSaveSync(json); e.returnValue = true; });
+// セーブデータのリセット (ファイル削除)。設定パネルの確認後に呼ばれる。
+ipcMain.on('tbh:reset-save', (e) => {
+  try { fs.unlinkSync(savePath()); } catch (_) { /* 無ければ何もしない */ }
+  e.returnValue = true;
+});
 
 // quit from the in-app settings panel
 ipcMain.on('tbh:quit', () => {

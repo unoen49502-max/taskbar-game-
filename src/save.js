@@ -13,6 +13,7 @@
   let scene = null;
   let timer = null;
   let loaded; // 起動時に1回だけ読む (undefined=未取得)
+  let suspended = false; // リセット時に true → 以降の保存を一切行わない(削除直後の再保存を防ぐ)
 
   // 生のセーブを取得しパース (壊れていたら null)。
   function rawLoad() {
@@ -55,6 +56,7 @@
 
   // 保存。sync=true は終了時用(同期書き込み)、通常は非同期。
   function save(sync) {
+    if (suspended) return; // リセット中は保存しない(削除後にreloadで消えるのを守る)
     try {
       const json = JSON.stringify(collect());
       if (sync) { if (global.tbh && global.tbh.saveGameSync) global.tbh.saveGameSync(json); }
@@ -78,5 +80,11 @@
     return d && typeof d.savedAt === 'number' ? d.savedAt : null;
   }
 
-  global.Save = { restoreState, collect, save, start, lastSavedAt, AUTOSAVE_MS, SAVE_VERSION };
+  // 保存を停止 (セーブデータリセット時)。自動保存タイマーを止め、以降の save() を無効化する。
+  function suspend() {
+    suspended = true;
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+
+  global.Save = { restoreState, collect, save, start, lastSavedAt, suspend, AUTOSAVE_MS, SAVE_VERSION };
 })(window);

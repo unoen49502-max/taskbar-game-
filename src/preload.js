@@ -23,4 +23,5 @@ contextBridge.exposeInMainWorld('tbh', {
   loadGameSync: () => { try { return ipcRenderer.sendSync('tbh:load-sync'); } catch (e) { return null; } },
   saveGame: (json) => ipcRenderer.send('tbh:save', json), // 自動保存(非同期)
   saveGameSync: (json) => { try { ipcRenderer.sendSync('tbh:save-sync', json); } catch (e) {} }, // 終了時(同期)
+  resetSave: () => { try { return ipcRenderer.sendSync('tbh:reset-save'); } catch (e) { return false; } }, // セーブ削除(設定のリセット用)
 });

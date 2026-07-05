@@ -431,6 +431,7 @@ const HURT = {
   lean: 6, // px of render-only recoil offset, in the knockback direction
 };
 const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above ground)
+const HIT_FX_SCALE = 0.8; // 汎用ヒット(打撃)エフェクトの表示倍率(48pxシート基準・実寸≈38px)。全近接キャラで使い回すため控えめ
 const BAR_TOP_MARGIN = 5; // HP/CDバーがこれより上に行かないようにする上端 (大型キャラのはみ出し防止)
 // やられた仲間の「ワイプ」(画面隅の小窓)演出。ダウン中は隊列から外れ、右上隅に灰色の小窓で並ぶ
 // (左上はメニュー/ループのボタンがあるため右上に置く)。gap が負=右端から左へ並ぶ。
@@ -950,6 +951,15 @@ class BattleScene extends Phaser.Scene {
     for (const el of ['fire', 'ice', 'thunder', 'dark', 'holy']) {
       this.load.spritesheet('fx_unique_' + el, '../assets/effects/unique_' + el + '_sheet.png', { frameWidth: 64, frameHeight: 64 });
     }
+    // 汎用ヒット(打撃)エフェクト (32px×8frame)。近接命中の接触点で再生。
+    this.load.spritesheet('fx_hit_v1', '../assets/effects/hit_v1_sheet.png', { frameWidth: 48, frameHeight: 48 });
+    // 状態異常オーバーレイ (64px・キャラに重ねて常時ループ)。状態付与中だけ表示。
+    for (const key of ['status_burn', 'status_freeze', 'status_shock', 'status_poison', 'status_weaken', 'status_vulnerable']) {
+      this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 64, frameHeight: 64 });
+    }
+    // 戦闘フィードバック: 会心(48px)・撃破(48px)。命中/撃破の瞬間に1回再生。
+    this.load.spritesheet('fx_critical', '../assets/effects/critical_sheet.png', { frameWidth: 48, frameHeight: 48 });
+    this.load.spritesheet('fx_ko', '../assets/effects/ko_sheet.png', { frameWidth: 48, frameHeight: 48 });
     // Don't crash silently if an asset is missing — log and continue.
     this.load.on('loaderror', (file) => {
       // eslint-disable-next-line no-console
@@ -2258,6 +2268,7 @@ class BattleScene extends Phaser.Scene {
     if (this.state !== 'fighting') this.stepFormation(dt); // column while travelling
     this.tickReactions(dt); // let hit reactions resolve in every state
     this.tickStatuses(dt); // 状態異常の持続/解除 (第3段-B2。効果はB3)
+    this.tickStatusFx(); // 状態異常オーバーレイの追従表示 (付与中だけ本体に重ねる)
     // camera is frozen during the clear celebration + exit (party walks out of
     // the held frame) and during the entrance (party walks in from the left);
     // it follows again once the player has walked to its on-screen spot.
@@ -2781,7 +2792,7 @@ class BattleScene extends Phaser.Scene {
     const stDef = ae && ELEMENT_DEFS[ae] && ELEMENT_DEFS[ae].status;
     if (stDef) this.applyStatus(victim, stDef.key, stDef.dur, stDef.mag);
     this.flash(victim.sprite, crit ? 0xffe066 : (mitigated ? 0x66aaff : 0xff6666)); // クリ=黄 / 軽減=青 / 通常=赤
-    if (crit) this.spawnCritPopup(victim, total); // クリだけダメージ数字を大きく表示(サブ込みの合計)
+    if (crit) { this.spawnCritPopup(victim, total); this.spawnCritFx(victim); } // クリ: 数字拡大＋会心エフェクト
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
     if (victim.cfg.anims.damage) {
@@ -3206,6 +3217,78 @@ class BattleScene extends Phaser.Scene {
       if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
       this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key, { start: 0, end: 11 }), frameRate: 28, repeat: 0, hideOnComplete: true });
     }
+    // 汎用ヒット(打撃)エフェクト
+    if (!this.anims.exists('hit_v1') && this.textures.exists('fx_hit_v1')) {
+      this.anims.create({ key: 'hit_v1', frames: this.anims.generateFrameNumbers('fx_hit_v1', { start: 0, end: 8 }), frameRate: 34, repeat: 0, hideOnComplete: true });
+    }
+    // 状態異常オーバーレイ (ループ・ゆっくりめ)。フレーム数はシート依存なので自動検出。
+    for (const key of ['status_burn', 'status_freeze', 'status_shock', 'status_poison', 'status_weaken', 'status_vulnerable']) {
+      if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key), frameRate: 12, repeat: -1 });
+    }
+    // 戦闘フィードバック (1回再生・再生後破棄)
+    for (const key of ['critical', 'ko']) {
+      if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key), frameRate: 26, repeat: 0, hideOnComplete: true });
+    }
+  }
+
+  // 会心(クリティカル)の一撃演出を被弾体の中心で1回再生。applyHit の crit 時に呼ぶ。
+  spawnCritFx(victim) {
+    if (!victim || !this.anims.exists('critical')) return;
+    const x = this.worldToScreenX(victim.worldX);
+    const y = SPRITE_BASELINE_Y - (victim.cfg && victim.cfg.headHeight ? victim.cfg.headHeight : 28) * (victim.scale || 1) * 0.5;
+    const spr = this.add.sprite(x, y, 'fx_critical').setDepth(48).setScale(1.5);
+    spr.play('critical'); spr.once('animationcomplete', () => spr.destroy());
+  }
+
+  // 撃破のポフッ演出を撃破体の位置で1回再生。onDefeated(敵)から呼ぶ。
+  spawnKoFx(victim) {
+    if (!victim || !this.anims.exists('ko')) return;
+    const x = this.worldToScreenX(victim.worldX);
+    const y = SPRITE_BASELINE_Y - (victim.cfg && victim.cfg.headHeight ? victim.cfg.headHeight : 24) * (victim.scale || 1) * 0.45;
+    const spr = this.add.sprite(x, y, 'fx_ko').setDepth(48).setScale(1.5);
+    spr.play('ko'); spr.once('animationcomplete', () => spr.destroy());
+  }
+
+  // 状態異常オーバーレイの追従表示。付与中の状態に対応するループを本体に重ね、解除で消す。
+  // game の statuses(burn/slow/mres) と vulnerableTimer を各シートへ対応付け。
+  tickStatusFx() {
+    const units = this.actors().concat(this.enemies);
+    for (const u of units) {
+      if (!u) continue;
+      if (!u.statusFx) u.statusFx = {};
+      const active = {};
+      if (u.statuses) {
+        if (u.statuses.burn) active.status_burn = 1;
+        if (u.statuses.slow) active.status_freeze = 1;
+        if (u.statuses.mres) active.status_weaken = 1;
+      }
+      if (u.vulnerableTimer > 0 && u.vulnerableMul > 1) active.status_vulnerable = 1;
+      for (const key in u.statusFx) {                 // 解除された/退場したものを消す
+        if (!active[key] || u.hp <= 0) { u.statusFx[key].destroy(); delete u.statusFx[key]; }
+      }
+      for (const key in active) {                      // 付与中のものを生成・追従
+        let spr = u.statusFx[key];
+        if (!spr) {
+          if (!this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
+          spr = this.add.sprite(0, SPRITE_BASELINE_Y, 'fx_' + key).setOrigin(0.5, 1).setScale(u.scale || 1);
+          spr.play(key);
+          u.statusFx[key] = spr;
+        }
+        spr.x = this.worldToScreenX(u.worldX);
+        spr.setDepth((u.sprite ? u.sprite.depth : 0) + 1);
+        spr.setVisible(this.isOnScreen(u) && u.hp > 0);
+      }
+    }
+  }
+
+  // 汎用ヒット(打撃)エフェクトを接触点で再生。近接命中(spawnAttackFx)から呼ぶ。
+  spawnHitFx(x, y, scale) {
+    if (!this.anims.exists('hit_v1')) return;
+    const spr = this.add.sprite(x, y, 'fx_hit_v1').setDepth(46).setScale(scale || HIT_FX_SCALE);
+    spr.play('hit_v1');
+    spr.once('animationcomplete', () => spr.destroy());
   }
 
   // 固有技のエフェクト: element(fire/ice/thunder/dark/holy)に対応するバーストを cast 位置で再生。radius で大きさを合わせる。
@@ -3251,8 +3334,7 @@ class BattleScene extends Phaser.Scene {
     const x = this.worldToScreenX(contactWorldX);
     const y = SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale * 0.5; // chest height
     if (attacker === this.player) {
-      AttackFx.shock(this, x, y, { scale: 2.3 });
-      AttackFx.punch(this, x, y);
+      this.spawnHitFx(x, y); // 汎用ヒット(打撃)エフェクト・新(レビュー中)。旧 shock/punch はこの差し替え候補
     } else if (this.enemies.indexOf(attacker) >= 0) {
       AttackFx.enemyHit(this, x, y);
     } else {
@@ -3367,6 +3449,7 @@ class BattleScene extends Phaser.Scene {
   onDefeated(victim) {
     const ei = this.enemies.indexOf(victim);
     if (ei >= 0) {
+      this.spawnKoFx(victim); // 撃破のポフッ演出(敵のみ)
       // foe down: count it, drop a カケラ (or rarely a 玉), remove from the wave
       this.defeated += 1;
       this.stageKills += 1;
@@ -3701,6 +3784,7 @@ class BattleScene extends Phaser.Scene {
     unit.shadow.destroy();
     for (const s of unit.outline) s.destroy();
     if (unit.auraGfx) for (const k in unit.auraGfx) { if (unit.auraGfx[k]) unit.auraGfx[k].destroy(); }
+    if (unit.statusFx) for (const k in unit.statusFx) { if (unit.statusFx[k]) unit.statusFx[k].destroy(); }
     if (unit.haze) unit.haze.destroy();
     unit.sprite.destroy();
     if (unit.downLabel) unit.downLabel.destroy();

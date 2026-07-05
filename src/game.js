@@ -432,6 +432,8 @@ const HURT = {
 };
 const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above ground)
 const HIT_FX_SCALE = 0.8; // 汎用ヒット(打撃)エフェクトの表示倍率(48pxシート基準・実寸≈38px)。全近接キャラで使い回すため控えめ
+const MAGIC_ORB_SCALE = 0.9; // 魔法弾(32px)の飛翔表示倍率
+const MAGIC_NOVA_SCALE = 1.2; // 魔法着弾(32px)の表示倍率
 const BAR_TOP_MARGIN = 5; // HP/CDバーがこれより上に行かないようにする上端 (大型キャラのはみ出し防止)
 // やられた仲間の「ワイプ」(画面隅の小窓)演出。ダウン中は隊列から外れ、右上隅に灰色の小窓で並ぶ
 // (左上はメニュー/ループのボタンがあるため右上に置く)。gap が負=右端から左へ並ぶ。
@@ -960,6 +962,17 @@ class BattleScene extends Phaser.Scene {
     // 戦闘フィードバック: 会心(48px)・撃破(48px)。命中/撃破の瞬間に1回再生。
     this.load.spritesheet('fx_critical', '../assets/effects/critical_sheet.png', { frameWidth: 48, frameHeight: 48 });
     this.load.spritesheet('fx_ko', '../assets/effects/ko_sheet.png', { frameWidth: 48, frameHeight: 48 });
+    // 魔法弾(orb)＋着弾(nova)。属性色は attacker.element で選択、無属性はアーケイン。32px。
+    for (const base of ['magic_orb', 'magic_nova']) {
+      this.load.spritesheet('fx_' + base, '../assets/effects/' + base + '_sheet.png', { frameWidth: 32, frameHeight: 32 });
+      for (const el of ['fire', 'ice', 'thunder', 'dark', 'holy'])
+        this.load.spritesheet('fx_' + base + '_' + el, '../assets/effects/' + base + '_' + el + '_sheet.png', { frameWidth: 32, frameHeight: 32 });
+    }
+    // 支援(回復/シールド・64px) と フィールド(回復/鈍足エリア・96px) と レベルアップ/勝利(64px)。
+    for (const key of ['heal', 'shield', 'levelup', 'victory'])
+      this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 64, frameHeight: 64 });
+    for (const key of ['field_heal', 'field_slow'])
+      this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 96, frameHeight: 96 });
     // Don't crash silently if an asset is missing — log and continue.
     this.load.on('loaderror', (file) => {
       // eslint-disable-next-line no-console
@@ -2288,6 +2301,7 @@ class BattleScene extends Phaser.Scene {
     this.state = 'clear';
     this.timer = CLEAR.bannerTime;
     this.showClearBanner();
+    this.spawnUnitFx(this.player, 'victory', 1400, 1.4); // 勝利演出(金の大輪＋星屑)
   }
 
   // Stage entrance: the party walks in from the left edge while the camera is
@@ -2854,7 +2868,9 @@ class BattleScene extends Phaser.Scene {
     const cfg = FIELD.slow;
     const gfx = this.add.ellipse(this.worldToScreenX(worldX), SPRITE_BASELINE_Y - 2, radius * 2, FIELD.bandH, cfg.color, cfg.fillAlpha)
       .setStrokeStyle(FIELD.ringW, cfg.ring, cfg.ringAlpha).setDepth(FIELD.depth);
-    this.fields.push({ x: worldX, kind: 'slow', enemySide: !ownerAllies, radius: radius, life: dur, maxLife: dur, gfx, slowMul: mul });
+    const f = { x: worldX, kind: 'slow', enemySide: !ownerAllies, radius: radius, life: dur, maxLife: dur, gfx, slowMul: mul };
+    this.fields.push(f);
+    this.attachFieldFx(f); // 地面ゾーンの詳細表示
   }
 
   // charge等の「踏み込み」演出。表示だけ(worldXは動かさない)なので隊列は崩れない。
@@ -2909,12 +2925,22 @@ class BattleScene extends Phaser.Scene {
     const fxType = o ? o.fx : (enemySide ? sk.enemyFx : sk.allyFx);
     const sx = this.worldToScreenX(attacker.worldX);
     const sy = SPRITE_BASELINE_Y - attacker.cfg.headHeight * attacker.scale * 0.55;
-    const b = this.add.image(sx, sy, tex).setDepth(45);
-    window.WeaponFX.animateStarBullet(this, b, o ? o.scale : sk.bulletScale); // 小さめに脈動・回転
-    b._fxType = fxType;
+    // 魔法弾(magic_orb・属性色)があればそれで飛ばす。無ければ従来の WeaponFX 星弾。
+    const orbKey = this.magicFxKey('orb', attacker.element);
+    let b, magicEl = null;
+    if (orbKey && this.anims.exists(orbKey)) {
+      b = this.add.sprite(sx, sy, 'fx_' + orbKey).setDepth(45).setScale(MAGIC_ORB_SCALE * (o && o.scale ? o.scale / (sk.bulletScale || 1) : 1));
+      b.play(orbKey);
+      if (enemySide) b.setFlipX(true); // 敵は左向きに飛ぶ
+      magicEl = attacker.element || 'neutral';
+    } else {
+      b = this.add.image(sx, sy, tex).setDepth(45);
+      window.WeaponFX.animateStarBullet(this, b, o ? o.scale : sk.bulletScale); // 小さめに脈動・回転
+      b._fxType = fxType;
+    }
     if (!this.bullets) this.bullets = [];
     this.bullets.push({
-      spr: b, attacker, target: victim, dmg, subDmg, fxType, crit, // crit=着弾時にクリ表示 / subDmg=着弾時に合算
+      spr: b, attacker, target: victim, dmg, subDmg, fxType, crit, magicEl, // crit=着弾時にクリ表示 / subDmg=着弾時に合算 / magicEl=魔法弾の属性
       speed: o ? o.speed : sk.projSpeed, hitR: o ? o.hitR : sk.hitR, life: o ? o.life : sk.life,
       kb: o ? o.kb : null, // 着弾時のノックバック上書き (null=技の既定 kb)
     });
@@ -2935,7 +2961,8 @@ class BattleScene extends Phaser.Scene {
         const d = Math.hypot(dx, dy) || 1;
         const step = o.speed * dt;
         if (d <= o.hitR || d <= step) {
-          window.WeaponFX.spawnHitEffect(this, tx, ty, o.fxType);
+          if (o.magicEl) this.spawnMagicNova(tx, ty, o.magicEl); // 魔法弾=属性novaで着弾
+          else window.WeaponFX.spawnHitEffect(this, tx, ty, o.fxType);
           if (o.dmg != null && t.hp > 0) this.applyHit(o.attacker, t, o.dmg, o.kb, o.crit, o.subDmg);
           o.spr.destroy();
           this.bullets.splice(i, 1);
@@ -2945,7 +2972,8 @@ class BattleScene extends Phaser.Scene {
         o.spr.y += (dy / d) * step;
       }
       if (!alive || o.life <= 0 || o.spr.x < -40 || o.spr.x > VIEW_W + 40) {
-        if (window.WeaponFX) window.WeaponFX.spawnHitEffect(this, o.spr.x, o.spr.y, o.fxType);
+        if (o.magicEl) this.spawnMagicNova(o.spr.x, o.spr.y, o.magicEl); // 魔法弾は属性novaで消える
+        else if (window.WeaponFX) window.WeaponFX.spawnHitEffect(this, o.spr.x, o.spr.y, o.fxType);
         o.spr.destroy();
         this.bullets.splice(i, 1);
       }
@@ -2992,6 +3020,7 @@ class BattleScene extends Phaser.Scene {
     };
     attacker.activeField = f; // 設置者は同時に1つだけ (消えるまで再設置しない)
     this.fields.push(f);
+    this.attachFieldFx(f); // 地面ゾーンの詳細表示を重ねる(あれば楕円と差し替え)
   }
 
   fieldTargetAlive(t) {
@@ -3010,10 +3039,11 @@ class BattleScene extends Phaser.Scene {
     for (let i = this.fields.length - 1; i >= 0; i--) {
       const f = this.fields[i];
       f.life -= dt;
-      if (f.life <= 0) { f.gfx.destroy(); this.fields.splice(i, 1); continue; }
+      if (f.life <= 0) { f.gfx.destroy(); if (f.fx) f.fx.destroy(); this.fields.splice(i, 1); continue; }
       // 表示: カメラ追従で画面X更新、終了間際はフェード (塗り/リングの基準alphaに乗算)
       f.gfx.x = this.worldToScreenX(f.x);
       f.gfx.setAlpha(Math.min(1, f.life / 0.6));
+      if (f.fx) { f.fx.x = this.worldToScreenX(f.x); f.fx.setAlpha(Math.min(1, f.life / 0.6)); }
       // 効果対象: heal=オーナー側 / slow=相手側
       const ownerAllies = !f.enemySide;
       const heroes = this.actors();
@@ -3030,7 +3060,7 @@ class BattleScene extends Phaser.Scene {
   }
 
   clearFields() {
-    if (this.fields) { for (const f of this.fields) f.gfx.destroy(); this.fields = []; }
+    if (this.fields) { for (const f of this.fields) { f.gfx.destroy(); if (f.fx) f.fx.destroy(); } this.fields = []; }
     for (const u of this.actors().concat(this.enemies)) if (u) { u.activeField = null; u.slowMul = 1; u.statuses = {}; u.vulnerableTimer = 0; u.vulnerableMul = 1; }
   }
 
@@ -3111,6 +3141,7 @@ class BattleScene extends Phaser.Scene {
       u.hp = Math.min(u.maxHp, u.hp + heal);
       if (def.buffMul) { u.vulnerableTimer = def.buffDur || 5; u.vulnerableMul = def.buffMul; } // seraphim: 回復に一時バフ(被ダメ減)を併せる
       this.flash(u.sprite, 0x5effc0); // 回復=ミント
+      this.spawnUnitFx(u, 'heal', 900); // 回復エフェクト(緑の粒＋プラス)
     }
   }
 
@@ -3122,6 +3153,7 @@ class BattleScene extends Phaser.Scene {
       if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
       u.vulnerableTimer = def.dur || 4; u.vulnerableMul = def.mul || 0.6; // 被ダメ×mul(<1)
       this.flash(u.sprite, 0x6ab0ff); // 青=防御
+      this.spawnUnitFx(u, 'shield', 1100); // 防御バフ=シールド膜
     }
   }
 
@@ -3231,6 +3263,57 @@ class BattleScene extends Phaser.Scene {
       if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
       this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key), frameRate: 26, repeat: 0, hideOnComplete: true });
     }
+    // 魔法弾: orb=飛翔中ループ / nova=着弾1回。属性別に登録。
+    for (const el of ['', '_fire', '_ice', '_thunder', '_dark', '_holy']) {
+      const ok = 'magic_orb' + el, nk = 'magic_nova' + el;
+      if (!this.anims.exists(ok) && this.textures.exists('fx_' + ok))
+        this.anims.create({ key: ok, frames: this.anims.generateFrameNumbers('fx_' + ok), frameRate: 14, repeat: -1 });
+      if (!this.anims.exists(nk) && this.textures.exists('fx_' + nk))
+        this.anims.create({ key: nk, frames: this.anims.generateFrameNumbers('fx_' + nk), frameRate: 24, repeat: 0, hideOnComplete: true });
+    }
+    // 支援・レベルアップ・勝利 (ループ登録・演出側で一定時間後に破棄) / フィールド(ループ)
+    for (const key of ['heal', 'shield', 'levelup', 'victory', 'field_heal', 'field_slow']) {
+      if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key), frameRate: 13, repeat: -1 });
+    }
+  }
+
+  // 一定時間だけ本体に重ねて演出(回復/シールド/レベルアップ等の一過性)。ループを timed 破棄。
+  spawnUnitFx(unit, key, ms, scale) {
+    if (!unit || unit.hp <= 0 || !this.anims.exists(key)) return;
+    const spr = this.add.sprite(this.worldToScreenX(unit.worldX), SPRITE_BASELINE_Y, 'fx_' + key)
+      .setOrigin(0.5, 1).setScale((scale || 1) * (unit.scale || 1)).setDepth((unit.sprite ? unit.sprite.depth : 40) + 1);
+    spr.play(key);
+    this.time.delayedCall(ms || 900, () => spr.destroy());
+  }
+
+  // フィールド(heal/slow)に地面ゾーンのループ表示を付ける。既存の楕円は隠して差し替え。
+  attachFieldFx(f) {
+    const key = f.kind === 'heal' ? 'field_heal' : 'field_slow';
+    if (!this.anims.exists(key)) return; // シート未読込なら従来の楕円のまま
+    if (f.gfx) f.gfx.setVisible(false);
+    const scale = Math.max(0.5, (f.radius * 2) / 80); // 96pxシートの楕円幅≈80pxを実半径に合わせる
+    const spr = this.add.sprite(this.worldToScreenX(f.x), SPRITE_BASELINE_Y - 2 - 12 * scale, 'fx_' + key)
+      .setOrigin(0.5, 0.5).setScale(scale).setDepth(FIELD.depth);
+    spr.play(key);
+    f.fx = spr; f._fxScale = scale;
+  }
+
+  // attacker.element から magic_<base>_<el> のキーを解決。属性シートが無ければ無属性(アーケイン)、それも無ければ null。
+  magicFxKey(base, element) {
+    const el = element && element !== 'neutral' ? element : null;
+    const withEl = 'magic_' + base + (el ? '_' + el : '');
+    if (this.textures.exists('fx_' + withEl)) return withEl;
+    if (this.textures.exists('fx_magic_' + base)) return 'magic_' + base;
+    return null;
+  }
+
+  // 魔法着弾(nova)を1回再生。無ければ WeaponFX にフォールバック。
+  spawnMagicNova(x, y, element) {
+    const key = this.magicFxKey('nova', element);
+    if (!key || !this.anims.exists(key)) { if (window.WeaponFX) window.WeaponFX.spawnHitEffect(this, x, y, 'breaker'); return; }
+    const spr = this.add.sprite(x, y, 'fx_' + key).setDepth(46).setScale(MAGIC_NOVA_SCALE);
+    spr.play(key); spr.once('animationcomplete', () => spr.destroy());
   }
 
   // 会心(クリティカル)の一撃演出を被弾体の中心で1回再生。applyHit の crit 時に呼ぶ。
@@ -3385,6 +3468,7 @@ class BattleScene extends Phaser.Scene {
     ally.baseInterval = ns.cooldown;
     ally.hp = ns.maxHp; // レベルアップで全回復
     this.spawnLevelPopup(ally);
+    this.spawnUnitFx(ally, 'levelup', 1000); // レベルアップ演出(立ち上る金＋星)
   }
 
   // 装備の経験値変換から呼ぶ (DOMメニュー側)。敵撃破と同じ流れで編成中の仲間に経験値を分配し、

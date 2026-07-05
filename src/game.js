@@ -434,6 +434,16 @@ const SPRITE_BASELINE_Y = 88; // screen Y where the sprites' feet rest (above gr
 const HIT_FX_SCALE = 0.8; // 汎用ヒット(打撃)エフェクトの表示倍率(48pxシート基準・実寸≈38px)。全近接キャラで使い回すため控えめ
 const MAGIC_ORB_SCALE = 0.9; // 魔法弾(32px)の飛翔表示倍率
 const MAGIC_NOVA_SCALE = 1.2; // 魔法着弾(32px)の表示倍率
+const HIT_VARIANT_SCALE = 1.2; // 近接ヒット別種(32px)の表示倍率(≈38px)
+// 近接ヒットのキャラ別割り当て(family→ヒット種)。攻撃の見た目をファミリーで振り分ける。
+const HIT_BY_FAMILY = {
+  beast: 'hit_slash', dragon: 'hit_slash', bird: 'hit_slash', insect: 'hit_slash', aquatic: 'hit_slash', // 爪・牙・翼=斬
+  golem: 'hit_ring', object: 'hit_ring', crystal: 'hit_ring',                                            // 重い・硬い=衝撃
+  slime: 'hit_flash', sweets: 'hit_flash', spore: 'hit_flash', plant: 'hit_flash',                       // 柔らかい=柔
+  demon: 'hit_star', undead: 'hit_star', ghost: 'hit_star', eye: 'hit_star', angel: 'hit_star',          // 魔・異質=星
+};
+const HIT_DEFAULT = 'hit_star'; // 未定義ファミリーの近接ヒット
+const PLAYER_HIT = 'hit_spark'; // 主人公(hagumay)の近接ヒット
 const BAR_TOP_MARGIN = 5; // HP/CDバーがこれより上に行かないようにする上端 (大型キャラのはみ出し防止)
 // やられた仲間の「ワイプ」(画面隅の小窓)演出。ダウン中は隊列から外れ、右上隅に灰色の小窓で並ぶ
 // (左上はメニュー/ループのボタンがあるため右上に置く)。gap が負=右端から左へ並ぶ。
@@ -955,6 +965,9 @@ class BattleScene extends Phaser.Scene {
     }
     // 汎用ヒット(打撃)エフェクト (32px×8frame)。近接命中の接触点で再生。
     this.load.spritesheet('fx_hit_v1', '../assets/effects/hit_v1_sheet.png', { frameWidth: 48, frameHeight: 48 });
+    // 近接ヒットの別種(32px)。family→種の割り当て(HIT_BY_FAMILY)で使い分け。
+    for (const key of ['hit_flash', 'hit_spark', 'hit_ring', 'hit_slash', 'hit_star'])
+      this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 32, frameHeight: 32 });
     // 状態異常オーバーレイ (64px・キャラに重ねて常時ループ)。状態付与中だけ表示。
     for (const key of ['status_burn', 'status_freeze', 'status_shock', 'status_poison', 'status_weaken', 'status_vulnerable']) {
       this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 64, frameHeight: 64 });
@@ -1022,6 +1035,7 @@ class BattleScene extends Phaser.Scene {
     while (this.playerPassives.length < 4) this.playerPassives.push(null);
     this.applyPlayerStats(true); // 素ステ+レベル+装備+パッシブでステータス確定 + 満タン
     // 固有技(必殺技): 主人公は family が無いので既定の固有技を1つ持つ(器・仮効果)。ゲージは baseInterval 確定後に初期化。
+    this.player.hitFx = PLAYER_HIT; // 主人公の近接ヒット
     this.player.uniqueSkill = (window.Collection && window.Collection.DEFAULT_UNIQUE) || null;
     if (this.player.uniqueSkill) {
       this.player.ultCdMax = this.player.baseInterval * (this.player.uniqueSkill.cdMul || ULT.cdMul);
@@ -1692,6 +1706,7 @@ class BattleScene extends Phaser.Scene {
       const role = (sp && sp.role) || 'physical';
       ally.role = role;
       ally.element = (sp && sp.element) || 'neutral'; // 属性(第2段)。未設定種は neutral
+      ally.hitFx = (sp && HIT_BY_FAMILY[sp.family]) || HIT_DEFAULT; // 近接ヒットをファミリーで割り当て
       ally.uniqueSkill = (sp && sp.uniqueSkill) || null; // 固有技(必殺技)。全味方が持つ(器)。skillType据え置きの別枠
       ally.tier = sp && sp.noDirectAttack ? 5 : (ROLE_TIER[role] != null ? ROLE_TIER[role] : PLAYER_TIER);
       ally.skill = (sp && sp.skillType) || DEFAULT_SKILL;
@@ -2104,6 +2119,7 @@ class BattleScene extends Phaser.Scene {
     e.skill = skill;
     e.role = role;
     e.element = (sp && sp.element) || 'neutral'; // 属性(第2段)。未設定種は neutral
+    e.hitFx = (sp && HIT_BY_FAMILY[sp.family]) || HIT_DEFAULT; // 近接ヒットをファミリーで割り当て
     e.uniqueSkill = (sp && sp.uniqueSkill) || null; // 固有技(必殺技)。発動は敵ではボス/格上のみ(stepループでgate)
     e.ranged = skill === 'orb';
     e.fieldKind = skill === 'field' ? (role === 'support' ? 'heal' : role === 'ailment' ? 'slow' : null) : null;
@@ -3253,6 +3269,11 @@ class BattleScene extends Phaser.Scene {
     if (!this.anims.exists('hit_v1') && this.textures.exists('fx_hit_v1')) {
       this.anims.create({ key: 'hit_v1', frames: this.anims.generateFrameNumbers('fx_hit_v1', { start: 0, end: 8 }), frameRate: 34, repeat: 0, hideOnComplete: true });
     }
+    // 近接ヒットの別種 (1回再生・フレーム数はシート依存で自動検出)
+    for (const key of ['hit_flash', 'hit_spark', 'hit_ring', 'hit_slash', 'hit_star']) {
+      if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key), frameRate: 30, repeat: 0, hideOnComplete: true });
+    }
     // 状態異常オーバーレイ (ループ・ゆっくりめ)。フレーム数はシート依存なので自動検出。
     for (const key of ['status_burn', 'status_freeze', 'status_shock', 'status_poison', 'status_weaken', 'status_vulnerable']) {
       if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
@@ -3367,10 +3388,12 @@ class BattleScene extends Phaser.Scene {
   }
 
   // 汎用ヒット(打撃)エフェクトを接触点で再生。近接命中(spawnAttackFx)から呼ぶ。
-  spawnHitFx(x, y, scale) {
-    if (!this.anims.exists('hit_v1')) return;
-    const spr = this.add.sprite(x, y, 'fx_hit_v1').setDepth(46).setScale(scale || HIT_FX_SCALE);
-    spr.play('hit_v1');
+  spawnHitFx(x, y, key, scale) {
+    key = key && this.anims.exists(key) ? key : 'hit_v1';
+    if (!this.anims.exists(key)) return;
+    const sc = scale != null ? scale : (key === 'hit_v1' ? HIT_FX_SCALE : HIT_VARIANT_SCALE);
+    const spr = this.add.sprite(x, y, 'fx_' + key).setDepth(46).setScale(sc);
+    spr.play(key);
     spr.once('animationcomplete', () => spr.destroy());
   }
 
@@ -3416,13 +3439,7 @@ class BattleScene extends Phaser.Scene {
     const contactWorldX = victim.worldX - attacker.facing * 14; // near side
     const x = this.worldToScreenX(contactWorldX);
     const y = SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale * 0.5; // chest height
-    if (attacker === this.player) {
-      this.spawnHitFx(x, y); // 汎用ヒット(打撃)エフェクト・新(レビュー中)。旧 shock/punch はこの差し替え候補
-    } else if (this.enemies.indexOf(attacker) >= 0) {
-      AttackFx.enemyHit(this, x, y);
-    } else {
-      AttackFx.punch(this, x, y); // ally hit (no big shock ring)
-    }
+    this.spawnHitFx(x, y, attacker.hitFx || HIT_DEFAULT); // キャラ(family)別に割り当てた近接ヒット
   }
 
   // Small "+N カケラ" pop that floats up and fades where the foe fell.

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>FX Lab — エフェクト・プレビュー</title>
+<style>
+  :root { --bg:#14161c; --panel:#1d2230; --line:#2c3244; --ink:#d8f0ea; --accent:#ffc14b; }
+  * { box-sizing: border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family: "Segoe UI", system-ui, sans-serif; font-size:13px; }
+  #wrap { display:grid; grid-template-columns: 1fr 288px; grid-template-rows: 1fr auto;
+    height:100vh; gap:8px; padding:8px; }
+  #stageCell { grid-row:1; grid-column:1; background:#0c0e13; border:1px solid var(--line);
+    border-radius:8px; display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative; }
+  #stage { image-rendering: pixelated; max-width:100%; max-height:100%; }
+  #hud { position:absolute; top:6px; left:8px; font-size:11px; color:#8ea; opacity:.8;
+    background:rgba(0,0,0,.35); padding:2px 6px; border-radius:4px; pointer-events:none; }
+  #panel { grid-row:1 / span 2; grid-column:2; background:var(--panel); border:1px solid var(--line);
+    border-radius:8px; padding:10px; overflow-y:auto; }
+  #stripCell { grid-row:2; grid-column:1; background:#0c0e13; border:1px solid var(--line);
+    border-radius:8px; padding:8px; overflow-x:auto; }
+  h2 { font-size:12px; letter-spacing:.05em; text-transform:uppercase; color:var(--accent);
+    margin:14px 0 6px; border-bottom:1px solid var(--line); padding-bottom:3px; }
+  h2:first-child { margin-top:0; }
+  label { display:block; margin:7px 0 2px; color:#b6c2d0; }
+  .row { display:flex; align-items:center; gap:6px; }
+  .row output { min-width:38px; text-align:right; color:var(--accent); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color: var(--accent); }
+  select, button { width:100%; background:#0f1420; color:var(--ink); border:1px solid var(--line);
+    border-radius:5px; padding:5px; font-size:12px; }
+  button { cursor:pointer; }
+  button:hover { border-color: var(--accent); }
+  .btnrow { display:flex; gap:6px; }
+  .btnrow button { width:auto; flex:1; }
+  .chk { display:flex; align-items:center; gap:6px; margin:6px 0; cursor:pointer; }
+  .chk input { accent-color: var(--accent); }
+  #stripCanvasWrap { display:flex; gap:2px; }
+  .frameTile { position:relative; }
+  .frameTile canvas { image-rendering:pixelated; display:block; border:1px solid #333; cursor:pointer; }
+  .frameTile.sel canvas { border-color: var(--accent); }
+  .frameTile .idx { position:absolute; top:1px; left:2px; font-size:9px; color:#fff;
+    text-shadow:0 0 2px #000, 1px 1px 0 #000; pointer-events:none; }
+  #pixread { font-size:11px; color:#8ea; min-height:14px; margin-top:4px; font-variant-numeric:tabular-nums; }
+  small { color:#7a8699; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stageCell">
+    <canvas id="stage"></canvas>
+    <div id="hud"></div>
+  </div>
+  <div id="stripCell">
+    <div id="stripCanvasWrap"></div>
+    <div id="pixread">&nbsp;</div>
+  </div>
+  <div id="panel">
+    <h2>エフェクト</h2>
+    <label>シート</label>
+    <select id="sheetSel"></select>
+    <div class="btnrow" style="margin-top:6px;">
+      <button id="reloadBtn">↻ 再読込</button>
+      <button id="autoBtn">自動: OFF</button>
+    </div>
+    <small id="sheetInfo"></small>
+
+    <h2>再生</h2>
+    <div class="btnrow">
+      <button id="playBtn">⏸ 停止</button>
+      <button id="onceBtn">▶ 1回</button>
+    </div>
+    <label>FPS <output id="fpsOut"></output></label>
+    <div class="row"><input type="range" id="fps" min="6" max="60" step="1"></div>
+    <label>表示倍率 <output id="scaleOut"></output></label>
+    <div class="row"><input type="range" id="scale" min="0.4" max="4" step="0.1"></div>
+    <label>ループ間隔(ms) <output id="gapOut"></output></label>
+    <div class="row"><input type="range" id="gap" min="0" max="2000" step="50"></div>
+    <label>フレーム送り(手動) <output id="frameOut"></output></label>
+    <div class="row"><input type="range" id="frame" min="0" max="0" step="1"></div>
+
+    <h2>コンテキスト</h2>
+    <label>背景</label>
+    <select id="bgSel">
+      <option value="meadow">meadow(実背景)</option>
+      <option value="checker">チェッカー</option>
+      <option value="dark">暗色ベタ</option>
+      <option value="grass">草原色ベタ</option>
+      <option value="white">白ベタ</option>
+    </select>
+    <label class="chk"><input type="checkbox" id="showChars" checked> キャラを置く(hagumay)</label>
+    <label class="chk"><input type="checkbox" id="doLunge" checked> 攻撃の踏み込みを付ける</label>
+    <label class="chk"><input type="checkbox" id="overlayMode"> 状態オーバーレイ（キャラに重ねて常時ループ）</label>
+
+    <h2>同時攻撃（味方と一緒）</h2>
+    <label>攻撃キャラ数 <output id="attkOut"></output></label>
+    <div class="row"><input type="range" id="attackers" min="1" max="5" step="1"></div>
+    <label>攻撃の時間差(ms) <output id="stagOut"></output></label>
+    <div class="row"><input type="range" id="stagger" min="0" max="300" step="10"></div>
+    <small>0＝全員同時（一番派手）。ずらすと順番に。派手すぎ・視界の邪魔を確認。</small>
+
+    <h2>飛翔デモ（魔法弾→着弾）</h2>
+    <label class="chk"><input type="checkbox" id="projMode"> 飛翔モード（術者→敵へ弾が飛ぶ）</label>
+    <label>着弾エフェクト</label>
+    <select id="impactSel"></select>
+    <label>弾速(px/s) <output id="pspeedOut"></output></label>
+    <div class="row"><input type="range" id="pspeed" min="40" max="360" step="10"></div>
+    <small>選択中のシート＝飛ぶ弾。到達で上の着弾エフェクトを再生。</small>
+    <label>プレビュー全体ズーム <output id="zoomOut"></output></label>
+    <div class="row"><input type="range" id="zoom" min="2" max="10" step="1"></div>
+
+    <h2>詳細</h2>
+    <label class="chk"><input type="checkbox" id="gridChk"> 拡大フレームにピクセルグリッド</label>
+    <label>フレーム拡大率 <output id="tileZoomOut"></output></label>
+    <div class="row"><input type="range" id="tileZoom" min="2" max="10" step="1"></div>
+    <small>下段のフレームをクリックで手動送りに固定 / ホバーでピクセル値。</small>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const ASSET = '../../assets';            // /tools/fxlab/ から見たアセット
+const EFFECTS = ASSET + '/effects';
+
+// ---- state ----
+const S = {
+  sheet:null, fw:48, nf:9, img:null,       // effect sheet
+  playing:true, frame:0,                    // frame = 手動送り用 / 単体プレビュー表示
+  chars:{}, bg:{},
+  insts:[], cycleT:0, spawned:0,            // 同時攻撃: 有効なエフェクト実体
+  lungeT:[-1,-1,-1,-1,-1],                  // 各アタッカーの踏み込み開始時刻
+  impactImg:null, impactFw:32, impactNf:7,  // 飛翔デモの着弾シート
+  projs:[], impacts:[], gapT:0,             // 飛翔デモ: 飛翔中の弾/着弾/波間ギャップ
+};
+
+// ---- controls wiring ----
+const ctl = {
+  fps:$('fps'), scale:$('scale'), gap:$('gap'), frame:$('frame'),
+  zoom:$('zoom'), tileZoom:$('tileZoom'), attackers:$('attackers'), stagger:$('stagger'), pspeed:$('pspeed'),
+};
+const defaults = { fps:34, scale:1.1, gap:700, zoom:6, tileZoom:5, attackers:1, stagger:90, pspeed:170 };
+for (const k in defaults) ctl[k].value = defaults[k];
+function syncOut(){
+  $('fpsOut').textContent = ctl.fps.value;
+  $('scaleOut').textContent = (+ctl.scale.value).toFixed(1) + '×';
+  $('gapOut').textContent = ctl.gap.value;
+  $('zoomOut').textContent = ctl.zoom.value + '×';
+  $('tileZoomOut').textContent = ctl.tileZoom.value + '×';
+  $('attkOut').textContent = ctl.attackers.value + '体';
+  $('stagOut').textContent = ctl.stagger.value;
+  $('pspeedOut').textContent = ctl.pspeed.value;
+  $('frameOut').textContent = S.playing ? 'auto' : ('#' + ctl.frame.value);
+}
+Object.values(ctl).forEach(el => el.addEventListener('input', ()=>{ syncOut(); if(el===ctl.tileZoom||el===ctl.zoom) buildStrip(); }));
+// 人数/時間差を変えたら波をリセットして即反映(多攻撃・飛翔 共通)
+[ctl.attackers, ctl.stagger].forEach(el => el.addEventListener('input', ()=>{
+  S.insts=[]; S.projs=[]; S.impacts=[]; S.spawned=0; S.cycleT=0; S.gapT=0;
+}));
+ctl.frame.addEventListener('input', ()=>{ S.playing=false; $('playBtn').textContent='▶ 再生'; S.frame=+ctl.frame.value; syncOut(); markStrip(); });
+
+$('playBtn').onclick = ()=>{ S.playing=!S.playing; $('playBtn').textContent = S.playing?'⏸ 停止':'▶ 再生'; syncOut(); };
+$('onceBtn').onclick = ()=>{ S.playing=true; S.insts=[]; S.spawned=0; S.cycleT=0; $('playBtn').textContent='⏸ 停止'; };
+['bgSel','showChars','doLunge','gridChk'].forEach(id=> $(id).addEventListener('change', ()=>{ if(id==='gridChk') buildStrip(); }));
+
+// ---- sheet loading ----
+// file:// 用の内蔵リスト(サーバ経由ならディレクトリ自動発見が優先)
+const KNOWN = ['hit_flash_sheet.png','hit_spark_sheet.png','hit_ring_sheet.png','hit_slash_sheet.png','hit_star_sheet.png','hit_v1_sheet.png',
+  'magic_orb_sheet.png','magic_bolt_sheet.png','magic_nova_sheet.png','magic_rune_sheet.png','magic_sparkle_sheet.png',
+  'status_burn_sheet.png','status_freeze_sheet.png','status_shock_sheet.png','status_poison_sheet.png','status_weaken_sheet.png','status_vulnerable_sheet.png',
+  'heal_sheet.png','shield_sheet.png','buff_atk_sheet.png','buff_def_sheet.png',
+  'field_heal_sheet.png','field_slow_sheet.png','field_poison_sheet.png','field_fire_sheet.png',
+  'critical_sheet.png','ko_sheet.png','spawn_sheet.png','levelup_sheet.png','victory_sheet.png',
+  'unique_fire_sheet.png','unique_ice_sheet.png','unique_thunder_sheet.png','unique_dark_sheet.png','unique_holy_sheet.png'];
+// キャラに重ねる系(状態異常・支援バフ・出現/LvUp)＝選択で自動オーバーレイ
+function isOverlaySheet(f){ return /^(status_|buff_|heal_|shield_|spawn_|levelup_)/.test(f); }
+function fillSelect(sel, list, preferred){
+  const cur = sel.value; sel.innerHTML='';
+  list.forEach(f=>{ const o=document.createElement('option'); o.value=f; o.textContent=f.replace('_sheet.png',''); sel.appendChild(o); });
+  if(cur && list.includes(cur)) sel.value=cur;
+  else if(preferred && list.includes(preferred)) sel.value=preferred;
+}
+function setOptions(list){
+  fillSelect($('sheetSel'), list);
+  fillSelect($('impactSel'), list, 'magic_nova_sheet.png');   // 着弾は既定で nova
+}
+async function fillSheets(){
+  setOptions(KNOWN);
+  if(!OVER_HTTP) return;                         // file:// は内蔵リストのみ
+  try{                                           // http: ディレクトリ一覧から *_sheet.png を自動発見
+    const r = await fetch(EFFECTS + '/', {cache:'no-store'});
+    const html = await r.text();
+    const found = [...html.matchAll(/href="([^"]*?_sheet\.png)"/g)].map(m=>decodeURIComponent(m[1].split('/').pop()));
+    if(found.length){ const uniq=[...new Set(found)]; // 既知の並びを優先しつつ新規を後ろに
+      const ordered = KNOWN.filter(k=>uniq.includes(k)).concat(uniq.filter(u=>!KNOWN.includes(u)));
+      setOptions(ordered);
+    }
+  }catch(e){}
+}
+const OVER_HTTP = location.protocol === 'http:' || location.protocol === 'https:';
+function loadSheet(bust){
+  const f = $('sheetSel').value;
+  const img = new Image();
+  $('sheetInfo').textContent = '読込中… '+f;
+  img.onload = ()=>{
+    S.img = img; S.fw = img.height;                 // 横1列・正方フレーム前提
+    S.nf = Math.max(1, Math.round(img.width / img.height));
+    ctl.frame.max = S.nf-1;
+    $('sheetInfo').textContent = `${img.width}×${img.height} → ${S.fw}px / ${S.nf}フレーム`;
+    S.frame=0; S.insts=[]; S.spawned=0; S.cycleT=0; buildStrip(); syncOut();
+  };
+  img.onerror = ()=>{ $('sheetInfo').textContent = '読込失敗: '+f+'（サーバ経由か確認）'; };
+  // キャッシュバスターの ?t= は file:// では画像読込を壊すブラウザがあるため http 時のみ付与
+  img.src = EFFECTS + '/' + f + ((bust && OVER_HTTP)?('?t='+Date.now()):'');
+}
+$('sheetSel').onchange = ()=>{
+  // 状態異常・支援バフはキャラに重ねる＝自動オーバーレイ。攻撃/魔法は攻撃モードへ戻す。
+  $('overlayMode').checked = isOverlaySheet($('sheetSel').value);
+  loadSheet(false);   // 別ファイル＝バスター不要
+};
+function loadImpact(){
+  const f = $('impactSel').value; if(!f) return;
+  const img = new Image();
+  img.onload = ()=>{ S.impactImg=img; S.impactFw=img.height; S.impactNf=Math.max(1,Math.round(img.width/img.height)); };
+  img.src = EFFECTS + '/' + f;
+}
+$('impactSel').onchange = loadImpact;
+$('projMode').addEventListener('change', ()=>{ S.projs=[]; S.impacts=[]; S.gapT=0; S.spawned=0; S.cycleT=0; if(!S.impactImg) loadImpact(); });
+$('reloadBtn').onclick = ()=> loadSheet(true);
+
+// auto-reload: poll Last-Modified
+let autoTimer=null, lastMod=null;
+$('autoBtn').onclick = ()=>{
+  if(!OVER_HTTP){ $('sheetInfo').textContent='自動更新は serve.py 経由のみ（今は file://）'; return; }
+  if(autoTimer){ clearInterval(autoTimer); autoTimer=null; $('autoBtn').textContent='自動: OFF'; return; }
+  $('autoBtn').textContent='自動: ON';
+  autoTimer = setInterval(async ()=>{
+    try{
+      const r = await fetch(EFFECTS+'/'+$('sheetSel').value, {method:'HEAD', cache:'no-store'});
+      const lm = r.headers.get('last-modified');
+      if(lm && lm!==lastMod){ if(lastMod!==null) loadSheet(true); lastMod=lm; }
+    }catch(e){}
+  }, 800);
+};
+
+// ---- helper: draw one effect frame into a ctx at (dx,dy) centered, scaled, nearest ----
+function drawSheet(ctx, img, fw, i, cx, cy, sc){
+  if(!img) return;
+  ctx.imageSmoothingEnabled=false;
+  const w=fw*sc, h=fw*sc;
+  ctx.drawImage(img, i*fw,0,fw,fw, Math.round(cx-w/2), Math.round(cy-h/2), w, h);
+}
+function drawFrame(ctx, i, cx, cy, sc){ drawSheet(ctx, S.img, S.fw, i, cx, cy, sc); }
+
+// ---- frame strip (detail inspector) ----
+function buildStrip(){
+  const wrap=$('stripCanvasWrap'); wrap.innerHTML='';
+  if(!S.img) return;
+  const z=+ctl.tileZoom.value, grid=$('gridChk').checked, fw=S.fw;
+  for(let i=0;i<S.nf;i++){
+    const tile=document.createElement('div'); tile.className='frameTile'; tile.dataset.i=i;
+    const cv=document.createElement('canvas'); cv.width=fw*z; cv.height=fw*z;
+    const cx=cv.getContext('2d'); cx.imageSmoothingEnabled=false;
+    // checker bg so transparency is visible
+    for(let a=0;a<cv.width;a+=8) for(let b=0;b<cv.height;b+=8){ cx.fillStyle=((a/8+b/8)&1)?'#20242e':'#171a22'; cx.fillRect(a,b,8,8); }
+    cx.drawImage(S.img, i*fw,0,fw,fw, 0,0, cv.width, cv.height);
+    if(grid){ cx.strokeStyle='rgba(255,255,255,.10)'; cx.lineWidth=1;
+      for(let g=0;g<=fw;g++){ cx.beginPath(); cx.moveTo(g*z+.5,0); cx.lineTo(g*z+.5,cv.height); cx.stroke();
+        cx.beginPath(); cx.moveTo(0,g*z+.5); cx.lineTo(cv.width,g*z+.5); cx.stroke(); } }
+    const idx=document.createElement('div'); idx.className='idx'; idx.textContent=i;
+    tile.appendChild(cv); tile.appendChild(idx); wrap.appendChild(tile);
+    cv.onclick=()=>{ S.playing=false; $('playBtn').textContent='▶ 再生'; S.frame=i; ctl.frame.value=i; syncOut(); markStrip(); };
+    cv.onmousemove=(e)=>{
+      const r=cv.getBoundingClientRect(); const px=Math.floor((e.clientX-r.left)/z), py=Math.floor((e.clientY-r.top)/z);
+      $('pixread').textContent = `frame ${i}  px(${px},${py})`;
+    };
+  }
+  markStrip();
+}
+function markStrip(){ document.querySelectorAll('.frameTile').forEach(t=> t.classList.toggle('sel', +t.dataset.i===S.frame)); }
+
+// ---- context assets (chars + meadow bg) ----
+function loadImg(src){ return new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src=src; }); }
+(async ()=>{
+  S.chars.hagumay = await loadImg(ASSET+'/hagumay_full_fix.png'); // 64px idle strip (frames 0-3)
+  S.bg.meadow = [];
+  for(const l of ['far','mid','near','gnd']) S.bg.meadow.push(await loadImg(ASSET+'/meadow/meadow-layer-'+l+'.png'));
+})();
+
+// ---- main render loop ----
+const stage=$('stage'), sctx=stage.getContext('2d');
+const VIEW_W=200, VIEW_H=96;            // logical band (a slice like the game)
+const baseY=88;
+// N体のアタッカー配置(味方のスクラム)。feet(ax,ay)＝キャラ足元 / (cx,cy)＝命中点(エフェクト位置)。
+function layout(N){
+  const slots=[];
+  // 前線に横並び(奥行きのy段差付き)。各自の少し前に着弾点＝人数と着弾の広がりが分かる配置。
+  for(let i=0;i<N;i++){
+    const ax = 30 + i*22;                 // 30,52,74,96,118
+    const ay = baseY - (i%2)*6;           // 奇数体を少し奥に
+    slots.push({ ax, ay, cx: ax + 28, cy: (baseY-22) - (((i%3)-1)*6) });
+  }
+  return slots;
+}
+function drawChar(im, feetX, feetY, faceRight, lunge){
+  const fw=64, fi=Math.floor(performance.now()/160)%4;
+  if(faceRight){ sctx.drawImage(im, fi*fw,0,fw,fw, feetX-32+lunge, feetY-58, fw, fw); }
+  else { sctx.save(); sctx.translate(feetX+32-lunge,0); sctx.scale(-1,1);
+         sctx.drawImage(im, fi*fw,0,fw,fw, 0, feetY-58, fw, fw); sctx.restore(); }
+}
+function render(now){
+  const zoom=+ctl.zoom.value;
+  stage.width=VIEW_W*zoom; stage.height=VIEW_H*zoom;
+  sctx.setTransform(zoom,0,0,zoom,0,0); sctx.imageSmoothingEnabled=false;
+  // --- background ---
+  const bg=$('bgSel').value;
+  if(bg==='checker'){ for(let a=0;a<VIEW_W;a+=8) for(let b=0;b<VIEW_H;b+=8){ sctx.fillStyle=((a/8+b/8)&1)?'#3a3f4b':'#2b2f39'; sctx.fillRect(a,b,8,8);} }
+  else if(bg==='dark'){ sctx.fillStyle='#20242c'; sctx.fillRect(0,0,VIEW_W,VIEW_H); }
+  else if(bg==='grass'){ sctx.fillStyle='#8fc79a'; sctx.fillRect(0,0,VIEW_W,VIEW_H); }
+  else if(bg==='white'){ sctx.fillStyle='#eef3ef'; sctx.fillRect(0,0,VIEW_W,VIEW_H); }
+  else { sctx.fillStyle='#a9d8b0'; sctx.fillRect(0,0,VIEW_W,VIEW_H);
+    for(const im of (S.bg.meadow||[])){ if(!im) continue;
+      const dh=VIEW_H+20; const dw=im.width*(dh/im.height);
+      for(let x=0;x<VIEW_W+dw;x+=dw) sctx.drawImage(im, x, -18, dw, dh); }
+  }
+  const sc=+ctl.scale.value;
+  const im=S.chars.hagumay, chars=$('showChars').checked && im;
+  if($('projMode').checked){ renderProjectile(now, sc, im, chars); requestAnimationFrame(render); return; }
+  if($('sheetSel').value.startsWith('field_')){ renderField(now, sc, im, chars); requestAnimationFrame(render); return; }
+  const N=+ctl.attackers.value, slots=layout(N);
+  if($('overlayMode').checked){   // 状態オーバーレイ: 各キャラのスプライト枠(64px)にぴったり重ねて常時ループ
+    const spf=1000/(+ctl.fps.value);
+    const oscale = (64 / S.fw) * sc;   // シートをキャラ枠(64px)に合わせる(scaleは微調整用)
+    for(const i of [...slots.keys()].sort((a,b)=>slots[a].ay-slots[b].ay)){
+      if(chars) drawChar(im, slots[i].ax, slots[i].ay, true, 0);
+      const fr = S.playing ? (Math.floor(now/spf) % S.nf) : S.frame;
+      drawFrame(sctx, fr, slots[i].ax, slots[i].ay-26, oscale);   // キャラ枠の中心=足元-26に一致
+    }
+    $('hud').textContent = `オーバーレイ: ${$('sheetSel').value.replace('_sheet.png','')} · ${S.nf}f · ${N}体 · ${(+sc).toFixed(1)}×`;
+    requestAnimationFrame(render); return;
+  }
+  advance(now, N, slots);
+  // --- 敵(標的) 右側に2体 ---
+  if(chars){ drawChar(im, 150, baseY, false, 0); drawChar(im, 168, baseY-4, false, 0); }
+  // --- 味方アタッカー(手前=下ほど後に描画) ---
+  if(chars){
+    const bySort=[...slots.keys()].sort((a,b)=>slots[a].ay-slots[b].ay);
+    for(const i of bySort){
+      let lunge=0; const lt=S.lungeT[i];
+      if(lt>=0){ const d=(now-lt)/220; if(d<1) lunge=Math.sin(d*Math.PI)*9; else S.lungeT[i]=-1; }
+      drawChar(im, slots[i].ax, slots[i].ay, true, lunge);
+    }
+  }
+  // --- エフェクト ---
+  if(S.playing){
+    for(const it of S.insts){ const fr=Math.floor((now-it.t0)/(1000/(+ctl.fps.value)));
+      if(fr>=0 && fr<S.nf) drawFrame(sctx, fr, it.x, it.y, sc); }
+  } else {
+    for(const s of slots) drawFrame(sctx, S.frame, chars? s.cx : VIEW_W/2, chars? s.cy : baseY-22, sc);
+  }
+  $('hud').textContent = `${$('sheetSel').value.replace('_sheet.png','')} · ${S.nf}f · ${ctl.fps.value}fps · ${(+sc).toFixed(1)}× · ${N}体/ずれ${ctl.stagger.value}ms`;
+  requestAnimationFrame(render);
+}
+
+// フィールド設置: 地面にゾーンを敷き、キャラがその上に立つ。
+function renderField(now, sc, im, chars){
+  const fr = S.playing ? (Math.floor(now/(1000/(+ctl.fps.value))) % S.nf) : S.frame;
+  const cx = VIEW_W/2, cy = (baseY + 2) - 12*sc;      // 床の楕円(枠内y60)がキャラ足元に重なる位置
+  drawFrame(sctx, fr, cx, cy, sc);                     // フィールド(キャラの後ろ)
+  const N = Math.min(+ctl.attackers.value, 3);
+  const xs = N===1 ? [cx] : N===2 ? [cx-18, cx+18] : [cx-26, cx, cx+26];
+  if(chars) for(const x of xs) drawChar(im, x, baseY, true, 0);   // ゾーン内に立つ
+  $('hud').textContent = `フィールド: ${$('sheetSel').value.replace('_sheet.png','')} · ${S.nf}f · ${(+sc).toFixed(1)}× · ${N}体`;
+}
+
+// 飛翔デモ: N体の術者(左)→敵(右)へ弾が時間差で飛び、到達ごとに着弾シートを再生。
+function casterLayout(N){
+  const a=[];
+  for(let i=0;i<N;i++){
+    const fx = 26 + i*18, fy = baseY - (i%2)*6;              // 術者足元(前線・奥行き段差)
+    a.push({ fx, fy, lx: fx+16, ly: fy-16,                   // 発射点(手元あたり)
+             tx: 140 + (i%3)*7, ty: (baseY-24) - (((i%3)-1)*7) }); // 着弾点(敵付近に扇状)
+  }
+  return a;
+}
+function renderProjectile(now, sc, im, chars){
+  const N=+ctl.attackers.value;
+  advanceProj(now, N);
+  const spf=1000/(+ctl.fps.value);
+  if(chars){ drawChar(im, 150, baseY, false, 0); drawChar(im, 168, baseY-4, false, 0); }  // 敵2体
+  const cs=casterLayout(N);
+  for(const i of [...cs.keys()].sort((a,b)=>cs[a].fy-cs[b].fy)){   // 術者(奥→手前)
+    let recoil=0; const lt=S.lungeT[i];
+    if(lt>=0){ const d=(now-lt)/200; if(d<1) recoil=Math.sin(d*Math.PI)*5; else S.lungeT[i]=-1; }
+    if(chars) drawChar(im, cs[i].fx, cs[i].fy, true, recoil);
+  }
+  for(const p of S.projs){ const fr=Math.floor((now-p.animT0)/spf)%S.nf; drawFrame(sctx, fr, p.x, p.y, sc); }
+  for(const it of S.impacts){ const fr=Math.floor((now-it.t0)/spf);
+    if(fr<S.impactNf) drawSheet(sctx, S.impactImg, S.impactFw, fr, it.x, it.y, sc); }
+  $('hud').textContent = `飛翔 ${N}体: ${$('sheetSel').value.replace('_sheet.png','')} → ${$('impactSel').value.replace('_sheet.png','')} · ${ctl.pspeed.value}px/s`;
+}
+function advanceProj(now, N){
+  if(!S.playing) return;
+  const speed=+ctl.pspeed.value, stag=+ctl.stagger.value, cs=casterLayout(N);
+  if(!S.cycleT) S.cycleT=now;
+  while(S.spawned < N){                                  // 時間差でスポーン
+    const due = S.cycleT + S.spawned*stag;
+    if(now < due) break;
+    const c=cs[S.spawned];
+    S.projs.push({ lx:c.lx, ly:c.ly, tx:c.tx, ty:c.ty, x:c.lx, y:c.ly, t0:now, animT0:now });
+    S.lungeT[S.spawned]=now; S.spawned++;
+  }
+  for(const p of S.projs){                               // 発射点→着弾点へ直進
+    const dist=Math.max(1, p.tx-p.lx), prog=(now-p.t0)*speed/1000/dist;
+    p.x=p.lx+(p.tx-p.lx)*prog; p.y=p.ly+(p.ty-p.ly)*prog;
+    if(prog>=1){ p.done=true; S.impacts.push({ x:p.tx, y:p.ty, t0:now }); }
+  }
+  S.projs=S.projs.filter(p=>!p.done);
+  const idur=S.impactNf*(1000/(+ctl.fps.value));
+  S.impacts=S.impacts.filter(it=> (now-it.t0) < idur);
+  if(S.spawned>=N && S.projs.length===0 && S.impacts.length===0){   // 全弾着弾後、gapで次波
+    if(!S.gapT) S.gapT=now;
+    else if(now - S.gapT >= +ctl.gap.value){ S.cycleT=now; S.spawned=0; S.gapT=0; }
+  }
+}
+// 波(cycle)管理: 各アタッカーを stagger ずつ遅らせて1発ずつ発火 → 全終了+gap で次の波
+function advance(now, N, slots){
+  if(!S.playing) return;
+  const spf=1000/(+ctl.fps.value), dur=S.nf*spf, stag=+ctl.stagger.value, lunge=$('doLunge').checked;
+  if(!S.cycleT) S.cycleT=now;
+  // 発火予定を順次スポーン
+  while(S.spawned<N){
+    const due=S.cycleT + S.spawned*stag;
+    if(now<due) break;
+    const s=slots[S.spawned]||slots[slots.length-1];
+    S.insts.push({ x:s.cx, y:s.cy, t0:now, i:S.spawned });
+    if(lunge) S.lungeT[S.spawned]=now;
+    S.spawned++;
+  }
+  // 寿命切れ実体を除去
+  S.insts=S.insts.filter(it=> (now-it.t0) < dur);
+  // 波の完了(最後の発火+dur)後、gap おいて次の波
+  const waveEnd=S.cycleT + (N-1)*stag + dur;
+  if(now >= waveEnd + (+ctl.gap.value)){ S.cycleT=now; S.spawned=0; }
+}
+
+// ---- boot ----
+fillSheets(); syncOut(); loadSheet(false); loadImpact();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

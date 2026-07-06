@@ -3652,6 +3652,17 @@ class BattleScene extends Phaser.Scene {
         this.boss = null;
         this.bossDefeated = true;
         this.hideBossBar();
+        // ボス限定ドロップ: 未所持の固有武器(神話ティア)を極低確率で1本。希少価値の要。
+        if (window.Equipment && window.Equipment.rollBossUnique) {
+          const uniq = window.Equipment.rollBossUnique({
+            dropStats: { atk: victim.atk, def: victim.def, magic: victim.magic, magicRes: victim.magicRes, hp: victim.maxHp },
+            stage: this.dropIlvl(),
+          });
+          if (uniq) {
+            this.spawnBonusPopup(dropX, dropY - 28, '神話ドロップ!', '#ff4d6d');
+            this.spawnEquipPopup(dropX, dropY - 12, uniq);
+          }
+        }
       }
       this.destroyUnit(victim);
       this.enemies.splice(ei, 1);

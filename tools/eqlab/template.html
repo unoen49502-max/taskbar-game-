@@ -112,9 +112,9 @@
 <script>
 const ASSETS = "__ASSETS__";
 
-const RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary'];
-const RAR_JP = { common:'ふつう', magical:'マジカル', rare:'レア', epic:'エピック', legendary:'伝説' };
-const RAR_COLOR = { common:'#d8d8d8', magical:'#5fe06a', rare:'#4aa8ff', epic:'#b95fe0', legendary:'#ffcf3a' };
+const RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary', 'mythic'];
+const RAR_JP = { common:'ふつう', magical:'マジカル', rare:'レア', epic:'エピック', legendary:'伝説', mythic:'神話' };
+const RAR_COLOR = { common:'#d8d8d8', magical:'#5fe06a', rare:'#4aa8ff', epic:'#b95fe0', legendary:'#ffcf3a', mythic:'#ff4d6d' };
 
 // equipment.js の WEAPON_TYPES と一致(表示用の性能identity)
 const WEAPON_TYPES = [
@@ -124,6 +124,9 @@ const WEAPON_TYPES = [
   { id:'axe',    jp:'斧',   en:'axe',    base:'物攻 ×1.25', idn:'重撃・ノックバック', bias:'物攻/KB/クリ倍率' },
   { id:'dagger', jp:'短剣', en:'dagger', base:'物攻 ×0.75', idn:'会心・機動',    bias:'クリ率/移動/攻速' },
 ];
+
+// 神話ティア=固有武器(ボス限定・唯一無二)。equipment.js の UNIQUE_WEAPONS と一致。
+const UNIQUE_NAME = { sword:'覇断剣グロヴラン', staff:'星詠みの杖セラフィス', bow:'疾風弓イクシオン', axe:'双牙アグニ', dagger:'宵闇の牙ヨイガ' };
 
 const state = { size: 64, glow: true, bg: 'tile' };
 const root = document.getElementById('root');
@@ -150,7 +153,7 @@ function render() {
       <span class="name">${t.jp}</span><span class="en" style="font-family:var(--mono);font-size:11px;color:var(--faint)">${t.en}</span>
       <span class="base">${t.base}</span><span class="idn">${t.idn}</span><span class="bias">affix: ${t.bias}</span>
     </div><div class="icons">`;
-    for (const r of RARITIES) h += slotCell('weapon_' + t.id + '_' + r, r, RAR_JP[r] + 'の' + t.jp);
+    for (const r of RARITIES) h += slotCell('weapon_' + t.id + '_' + r, r, r === 'mythic' ? UNIQUE_NAME[t.id] : RAR_JP[r] + 'の' + t.jp);
     h += `</div></div>`;
   }
   h += `</section>`;

@@ -12,16 +12,18 @@
  */
 (function (global) {
   // === 変数管理: 全チューニング値 =============================================
-  const RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary']; // 5段階(弱→強)
-  const RARITY_JP = { common: 'ふつう', magical: 'マジカル', rare: 'レア', epic: 'エピック', legendary: '伝説' };
-  // レアリティ色 (枠表示用)。inventory.js / ドロップ表示で共有。
+  // 6段階(弱→強)。mythic=神話は固有武器専用の最上位。通常ドロップ/合成には出さず、ボス限定でのみ入手。
+  const RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary', 'mythic'];
+  const LEGENDARY_IDX = RARITIES.indexOf('legendary'); // 通常抽選/合成の上限(mythic に届かせない)
+  const RARITY_JP = { common: 'ふつう', magical: 'マジカル', rare: 'レア', epic: 'エピック', legendary: '伝説', mythic: '神話' };
+  // レアリティ色 (枠表示用)。inventory.js / ドロップ表示で共有。※index.html の .rar-* にも同値あり(要同期)。
   const RARITY_COLOR = {
-    common: '#d8d8d8', magical: '#5fe06a', rare: '#4aa8ff', epic: '#b95fe0', legendary: '#ffcf3a',
+    common: '#d8d8d8', magical: '#5fe06a', rare: '#4aa8ff', epic: '#b95fe0', legendary: '#ffcf3a', mythic: '#ff4d6d',
   };
 
   const DROP = { rate: 0.35 }; // 装備ドロップ率 (確認しやすいよう高め。後で下げる)。※欠片の Collection.DROP とは別物
-  // ドロップ時のレアリティ抽選の重み (高レアほど低確率)。
-  const RARITY_WEIGHT = { common: 60, magical: 25, rare: 10, epic: 4, legendary: 1 };
+  // ドロップ時のレアリティ抽選の重み (高レアほど低確率)。mythic=0=通常抽選には出ない(ボス固有ドロップ専用)。
+  const RARITY_WEIGHT = { common: 60, magical: 25, rare: 10, epic: 4, legendary: 1, mythic: 0 };
 
   // スロットの主能力 (base に入る9種ステータスのキー)。accessory は base なし(affix主体)。
   const SLOT_MAIN = { weapon: 'atk', armor: 'def', accessory: null };
@@ -42,13 +44,26 @@
   const WEAPON_TYPE_IDS = Object.keys(WEAPON_TYPES);
   const WEAPON_AFFIX_BIAS_W = 4; // bias 対象 stat の抽選重み(非bias=1)。大きいほどタイプ色が濃くなる。
 
+  // 固有レア武器(神話ティア)。各タイプに1本、唯一無二(同じものは同時に1本しか持てない=ボスから未所持のみ落ちる)。
+  // ステは mythic ティアで生成(数値が破格)＋固有名。アイコンは weapon_<type>_mythic。効果は数値のみ(固有効果は次段)。
+  const UNIQUE_WEAPONS = [
+    { id: 'grovran',  type: 'sword',  name: '覇断剣グロヴラン' },
+    { id: 'seraphis', type: 'staff',  name: '星詠みの杖セラフィス' },
+    { id: 'ixion',    type: 'bow',    name: '疾風弓イクシオン' },
+    { id: 'agni',     type: 'axe',    name: '双牙アグニ' },
+    { id: 'yoiga',    type: 'dagger', name: '宵闇の牙ヨイガ' },
+  ];
+  const UNIQUE_BY_ID = {};
+  UNIQUE_WEAPONS.forEach((u) => { UNIQUE_BY_ID[u.id] = u; });
+  const BOSS_UNIQUE = { rate: 0.12 }; // ボス撃破ごとの固有ドロップ率(未所持の固有からランダム1本)。希少価値の要=変数管理。
+
   // 主能力(base)のレアリティ別レンジ [min,max]。weapon=atk / armor=def に使う。
   const BASE_RANGE = {
-    common: [3, 5], magical: [5, 8], rare: [8, 12], epic: [12, 18], legendary: [18, 26],
+    common: [3, 5], magical: [5, 8], rare: [8, 12], epic: [12, 18], legendary: [18, 26], mythic: [30, 42],
   };
   // affix 本数のレアリティ別レンジ [min,max] (このレンジ内でランダム)。
   const AFFIX_COUNT = {
-    common: [0, 1], magical: [1, 1], rare: [2, 2], epic: [3, 3], legendary: [4, 4],
+    common: [0, 1], magical: [1, 1], rare: [2, 2], epic: [3, 3], legendary: [4, 4], mythic: [5, 5],
   };
   // affix に乗りうる9種ステータス。
   const AFFIX_STATS = ['atk', 'def', 'magic', 'magicRes', 'moveSpd', 'atkSpd', 'critRate', 'critDmg', 'knockback', 'hp'];
@@ -61,15 +76,15 @@
     atk: [2, 5], def: [2, 5], magic: [2, 5], magicRes: [2, 5], moveSpd: [1, 3],
     atkSpd: [1, 3], critRate: [2, 5], critDmg: [5, 15], knockback: [5, 15], hp: [15, 40], // hpは絶対値大(フォールバック用)
   };
-  const RARITY_AFFIX_MUL = { common: 1, magical: 1.3, rare: 1.7, epic: 2.2, legendary: 3 };
+  const RARITY_AFFIX_MUL = { common: 1, magical: 1.3, rare: 1.7, epic: 2.2, legendary: 3, mythic: 4.2 };
   // === 案イ(装備-1/大確定): ドロップ元の「敵HP(ステージ深度の安定軸)」に連動してスケール =====
   // 基礎値/affix値ともスケール基準は敵maxHp(=ilvl相当)。敵atkはホードで薄くした(別軸)ので基準に使わない。
   //   weapon base(atk) = 敵HP × WEAPON_BASE_FRAC[rarity] / armor base(def) = 敵HP × ARMOR_BASE_FRAC[rarity]
   //   affix値(atk/def/magic/magicRes/hp) = 敵HP × AFFIX_FRAC[stat] × RARITY_AFFIX_MUL[rarity]
   // moveSpd/atkSpd/crit系は非連動(従来 AFFIX_BASE)。敵実ステ無しは BASE_RANGE/AFFIX_BASE へフォールバック。
   // 目標=legendaryフルで素ステ+40〜50%(装備-2試算・stage23基準で逆算)。全て仮値(通しプレイで微調整)。
-  const WEAPON_BASE_FRAC = { common: 0.05, magical: 0.07, rare: 0.10, epic: 0.12, legendary: 0.15 }; // 敵HP比→atk
-  const ARMOR_BASE_FRAC = { common: 0.03, magical: 0.045, rare: 0.06, epic: 0.075, legendary: 0.09 }; // 敵HP比→def
+  const WEAPON_BASE_FRAC = { common: 0.05, magical: 0.07, rare: 0.10, epic: 0.12, legendary: 0.15, mythic: 0.21 }; // 敵HP比→atk
+  const ARMOR_BASE_FRAC = { common: 0.03, magical: 0.045, rare: 0.06, epic: 0.075, legendary: 0.09, mythic: 0.13 }; // 敵HP比→def
   const AFFIX_FRAC = { atk: 0.03, def: 0.013, magic: 0.03, magicRes: 0.013, hp: 0.22 }; // 敵HP比(素ステ絶対値の差でstat別に調整)
   // %表記の stat (詳細表示で末尾に % を付ける)。
   const PCT_STATS = { critRate: true, critDmg: true, knockback: true };
@@ -77,7 +92,7 @@
   // 合成: 同レア need 個 → 1段上のレア1個 (STEP9-c)。need は変数管理(今は9)。
   const FUSE = { need: 9 };
   // 経験値変換で得る経験値 (レアリティ別。高レアほど多い。捨てるか格上げか迷う程度に)。変数管理。
-  const CONVERT_XP = { common: 8, magical: 20, rare: 45, epic: 100, legendary: 220 };
+  const CONVERT_XP = { common: 8, magical: 20, rare: 45, epic: 100, legendary: 220, mythic: 600 };
   // 金メイ友(loot)の格上ドロップ (STEP9-d)。boost=レアリティ抽選を何段上げるか、count=ドロップ数。
   // A方式: 通常の重み抽選で出た段を boost ぶん上げる(テーブル全体が上にずれる)。変数管理。
   const GOLD_DROP = { boost: 1, count: 2 };
@@ -111,7 +126,7 @@
       x -= RARITY_WEIGHT[RARITIES[i]] || 0;
       if (x < 0) { idx = i; break; }
     }
-    idx = Math.min(idx + (boost || 0), RARITIES.length - 1); // 上限は legendary でクランプ
+    idx = Math.min(idx + (boost || 0), LEGENDARY_IDX); // 上限は legendary(mythic は通常抽選に出さない)
     return RARITIES[idx];
   }
 
@@ -177,7 +192,8 @@
       ilvl: o.stage != null ? o.stage : (o.ilvl != null ? o.ilvl : 0), // 案イ: ドロップ帯(数値の基準/表示/変換価値)
       base, // {atk:N} / {magic:N} / {def:N} / {} (accessory)
       affixes, // [{stat, value}]
-      special: null, // 特殊効果スロット (固有レア武器/アクセのロール変化等)
+      special: null, // 特殊効果スロット (アクセのロール変化等)
+      unique: null, // 固有武器ID (神話ティアの名品。makeUnique で設定)
       locked: false, // お気に入りロック (付け替えSTEPで使用)
     };
   }
@@ -204,6 +220,31 @@
       dropped.push(add(makeItem({ rarityBoost: GOLD_DROP.boost, dropStats: o.dropStats, stage: o.stage })));
     }
     return dropped;
+  }
+
+  // 固有武器を1本生成 (mythic ティアでステ生成 → 固有名/固有IDを上書き)。アイコンは weapon_<type>_mythic。
+  function makeUnique(uid, dropStats, stage) {
+    const u = UNIQUE_BY_ID[uid];
+    if (!u) return null;
+    const it = makeItem({ slot: 'weapon', type: u.type, rarity: 'mythic', dropStats, stage });
+    it.name = u.name;
+    it.unique = uid;
+    return it;
+  }
+  // 現在所持(ストック＋装着)している固有IDの集合。唯一無二判定に使う(手放せば再入手可)。
+  function ownedUniqueIds() {
+    const s = new Set();
+    for (const it of items) if (it.unique) s.add(it.unique);
+    for (const k of SLOTS) if (equipped[k] && equipped[k].unique) s.add(equipped[k].unique);
+    return s;
+  }
+  // ボス撃破時に呼ぶ: 未所持の固有武器から確率で1本ドロップ→所持に追加して返す(落ちなければ null)。
+  function rollBossUnique(opts) {
+    const o = opts || {};
+    const owned = ownedUniqueIds();
+    const pool = UNIQUE_WEAPONS.filter((u) => !owned.has(u.id));
+    if (!pool.length || Math.random() >= BOSS_UNIQUE.rate) return null; // 全部所持 or 確率外れ
+    return add(makeUnique(pick(pool).id, o.dropStats, o.stage));
   }
 
   // デバッグ: 各スロット×各レアリティを1個ずつ付与 (表示確認用)。
@@ -292,7 +333,7 @@
   const rarityIndex = (r) => RARITIES.indexOf(r);
   function nextRarity(r) {
     const i = rarityIndex(r);
-    return i >= 0 && i < RARITIES.length - 1 ? RARITIES[i + 1] : null; // legendary は次が無い
+    return i >= 0 && i < LEGENDARY_IDX ? RARITIES[i + 1] : null; // legendary で打ち止め(mythic は合成で作れない=ボス限定)
   }
   function materials() {
     return items.filter((it) => !it.locked); // 非ロックのストックのみ
@@ -356,7 +397,7 @@
       ilvl: it.ilvl || 0, // ← 以前セーブ漏れしていたので明示追加
       base: Object.assign({}, it.base),
       affixes: (it.affixes || []).map((a) => ({ stat: a.stat, value: a.value })),
-      special: it.special || null, locked: !!it.locked,
+      special: it.special || null, unique: it.unique || null, locked: !!it.locked,
     };
   }
   function dumpState() {
@@ -394,6 +435,9 @@
     rollAndAddDrop,
     GOLD_DROP, // 金の格上ドロップ設定 (変数管理)
     dropFromGold, // 金メイ友撃破時の格上ドロップ → 落とした装備配列
+    rollBossUnique, // ボス撃破時: 未所持の固有武器(神話)を確率ドロップ → 装備 or null
+    makeUnique, // 固有武器を1本生成(デバッグ/確定入手用)
+    UNIQUE_WEAPONS, // 固有武器テーブル(表示/デバッグ用)
     debugGrantAll,
     debugGrantSpecial, // デバッグ: special(ロール変化)アクセを付与 (冪等)
     list: () => items.slice(), // 未装着のストック

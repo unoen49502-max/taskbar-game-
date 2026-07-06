@@ -13,9 +13,9 @@ S = 64 * SS     # 256
 
 RARITY_COLOR = {  # equipment.js と一致
     'common': (216, 216, 216), 'magical': (95, 224, 106), 'rare': (74, 168, 255),
-    'epic': (185, 95, 224), 'legendary': (255, 207, 58),
+    'epic': (185, 95, 224), 'legendary': (255, 207, 58), 'mythic': (255, 77, 109),
 }
-RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary']
+RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary', 'mythic']
 WHITE = (236, 250, 240, 255)
 GOLD = (255, 224, 130, 255)
 
@@ -109,7 +109,7 @@ def main():
     n = 0
     for rarity in RARITIES:
         RARITY_COLOR_CUR = RARITY_COLOR[rarity]
-        gcol = GOLD if rarity == 'legendary' else WHITE       # グリフ色(伝説は金)
+        gcol = GOLD if rarity in ('legendary', 'mythic') else WHITE  # グリフ色(伝説/神話は金)
         accent = mix(gcol[:3], (60, 66, 80), 0.35) + (255,)   # 柄など=やや暗い白(立体感)
         for tp, fn in GLYPHS.items():
             base = tile(rarity)

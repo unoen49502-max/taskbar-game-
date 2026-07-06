@@ -114,9 +114,21 @@ def render(rarity, sample):
     return out
 
 
+def emit_frames():
+    """ゲーム用の枠PNG(枠＋宝石のみ・中央透明・発光なし=CSS box-shadowで付ける)を書き出す。
+    サイズ=96px(グリッド32×3)。assets/ui/frame_<rarity>.png。UI(inventory/Icon Lab)がスロットに重ねる。"""
+    ui = os.path.join(ROOT, 'assets', 'ui')
+    os.makedirs(ui, exist_ok=True)
+    for r in RARITY:
+        frame = Image.fromarray(style(r), 'RGBA').resize((S, S), Image.NEAREST)
+        frame.save(os.path.join(ui, 'frame_%s.png' % r))
+    print('emitted 6 frames -> assets/ui/frame_<rarity>.png')
+
+
 def main():
     d = os.path.join(ROOT, 'tools', 'eqicons', '_out')
     os.makedirs(d, exist_ok=True)
+    emit_frames()
     sp = r'C:\Users\user\AppData\Local\Temp\claude\C--Users-user-taskbar-game\92445c10-5255-4a61-ba80-1d75bcc18d74\scratchpad\stat\pencil.png'
     sample = Image.open(sp).convert('RGBA') if os.path.isfile(sp) else None
     rars = ['common', 'magical', 'rare', 'epic', 'legendary', 'mythic']

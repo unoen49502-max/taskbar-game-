@@ -26,6 +26,12 @@ def main():
             uri = data_uri(p)
             assets[key] = uri
             total += len(uri)
+    # レア枠(assets/ui/frame_<rarity>.png)も埋め込む
+    for p in sorted(glob.glob(os.path.join(ROOT, 'assets', 'ui', 'frame_*.png'))):
+        key = os.path.splitext(os.path.basename(p))[0]
+        uri = data_uri(p)
+        assets[key] = uri
+        total += len(uri)
     with open(os.path.join(HERE, 'template.html'), encoding='utf-8') as fh:
         html = fh.read()
     html = html.replace('"__ASSETS__"', json.dumps(assets))

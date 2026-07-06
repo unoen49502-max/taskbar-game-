@@ -573,12 +573,24 @@
       /* 装備スロット: レアリティ色の枠 (色で強さが分かる)。invSlot/eqSlot 共通 */
       .invSlot.eq { cursor: pointer; }
       .eqSlot { cursor: pointer; }
-      .rar-common    { box-shadow: 0 0 0 2px #d8d8d8; }
-      .rar-magical   { box-shadow: 0 0 0 2px #5fe06a, 0 0 7px rgba(95,224,106,0.55); }
-      .rar-rare      { box-shadow: 0 0 0 2px #4aa8ff, 0 0 7px rgba(74,168,255,0.6); }
-      .rar-epic      { box-shadow: 0 0 0 2px #b95fe0, 0 0 8px rgba(185,95,224,0.65); }
-      .rar-legendary { box-shadow: 0 0 0 2px #ffcf3a, 0 0 10px rgba(255,207,58,0.75); }
-      .rar-mythic    { box-shadow: 0 0 0 2px #ff4d6d, 0 0 13px rgba(255,77,109,0.85); }
+      /* レア枠: フレーム画像(assets/ui/frame_<rarity>.png)をスロットに重ねる。glow は box-shadow。 */
+      .invSlot { position: relative; }
+      .rar-common::after, .rar-magical::after, .rar-rare::after,
+      .rar-epic::after, .rar-legendary::after, .rar-mythic::after {
+        content: ''; position: absolute; inset: 0; background-size: 100% 100%;
+        background-repeat: no-repeat; image-rendering: pixelated; pointer-events: none; z-index: 2;
+      }
+      .rar-common::after    { background-image: url("../assets/ui/frame_common.png"); }
+      .rar-magical::after   { background-image: url("../assets/ui/frame_magical.png"); }
+      .rar-rare::after      { background-image: url("../assets/ui/frame_rare.png"); }
+      .rar-epic::after      { background-image: url("../assets/ui/frame_epic.png"); }
+      .rar-legendary::after { background-image: url("../assets/ui/frame_legendary.png"); }
+      .rar-mythic::after    { background-image: url("../assets/ui/frame_mythic.png"); }
+      .rar-magical   { box-shadow: 0 0 7px rgba(95,224,106,0.5); }
+      .rar-rare      { box-shadow: 0 0 7px rgba(74,168,255,0.55); }
+      .rar-epic      { box-shadow: 0 0 9px rgba(185,95,224,0.6); }
+      .rar-legendary { box-shadow: 0 0 12px rgba(255,207,58,0.72); }
+      .rar-mythic    { box-shadow: 0 0 15px rgba(255,77,109,0.85); }
       .eqSlot.selslot { outline: 2px solid #ffd24a; outline-offset: 1px; }
       .slotThumb.sm { width: 32px; height: 32px; }
       .slotTag.slotkind { background: rgba(14,42,32,0.9); color: #cfe9da; left: auto; right: -3px; top: -4px; }

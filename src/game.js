@@ -3763,6 +3763,9 @@ class BattleScene extends Phaser.Scene {
     p.graceMul = 1 + (pb.flat.grace || 0);
     p.greedMul = 1 + (pb.flat.greed || 0);
     p.hp = heal ? p.maxHp : Math.min(p.hp, p.maxHp);
+    // 攻撃属性(属性武器): 装備中の武器の element を反映。無属性 or 武器なしは neutral。
+    // computeHit が p.element から属性サブダメ・貫通・状態異常を自動で乗せる(ELEMENT_DEFS)。
+    p.element = (window.Equipment && window.Equipment.weaponElement && window.Equipment.weaponElement()) || 'neutral';
     this.applyPlayerRole(); // special(アクセ)のロール配線を毎回確定 (無ければ近接へ完全リセット)
   }
 

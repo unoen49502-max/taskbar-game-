@@ -44,14 +44,22 @@
   const WEAPON_TYPE_IDS = Object.keys(WEAPON_TYPES);
   const WEAPON_AFFIX_BIAS_W = 4; // bias 対象 stat の抽選重み(非bias=1)。大きいほどタイプ色が濃くなる。
 
+  // 属性武器: 武器に element を付与できる。装備すると player.element がその属性になり、攻撃に
+  //   属性サブダメ＋状態異常(炎=燃焼/氷=鈍足/雷=半貫通/闇=防御無視/聖=魔防down)が乗る(game.js ELEMENT_DEFS)。
+  //   代償として base(主ステ)を ELEMENT_BASE_MUL 倍に下げる=生火力↔戦術性のトレードオフ。
+  const WEAPON_ELEMENTS = ['fire', 'ice', 'thunder', 'dark', 'holy'];
+  const ELEMENT_JP = { fire: '炎', ice: '氷', thunder: '雷', dark: '闇', holy: '聖' };
+  const ELEMENT_CHANCE = { common: 0, magical: 0, rare: 0.30, epic: 0.35, legendary: 0.40, mythic: 0 }; // mythic は固有武器で固定(o.element)
+  const ELEMENT_BASE_MUL = 0.85; // 属性付き武器の base 減衰(約15%減)
+
   // 固有レア武器(神話ティア)。各タイプに1本、唯一無二(同じものは同時に1本しか持てない=ボスから未所持のみ落ちる)。
   // ステは mythic ティアで生成(数値が破格)＋固有名。アイコンは weapon_<type>_mythic。効果は数値のみ(固有効果は次段)。
   const UNIQUE_WEAPONS = [
-    { id: 'grovran',  type: 'sword',  name: '覇断剣グロヴラン' },
-    { id: 'seraphis', type: 'staff',  name: '星詠みの杖セラフィス' },
-    { id: 'ixion',    type: 'bow',    name: '疾風弓イクシオン' },
-    { id: 'agni',     type: 'axe',    name: '双牙アグニ' },
-    { id: 'yoiga',    type: 'dagger', name: '宵闇の牙ヨイガ' },
+    { id: 'grovran',  type: 'sword',  name: '覇断剣グロヴラン', element: 'ice' },
+    { id: 'seraphis', type: 'staff',  name: '星詠みの杖セラフィス', element: 'holy' },
+    { id: 'ixion',    type: 'bow',    name: '疾風弓イクシオン', element: 'thunder' },
+    { id: 'agni',     type: 'axe',    name: '双牙アグニ', element: 'fire' },
+    { id: 'yoiga',    type: 'dagger', name: '宵闇の牙ヨイガ', element: 'dark' },
   ];
   const UNIQUE_BY_ID = {};
   UNIQUE_WEAPONS.forEach((u) => { UNIQUE_BY_ID[u.id] = u; });
@@ -158,17 +166,24 @@
     // 武器タイプ(種類による性能差)。weapon のみ。指定なければランダム。他スロットは null。
     const type = slot === 'weapon' ? (o.type && WEAPON_TYPES[o.type] ? o.type : pick(WEAPON_TYPE_IDS)) : null;
     const tdef = type ? WEAPON_TYPES[type] : null;
-    // base: 武器=タイプの main(杖のみ魔攻)×baseMul / 防具=def。accessory は base なし({})。
+    // 属性(武器のみ): o.element 指定(固有武器)優先。無ければレア別確率で抽選(なし=無属性)。
+    let element = null;
+    if (slot === 'weapon') {
+      if (o.element && WEAPON_ELEMENTS.indexOf(o.element) >= 0) element = o.element;
+      else if (Math.random() < (ELEMENT_CHANCE[rarity] || 0)) element = pick(WEAPON_ELEMENTS);
+    }
+    const eleMul = element ? ELEMENT_BASE_MUL : 1; // 属性付き=base減衰
+    // base: 武器=タイプの main(杖のみ魔攻)×baseMul×属性減 / 防具=def。accessory は base なし({})。
     const base = {};
     const mainKey = slot === 'weapon' ? tdef.main : SLOT_MAIN[slot];
-    const baseMul = slot === 'weapon' ? tdef.baseMul : 1;
+    const baseMul = (slot === 'weapon' ? tdef.baseMul : 1) * eleMul;
     if (mainKey) {
       const fracTbl = slot === 'weapon' ? WEAPON_BASE_FRAC : ARMOR_BASE_FRAC;
       if (ds && ds.hp != null && fracTbl[rarity] != null) {
-        base[mainKey] = Math.max(1, Math.round(ds.hp * fracTbl[rarity] * baseMul)); // 案イ: 敵HP連動×タイプ倍率
+        base[mainKey] = Math.max(1, Math.round(ds.hp * fracTbl[rarity] * baseMul)); // 案イ: 敵HP連動×タイプ倍率×属性減
       } else {
         const [lo, hi] = BASE_RANGE[rarity];
-        base[mainKey] = Math.max(1, Math.round(ri(lo, hi) * baseMul)); // フォールバック(固定値×タイプ倍率)
+        base[mainKey] = Math.max(1, Math.round(ri(lo, hi) * baseMul)); // フォールバック(固定値×タイプ倍率×属性減)
       }
     }
     // affixes: レアリティ別本数ぶん。重複 stat は避ける。武器はタイプの bias で偏重抽選。
@@ -182,11 +197,13 @@
       if (a) affixes.push(a);
     }
     const noun = slot === 'weapon' ? tdef.noun : SLOT_NOUN[slot];
+    const elePre = element ? ELEMENT_JP[element] : ''; // 属性接頭辞(例: 炎)
     return {
       id: 'eq_' + ++idSeq,
       slot,
       type, // 武器タイプ(sword/staff/bow/axe/dagger)。武器以外は null
-      name: RARITY_JP[rarity] + 'の' + noun, // 例: レアの杖 / エピックの斧
+      element, // 攻撃属性(fire/ice/thunder/dark/holy)。武器のみ・無属性は null
+      name: RARITY_JP[rarity] + 'の' + elePre + noun, // 例: レアの炎杖 / エピックの斧
       rarity,
       icon: slot === 'weapon' ? 'weapon_' + type + '_' + rarity : slot + '_' + rarity, // 種類×レアのアイコン参照キー
       ilvl: o.stage != null ? o.stage : (o.ilvl != null ? o.ilvl : 0), // 案イ: ドロップ帯(数値の基準/表示/変換価値)
@@ -226,8 +243,8 @@
   function makeUnique(uid, dropStats, stage) {
     const u = UNIQUE_BY_ID[uid];
     if (!u) return null;
-    const it = makeItem({ slot: 'weapon', type: u.type, rarity: 'mythic', dropStats, stage });
-    it.name = u.name;
+    const it = makeItem({ slot: 'weapon', type: u.type, rarity: 'mythic', element: u.element, dropStats, stage });
+    it.name = u.name; // 固有名で上書き(属性接頭辞は付けない=固有名優先)
     it.unique = uid;
     return it;
   }
@@ -281,6 +298,8 @@
     for (const s of SLOTS) if (equipped[s] && equipped[s].id === id) return equipped[s];
     return null;
   }
+  // 装備中の武器の攻撃属性 (fire/ice/... or null)。game.js が player.element へ反映する。
+  function weaponElement() { return (equipped.weapon && equipped.weapon.element) || null; }
   // 1個の base+affix を stat ごとに合算 (差分比較・ステータス加算の素)。
   function itemTotals(item) {
     const t = {};
@@ -393,7 +412,7 @@
   function cloneItem(it) {
     if (!it) return null;
     return {
-      id: it.id, slot: it.slot, type: it.type || null, name: it.name, rarity: it.rarity, icon: it.icon,
+      id: it.id, slot: it.slot, type: it.type || null, element: it.element || null, name: it.name, rarity: it.rarity, icon: it.icon,
       ilvl: it.ilvl || 0, // ← 以前セーブ漏れしていたので明示追加
       base: Object.assign({}, it.base),
       affixes: (it.affixes || []).map((a) => ({ stat: a.stat, value: a.value })),
@@ -438,6 +457,7 @@
     rollBossUnique, // ボス撃破時: 未所持の固有武器(神話)を確率ドロップ → 装備 or null
     makeUnique, // 固有武器を1本生成(デバッグ/確定入手用)
     UNIQUE_WEAPONS, // 固有武器テーブル(表示/デバッグ用)
+    weaponElement, // 装備中武器の攻撃属性(player.element 反映用)
     debugGrantAll,
     debugGrantSpecial, // デバッグ: special(ロール変化)アクセを付与 (冪等)
     list: () => items.slice(), // 未装着のストック

@@ -21,8 +21,8 @@ def main():
     # 全スロットのタイプアイコン(<slot>_<type>.png)。テーマ: 武器=文房具/防具=服/アクセ=装飾。
     TYPES = {
         'weapon': ['pencil', 'scissors', 'marker', 'multipen', 'highlighter', 'cutter'],
-        'armor': ['hoodie', 'sailor', 'cape', 'sneakers', 'beret'],
-        'accessory': ['ring', 'necklace', 'bracelet', 'ribbon', 'pendant'],
+        'armor': ['hoodie', 'sailor', 'jacket', 'sneakers', 'beret'],
+        'accessory': ['ring', 'necklace', 'bracelet', 'ribbon', 'pendant', 'gadget'],
     }
     for slot, ts in TYPES.items():
         for t in ts:

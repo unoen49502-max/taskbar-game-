@@ -561,23 +561,25 @@
       .invSlot.ready { cursor: pointer; box-shadow: 0 0 0 2px #ffd24a, 0 0 8px rgba(255,210,74,0.7); }
       .invSlot.ready:hover { filter: brightness(1.06); }
       .invSlot.done { box-shadow: 0 0 0 2px #6fe0a4; }
-      .slotThumb { width: 38px; height: 38px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
+      .slotThumb { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; pointer-events: none; position: relative; z-index: 1; }
       .slotBadge {
         position: absolute; right: -2px; bottom: -3px; padding: 0 3px; font-size: 11px; font-weight: 800;
         font-family: "MPLUSRounded1c", sans-serif;
         color: #fff; background: #ff5fa0; border: 1px solid #0e2a20; border-radius: 3px; text-shadow: none;
       }
-      .slotTag { position: absolute; top: -4px; left: -3px; padding: 0 3px; font-size: 9px; font-weight: 800; border-radius: 3px; color: #fff; }
+      .slotTag { position: absolute; top: -4px; left: -3px; padding: 0 3px; font-size: 9px; font-weight: 800; border-radius: 3px; color: #fff; z-index: 3; }
       .slotTag.ready { background: #ffd24a; color: #5a3a00; }
       .slotTag.done { background: #6fe0a4; color: #0e3320; }
       /* 装備スロット: レアリティ色の枠 (色で強さが分かる)。invSlot/eqSlot 共通 */
       .invSlot.eq { cursor: pointer; }
       .eqSlot { cursor: pointer; }
-      /* レア枠: フレーム画像(assets/ui/frame_<rarity>.png)をスロットに重ねる。glow は box-shadow。 */
+      /* レア枠: フレーム画像(assets/ui/frame_<rarity>.png)をスロット全体に重ねる。glow は box-shadow。 */
       .invSlot { position: relative; }
+      /* 装備品スロット: 基底の px_slot 枠を消し、レア枠を唯一の枠に。背面はレア色の暗色版(色で強さが分かる)。 */
+      .rar-common, .rar-magical, .rar-rare, .rar-epic, .rar-legendary, .rar-mythic { border-image-source: none; }
       .rar-common::after, .rar-magical::after, .rar-rare::after,
       .rar-epic::after, .rar-legendary::after, .rar-mythic::after {
-        content: ''; position: absolute; inset: 0; background-size: 100% 100%;
+        content: ''; position: absolute; inset: -8px; background-size: 100% 100%;
         background-repeat: no-repeat; image-rendering: pixelated; pointer-events: none; z-index: 2;
       }
       .rar-common::after    { background-image: url("../assets/ui/frame_common.png"); }
@@ -586,14 +588,15 @@
       .rar-epic::after      { background-image: url("../assets/ui/frame_epic.png"); }
       .rar-legendary::after { background-image: url("../assets/ui/frame_legendary.png"); }
       .rar-mythic::after    { background-image: url("../assets/ui/frame_mythic.png"); }
-      .rar-magical   { box-shadow: 0 0 7px rgba(95,224,106,0.5); }
-      .rar-rare      { box-shadow: 0 0 7px rgba(74,168,255,0.55); }
-      /* 背面: 暗ニュートラル＋高レアのみ淡いレア色ティント(内側発光) */
-      .rar-epic      { box-shadow: 0 0 9px rgba(185,95,224,0.6);  background: radial-gradient(circle, rgba(185,95,224,0.18), transparent 72%); }
-      .rar-legendary { box-shadow: 0 0 12px rgba(255,207,58,0.72); background: radial-gradient(circle, rgba(255,207,58,0.20), transparent 72%); }
-      .rar-mythic    { box-shadow: 0 0 15px rgba(255,77,109,0.85); background: radial-gradient(circle, rgba(255,77,109,0.24), transparent 72%); }
+      /* 背面色=各レア色の暗色版＋外側グロー(高レアほど強) */
+      .rar-common    { background-color: #24242c; }
+      .rar-magical   { background-color: #16281c; box-shadow: 0 0 7px rgba(95,224,106,0.5); }
+      .rar-rare      { background-color: #142536; box-shadow: 0 0 7px rgba(74,168,255,0.55); }
+      .rar-epic      { background-color: #251831; box-shadow: 0 0 9px rgba(185,95,224,0.6); }
+      .rar-legendary { background-color: #2c2612; box-shadow: 0 0 12px rgba(255,207,58,0.72); }
+      .rar-mythic    { background-color: #2c1521; box-shadow: 0 0 15px rgba(255,77,109,0.85); }
       .eqSlot.selslot { outline: 2px solid #ffd24a; outline-offset: 1px; }
-      .slotThumb.sm { width: 32px; height: 32px; }
+      .slotThumb.sm { width: 26px; height: 26px; }
       .slotTag.slotkind { background: rgba(14,42,32,0.9); color: #cfe9da; left: auto; right: -3px; top: -4px; }
       .slotTag.lock { left: -3px; top: -4px; right: auto; background: rgba(14,42,32,0.85); padding: 0 2px; font-size: 9px; }
       /* special(ロール変化)アクセの明示バッジ (下端・紫)。ロック(左上)/種別(右上)と衝突しない下側に置く */

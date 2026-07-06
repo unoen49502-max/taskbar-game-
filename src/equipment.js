@@ -46,7 +46,7 @@
     armor: { // 服。main=物防、タイプで守りの個性。
       hoodie:   { noun: 'パーカー',   main: 'def', baseMul: 1.0,  bias: ['def', 'hp', 'magicRes'] },       // 万能タンク
       sailor:   { noun: 'セーラー服', main: 'def', baseMul: 0.9,  bias: ['magicRes', 'hp', 'magic'] },     // 魔防寄り
-      cape:     { noun: 'マント',     main: 'def', baseMul: 0.85, bias: ['moveSpd', 'magicRes', 'critRate'] }, // 機動・魔防
+      jacket:   { noun: 'ジャケット', main: 'def', baseMul: 0.95, bias: ['def', 'critRate', 'magicRes'] }, // 攻守バランス
       sneakers: { noun: 'スニーカー', main: 'def', baseMul: 0.7,  bias: ['moveSpd', 'atkSpd', 'critRate'] },   // 俊足(base低)
       beret:    { noun: 'ベレー帽',   main: 'def', baseMul: 0.8,  bias: ['magic', 'magicRes', 'hp'] },      // 魔道士帽
     },
@@ -56,6 +56,7 @@
       bracelet: { noun: 'ブレスレット', main: null, baseMul: 1, bias: ['hp', 'def', 'magicRes'] },        // 生存
       ribbon:   { noun: 'リボン',     main: null, baseMul: 1, bias: ['moveSpd', 'atkSpd', 'critRate'] }, // 機動
       necklace: { noun: 'ネックレス', main: null, baseMul: 1, bias: ['magic', 'critDmg', 'atk'] },        // 火力寄り
+      gadget:   { noun: 'ガジェット', main: null, baseMul: 1, bias: ['critDmg', 'atkSpd', 'moveSpd'] },   // 手数・会心の小物
     },
   };
   const TYPE_IDS = { weapon: Object.keys(SLOT_TYPES.weapon), armor: Object.keys(SLOT_TYPES.armor), accessory: Object.keys(SLOT_TYPES.accessory) };

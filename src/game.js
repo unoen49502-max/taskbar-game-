@@ -1083,6 +1083,12 @@ class BattleScene extends Phaser.Scene {
       stroke: '#0d2229',
       strokeThickness: 3,
     });
+    // 常時表示のステージ番号 (戦闘画面 左上)。stageText はデバッグ表示に使われるため別オブジェクトにする。
+    this.stageHud = this.add.text(6, 5, '', {
+      fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+      fontSize: '12px', color: '#fff0c0', fontStyle: 'bold', stroke: '#3a1c00', strokeThickness: 4,
+    }).setDepth(44);
+    this.updateStageHud();
     this.statusText = this.add
       .text(VIEW_W / 2, VIEW_H / 2, '', {
         fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
@@ -3869,7 +3875,15 @@ class BattleScene extends Phaser.Scene {
   stageBannerText() {
     const N = ' '; // 狭スペース(原文 thin space に合わせる)
     const d = (this.difficulty || 0) > 0 ? DIFFICULTY_NAMES[this.difficulty] + N : '';
+    this.updateStageHud(); // ステージが変わるたび(バナー表示時)に常時HUDも更新
     return d + 'STAGE' + N + this.stage + N + MAPS[this.mapIndex].name;
+  }
+
+  // 常時HUD: 現在のステージ番号を左上に表示 (難易度が上がっていれば難易度名も付ける)。
+  updateStageHud() {
+    if (!this.stageHud) return;
+    const d = (this.difficulty || 0) > 0 ? DIFFICULTY_NAMES[this.difficulty] + ' ' : '';
+    this.stageHud.setText(d + 'STAGE ' + this.stage);
   }
 
   // 1周(45)クリア時: 上限未満なら難易度を1段上げ進捗を stage1 からに戻す。上限(ヘル)は昇格せず周回継続。

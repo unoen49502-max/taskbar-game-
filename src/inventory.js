@@ -29,8 +29,17 @@
   const PORTRAIT_COUNT = 6; // ../assets/portraits/may_1..N.png (waist-up cut-outs)
   const MAIN_PORTRAIT_RATE = 0.7; // may_g がメイン立ち絵 (約70%で表示)
 
+  // メニューを開くたびにキャラが言う一言 (吹き出し用)。ゆるくてかわいい配信者/魔法少女トーン。
+  const MAY_LINES = [
+    'きょうもがんばろー！', 'えらんでくれてありがとっ', 'つよくなってる…かも？',
+    'つぎのステージ、いこ！', 'そうびキラキラ〜✨', 'みんな、ついてきて！',
+    'カケラあつめよっ', 'わたし、がんばるね！', 'てきさん、まけないぞ',
+    'ふぁいとーっ！', 'ちょっと休憩する？', 'なかま、ふえたね♪',
+    'きょうの調子はどう？', 'いっしょにレベルアップ！',
+  ];
+
   // Show a standing portrait on the menu's right edge (changes each open).
-  // may_g を基本(約70%)に、残りは may_1..6 からランダムで出す。
+  // may_g を基本(約70%)に、残りは may_1..6 からランダムで出す。開くたびにセリフも変える。
   function pickPortrait() {
     const img = panel && panel.querySelector('#menuPortrait');
     if (!img) return;
@@ -40,6 +49,8 @@
       const n = 1 + Math.floor(Math.random() * PORTRAIT_COUNT);
       img.src = '../assets/portraits/may_' + n + '.png';
     }
+    const bubble = panel && panel.querySelector('#heroBubble');
+    if (bubble) bubble.textContent = MAY_LINES[Math.floor(Math.random() * MAY_LINES.length)];
   }
 
   function build() {
@@ -65,6 +76,7 @@
       // --- ヒーローパネル: 左に大きな立ち絵(主役)、右に装備＋ステータスを整理して配置 ---
       '<div id="invHero">' +
       '<div class="heroPortrait">' +
+      '<div class="heroBubble" id="heroBubble"></div>' +
       '<img id="menuPortrait" alt="" draggable="false">' +
       '<span class="heroLv">Lv <b class="statV" data-stat="level">-</b></span>' +
       '</div>' +

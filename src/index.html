@@ -371,12 +371,14 @@
         border-radius: 0;
         padding: 5px;
         color: #5a2233;
-        background: url("../assets/ui/memphis_bg.png") center/cover no-repeat, #e26d86;
+        /* memphis柄の上に薄いピンクのベールを重ねてコントラストを和らげる(柄が主張しすぎない) */
+        background: linear-gradient(rgba(236, 168, 190, 0.45), rgba(236, 168, 190, 0.45)),
+                    url("../assets/ui/memphis_bg.png") center/cover no-repeat, #e26d86;
         box-shadow: none;
       }
       /* 四隅のポップ装飾(お花) と 右上の閉じるボタン */
       #invClose {
-        position: absolute; top: 5px; right: 30px; z-index: 6;
+        position: absolute; top: 8px; right: 8px; z-index: 6;
         width: 24px; height: 22px; padding: 0; line-height: 1; cursor: pointer;
         font-size: 14px; font-weight: 800; color: #fff;
         background: #d6457a; border: 2px solid #fff0f6; border-radius: 0;
@@ -422,6 +424,22 @@
         display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
         background: radial-gradient(ellipse at 50% 36%, rgba(255, 150, 190, 0.45), rgba(255, 150, 190, 0) 64%);
       }
+      /* 立ち絵の頭上の空きに出すかわいい吹き出し(開くたびに一言) */
+      .heroBubble {
+        position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+        max-width: 138px; padding: 4px 8px; box-sizing: border-box;
+        background: #fff6fb; color: #7a2447;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif;
+        font-size: 10px; font-weight: 800; line-height: 1.25; text-align: center;
+        border: 2px solid #d6457a; border-radius: 9px;
+        box-shadow: 0 1px 0 #b53b76; z-index: 5;
+      }
+      .heroBubble::after {
+        content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+        border-left: 5px solid transparent; border-right: 5px solid transparent;
+        border-top: 6px solid #d6457a;
+      }
+      .heroBubble:empty { display: none; }
       #menuPortrait {
         width: auto; height: 126px; max-height: 126px; flex: 0 0 auto;
         object-fit: contain; object-position: bottom center;
@@ -514,6 +532,8 @@
         cursor: pointer;
         z-index: 60;
         filter: saturate(0.45) brightness(0.82); /* OFF = dimmed */
+        /* ボタン枠(cbtn)を外して背景なしに — アイコン+ラベルだけを見せる */
+        border: none; border-image: none;
       }
       #loopToggle.on { filter: none; }
       #loopToggle:hover { filter: brightness(1.06); }

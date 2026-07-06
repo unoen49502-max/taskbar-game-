@@ -106,8 +106,8 @@
   <div id="root"></div>
 
   <footer class="note">
-    武器アイコンは <code>tools/eqicons/gen.py</code> で生成(角丸タイル＋レア色ボーダー＋白/伝説金グリフ)。ファイル名 <code>weapon_&lt;type&gt;_&lt;rarity&gt;.png</code>。<br>
-    数値やグリフ形状を変えたら gen.py を再実行 → このツールを再ビルドすれば反映される。防具/アクセは既存アイコン。
+    テーマ: 武器=文房具 / 防具=服 / アクセ=装飾。アイコンは <code>&lt;slot&gt;_&lt;type&gt;.png</code>(タイプごと1枚・レアは枠で表現)。pixellab生成(武器は差し替え予定)。<br>
+    レア枠は <code>tools/eqicons/framegen.py</code>(金属ベベル＋宝石＋発光・レア度で豪華化)。神話=固有武器(ボス限定)は固有名表示。
   </footer>
 </div>
 
@@ -118,17 +118,33 @@ const RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary', 'mythic'];
 const RAR_JP = { common:'ふつう', magical:'マジカル', rare:'レア', epic:'エピック', legendary:'伝説', mythic:'神話' };
 const RAR_COLOR = { common:'#d8d8d8', magical:'#5fe06a', rare:'#4aa8ff', epic:'#b95fe0', legendary:'#ffcf3a', mythic:'#ff4d6d' };
 
-// equipment.js の WEAPON_TYPES と一致(表示用の性能identity)
-const WEAPON_TYPES = [
-  { id:'sword',  jp:'剣',   en:'sword',  base:'物攻 ×1.0',  idn:'バランス',     bias:'物攻/物防/HP' },
-  { id:'staff',  jp:'杖',   en:'staff',  base:'魔攻 ×1.0',  idn:'魔法アタッカー', bias:'魔攻/魔防/HP' },
-  { id:'bow',    jp:'弓',   en:'bow',    base:'物攻 ×0.8',  idn:'手数・会心',    bias:'攻速/クリ率/クリ倍率' },
-  { id:'axe',    jp:'斧',   en:'axe',    base:'物攻 ×1.25', idn:'重撃・ノックバック', bias:'物攻/KB/クリ倍率' },
-  { id:'dagger', jp:'短剣', en:'dagger', base:'物攻 ×0.75', idn:'会心・機動',    bias:'クリ率/移動/攻速' },
+// equipment.js の SLOT_TYPES と一致(表示用)。テーマ: 武器=文房具/防具=服/アクセ=装飾。アイコンは <slot>_<type>(レアは枠)。
+const SLOT_DEFS = [
+  { slot:'weapon', jp:'武器', en:'weapon（文房具）', types:[
+    { id:'pencil',      jp:'鉛筆',     base:'物攻 ×1.0',  idn:'バランス',     bias:'物攻/物防/HP' },
+    { id:'scissors',    jp:'はさみ',   base:'物攻 ×0.75', idn:'会心・機動',   bias:'クリ率/移動/攻速' },
+    { id:'marker',      jp:'マーカー', base:'魔攻 ×1.0',  idn:'魔法アタッカー', bias:'魔攻/魔防/HP' },
+    { id:'multipen',    jp:'多色ペン', base:'物攻 ×0.8',  idn:'手数・会心',   bias:'攻速/クリ率/クリ倍率' },
+    { id:'highlighter', jp:'蛍光ペン', base:'魔攻 ×0.9',  idn:'魔法耐久',     bias:'魔攻/HP/魔防' },
+    { id:'cutter',      jp:'カッター', base:'物攻 ×1.25', idn:'重撃・KB',     bias:'物攻/KB/クリ倍率' },
+  ] },
+  { slot:'armor', jp:'防具', en:'armor（服）', types:[
+    { id:'hoodie',   jp:'パーカー',   base:'物防 ×1.0',  idn:'万能タンク', bias:'物防/HP/魔防' },
+    { id:'sailor',   jp:'セーラー服', base:'物防 ×0.9',  idn:'魔防寄り',   bias:'魔防/HP/魔攻' },
+    { id:'cape',     jp:'マント',     base:'物防 ×0.85', idn:'機動・魔防', bias:'移動/魔防/クリ率' },
+    { id:'sneakers', jp:'スニーカー', base:'物防 ×0.7',  idn:'俊足',       bias:'移動/攻速/クリ率' },
+    { id:'beret',    jp:'ベレー帽',   base:'物防 ×0.8',  idn:'魔道士帽',   bias:'魔攻/魔防/HP' },
+  ] },
+  { slot:'accessory', jp:'アクセ', en:'accessory（装飾）', types:[
+    { id:'ring',     jp:'指輪',       base:'—(affix主体)', idn:'攻・会心', bias:'物攻/クリ率/クリ倍率' },
+    { id:'necklace', jp:'ネックレス', base:'—',            idn:'火力寄り', bias:'魔攻/クリ倍率/物攻' },
+    { id:'bracelet', jp:'ブレスレット', base:'—',           idn:'生存',     bias:'HP/物防/魔防' },
+    { id:'ribbon',   jp:'リボン',     base:'—',            idn:'機動',     bias:'移動/攻速/クリ率' },
+    { id:'pendant',  jp:'ペンダント', base:'—',            idn:'魔・耐久', bias:'魔攻/魔防/HP' },
+  ] },
 ];
-
-// 神話ティア=固有武器(ボス限定・唯一無二)。equipment.js の UNIQUE_WEAPONS と一致。
-const UNIQUE_NAME = { sword:'覇断剣グロヴラン', staff:'星詠みの杖セラフィス', bow:'疾風弓イクシオン', axe:'双牙アグニ', dagger:'宵闇の牙ヨイガ' };
+// 神話=固有武器(ボス限定)。type→固有名。equipment.js の UNIQUE_WEAPONS と一致。
+const UNIQUE_BY_TYPE = { cutter:'覇断のグロヴラン', marker:'星詠みのセラフィス', multipen:'疾風のイクシオン', scissors:'双牙アグニ', pencil:'宵闇のヨイガ' };
 
 const state = { size: 64, glow: true, bg: 'tile' };
 const root = document.getElementById('root');
@@ -150,22 +166,22 @@ function slotCell(key, rarity, name) {
 
 function render() {
   let h = '';
-  // 武器(タイプ別)
-  h += `<section class="grp"><h2>武器 <span class="en">weapon · 種類×レア</span></h2>`;
-  for (const t of WEAPON_TYPES) {
-    h += `<div class="typerow"><div class="typehead">
-      <span class="name">${t.jp}</span><span class="en" style="font-family:var(--mono);font-size:11px;color:var(--faint)">${t.en}</span>
-      <span class="base">${t.base}</span><span class="idn">${t.idn}</span><span class="bias">affix: ${t.bias}</span>
-    </div><div class="icons">`;
-    for (const r of RARITIES) h += slotCell('weapon_' + t.id + '_' + r, r, r === 'mythic' ? UNIQUE_NAME[t.id] : RAR_JP[r] + 'の' + t.jp);
-    h += `</div></div>`;
-  }
-  h += `</section>`;
-  // 防具・アクセ(既存)
-  for (const [slot, jp, noun] of [['armor', '防具', '盾'], ['accessory', 'アクセ', '指輪']]) {
-    h += `<section class="grp"><h2>${jp} <span class="en">${slot}</span></h2><div class="icons">`;
-    for (const r of RARITIES) h += slotCell(slot + '_' + r, r, RAR_JP[r] + 'の' + noun);
-    h += `</div></section>`;
+  for (const sd of SLOT_DEFS) {
+    // 武器のみ神話(固有)まで、防具/アクセは伝説まで
+    const rars = sd.slot === 'weapon' ? RARITIES : RARITIES.filter((r) => r !== 'mythic');
+    h += `<section class="grp"><h2>${sd.jp} <span class="en">${sd.en}</span></h2>`;
+    for (const t of sd.types) {
+      h += `<div class="typerow"><div class="typehead">
+        <span class="name">${t.jp}</span>
+        <span class="base">${t.base}</span><span class="idn">${t.idn}</span><span class="bias">affix: ${t.bias}</span>
+      </div><div class="icons">`;
+      for (const r of rars) {
+        const nm = (r === 'mythic' && UNIQUE_BY_TYPE[t.id]) ? UNIQUE_BY_TYPE[t.id] : RAR_JP[r] + 'の' + t.jp;
+        h += slotCell(sd.slot + '_' + t.id, r, nm); // アイコンはタイプ共通、枠だけレアで変わる
+      }
+      h += `</div></div>`;
+    }
+    h += `</section>`;
   }
   root.innerHTML = h;
   root.parentElement.classList.toggle('glow', state.glow);

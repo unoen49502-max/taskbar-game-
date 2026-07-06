@@ -31,17 +31,34 @@
   const SLOT_NOUN = { weapon: '剣', armor: '盾', accessory: '指輪' }; // 表示名の語尾(武器はタイプ別 noun を優先)
   const SLOTS = ['weapon', 'armor', 'accessory'];
 
-  // 武器タイプ(種類による性能差)。weapon スロットのみ持つ次元。
-  //   noun=表示語尾 / main=base に入る主ステ(杖のみ魔攻) / baseMul=base値の倍率(重い斧ほど高・軽い短剣ほど低) /
-  //   bias=affix抽選で重み付けする"その武器らしい"ステ(乗りやすくなる)。バランスは全て定数で調整可。
-  const WEAPON_TYPES = {
-    sword:  { noun: '剣',   main: 'atk',   baseMul: 1.0,  bias: ['atk', 'def', 'hp'] },        // バランス
-    staff:  { noun: '杖',   main: 'magic', baseMul: 1.0,  bias: ['magic', 'magicRes', 'hp'] }, // 魔法アタッカー(base=魔攻)
-    bow:    { noun: '弓',   main: 'atk',   baseMul: 0.8,  bias: ['atkSpd', 'critRate', 'critDmg'] }, // 手数・会心
-    axe:    { noun: '斧',   main: 'atk',   baseMul: 1.25, bias: ['atk', 'knockback', 'critDmg'] },   // 重撃・KB
-    dagger: { noun: '短剣', main: 'atk',   baseMul: 0.75, bias: ['critRate', 'moveSpd', 'atkSpd'] }, // 会心・機動
+  // スロット別タイプ(種類による性能差)。全3スロットが持つ。テーマ: 武器=文房具/防具=服/アクセ=装飾。
+  //   noun=表示名 / main=base に入る主ステ(accessoryは null=base無し・affix主体) / baseMul=base倍率 /
+  //   bias=affix抽選で重み付けする"らしい"ステ(乗りやすくなる)。全て定数で調整可。
+  const SLOT_TYPES = {
+    weapon: { // 文房具。main=物攻/魔攻、baseMulで重軽。
+      pencil:      { noun: '鉛筆',     main: 'atk',   baseMul: 1.0,  bias: ['atk', 'def', 'hp'] },              // バランス万能
+      scissors:    { noun: 'はさみ',   main: 'atk',   baseMul: 0.75, bias: ['critRate', 'moveSpd', 'atkSpd'] }, // 会心・機動
+      marker:      { noun: 'マーカー', main: 'magic', baseMul: 1.0,  bias: ['magic', 'magicRes', 'hp'] },       // 魔法アタッカー
+      multipen:    { noun: '多色ペン', main: 'atk',   baseMul: 0.8,  bias: ['atkSpd', 'critRate', 'critDmg'] }, // 手数・会心
+      highlighter: { noun: '蛍光ペン', main: 'magic', baseMul: 0.9,  bias: ['magic', 'hp', 'magicRes'] },       // 魔法耐久
+      cutter:      { noun: 'カッター', main: 'atk',   baseMul: 1.25, bias: ['atk', 'knockback', 'critDmg'] },   // 重撃・KB
+    },
+    armor: { // 服。main=物防、タイプで守りの個性。
+      hoodie:   { noun: 'パーカー',   main: 'def', baseMul: 1.0,  bias: ['def', 'hp', 'magicRes'] },       // 万能タンク
+      sailor:   { noun: 'セーラー服', main: 'def', baseMul: 0.9,  bias: ['magicRes', 'hp', 'magic'] },     // 魔防寄り
+      cape:     { noun: 'マント',     main: 'def', baseMul: 0.85, bias: ['moveSpd', 'magicRes', 'critRate'] }, // 機動・魔防
+      sneakers: { noun: 'スニーカー', main: 'def', baseMul: 0.7,  bias: ['moveSpd', 'atkSpd', 'critRate'] },   // 俊足(base低)
+      beret:    { noun: 'ベレー帽',   main: 'def', baseMul: 0.8,  bias: ['magic', 'magicRes', 'hp'] },      // 魔道士帽
+    },
+    accessory: { // 装飾。base なし(main:null)・affix主体。タイプで偏重。
+      ring:     { noun: '指輪',       main: null, baseMul: 1, bias: ['atk', 'critRate', 'critDmg'] },   // 攻・会心
+      pendant:  { noun: 'ペンダント', main: null, baseMul: 1, bias: ['magic', 'magicRes', 'hp'] },       // 魔・耐久
+      bracelet: { noun: 'ブレスレット', main: null, baseMul: 1, bias: ['hp', 'def', 'magicRes'] },        // 生存
+      ribbon:   { noun: 'リボン',     main: null, baseMul: 1, bias: ['moveSpd', 'atkSpd', 'critRate'] }, // 機動
+      necklace: { noun: 'ネックレス', main: null, baseMul: 1, bias: ['magic', 'critDmg', 'atk'] },        // 火力寄り
+    },
   };
-  const WEAPON_TYPE_IDS = Object.keys(WEAPON_TYPES);
+  const TYPE_IDS = { weapon: Object.keys(SLOT_TYPES.weapon), armor: Object.keys(SLOT_TYPES.armor), accessory: Object.keys(SLOT_TYPES.accessory) };
   const WEAPON_AFFIX_BIAS_W = 4; // bias 対象 stat の抽選重み(非bias=1)。大きいほどタイプ色が濃くなる。
 
   // 属性武器: 武器に element を付与できる。装備すると player.element がその属性になり、攻撃に
@@ -55,11 +72,11 @@
   // 固有レア武器(神話ティア)。各タイプに1本、唯一無二(同じものは同時に1本しか持てない=ボスから未所持のみ落ちる)。
   // ステは mythic ティアで生成(数値が破格)＋固有名。アイコンは weapon_<type>_mythic。効果は数値のみ(固有効果は次段)。
   const UNIQUE_WEAPONS = [
-    { id: 'grovran',  type: 'sword',  name: '覇断剣グロヴラン', element: 'ice' },
-    { id: 'seraphis', type: 'staff',  name: '星詠みの杖セラフィス', element: 'holy' },
-    { id: 'ixion',    type: 'bow',    name: '疾風弓イクシオン', element: 'thunder' },
-    { id: 'agni',     type: 'axe',    name: '双牙アグニ', element: 'fire' },
-    { id: 'yoiga',    type: 'dagger', name: '宵闇の牙ヨイガ', element: 'dark' },
+    { id: 'grovran',  type: 'cutter',   name: '覇断のグロヴラン', element: 'ice' },
+    { id: 'seraphis', type: 'marker',   name: '星詠みのセラフィス', element: 'holy' },
+    { id: 'ixion',    type: 'multipen', name: '疾風のイクシオン', element: 'thunder' },
+    { id: 'agni',     type: 'scissors', name: '双牙アグニ', element: 'fire' },
+    { id: 'yoiga',    type: 'pencil',   name: '宵闇のヨイガ', element: 'dark' },
   ];
   const UNIQUE_BY_ID = {};
   UNIQUE_WEAPONS.forEach((u) => { UNIQUE_BY_ID[u.id] = u; });
@@ -163,9 +180,9 @@
     const slot = o.slot || pick(SLOTS);
     const rarity = o.rarity || rollRarity(o.rarityBoost || 0); // rarityBoost=格上げ段数(金ドロップ用)
     const ds = o.dropStats || null; // 案イ: 敵実ステ(数値スケールの基準)。未指定なら固定値へフォールバック
-    // 武器タイプ(種類による性能差)。weapon のみ。指定なければランダム。他スロットは null。
-    const type = slot === 'weapon' ? (o.type && WEAPON_TYPES[o.type] ? o.type : pick(WEAPON_TYPE_IDS)) : null;
-    const tdef = type ? WEAPON_TYPES[type] : null;
+    // タイプ(全スロット)。指定なければそのスロットのタイプからランダム。
+    const type = (o.type && SLOT_TYPES[slot] && SLOT_TYPES[slot][o.type]) ? o.type : pick(TYPE_IDS[slot]);
+    const tdef = SLOT_TYPES[slot][type];
     // 属性(武器のみ): o.element 指定(固有武器)優先。無ければレア別確率で抽選(なし=無属性)。
     let element = null;
     if (slot === 'weapon') {
@@ -173,10 +190,10 @@
       else if (Math.random() < (ELEMENT_CHANCE[rarity] || 0)) element = pick(WEAPON_ELEMENTS);
     }
     const eleMul = element ? ELEMENT_BASE_MUL : 1; // 属性付き=base減衰
-    // base: 武器=タイプの main(杖のみ魔攻)×baseMul×属性減 / 防具=def。accessory は base なし({})。
+    // base: タイプの main(武器=物攻/魔攻・防具=物防・アクセ=なし)×baseMul×属性減。
     const base = {};
-    const mainKey = slot === 'weapon' ? tdef.main : SLOT_MAIN[slot];
-    const baseMul = (slot === 'weapon' ? tdef.baseMul : 1) * eleMul;
+    const mainKey = tdef.main;
+    const baseMul = tdef.baseMul * eleMul;
     if (mainKey) {
       const fracTbl = slot === 'weapon' ? WEAPON_BASE_FRAC : ARMOR_BASE_FRAC;
       if (ds && ds.hp != null && fracTbl[rarity] != null) {
@@ -186,26 +203,24 @@
         base[mainKey] = Math.max(1, Math.round(ri(lo, hi) * baseMul)); // フォールバック(固定値×タイプ倍率×属性減)
       }
     }
-    // affixes: レアリティ別本数ぶん。重複 stat は避ける。武器はタイプの bias で偏重抽選。
+    // affixes: レアリティ別本数ぶん。重複 stat は避ける。タイプの bias で偏重抽選(全スロット)。
     const [clo, chi] = AFFIX_COUNT[rarity];
     const n = ri(clo, chi);
     const used = {};
     const affixes = [];
-    const bias = tdef ? tdef.bias : null;
     for (let i = 0; i < n; i++) {
-      const a = makeAffix(rarity, used, ds, bias);
+      const a = makeAffix(rarity, used, ds, tdef.bias);
       if (a) affixes.push(a);
     }
-    const noun = slot === 'weapon' ? tdef.noun : SLOT_NOUN[slot];
     const elePre = element ? ELEMENT_JP[element] : ''; // 属性接頭辞(例: 炎)
     return {
       id: 'eq_' + ++idSeq,
       slot,
-      type, // 武器タイプ(sword/staff/bow/axe/dagger)。武器以外は null
+      type, // スロット別タイプ(pencil/hoodie/ring 等)
       element, // 攻撃属性(fire/ice/thunder/dark/holy)。武器のみ・無属性は null
-      name: RARITY_JP[rarity] + 'の' + elePre + noun, // 例: レアの炎杖 / エピックの斧
+      name: RARITY_JP[rarity] + 'の' + elePre + tdef.noun, // 例: レアの炎マーカー / エピックのパーカー
       rarity,
-      icon: slot === 'weapon' ? 'weapon_' + type + '_' + rarity : slot + '_' + rarity, // 種類×レアのアイコン参照キー
+      icon: slot + '_' + type, // タイプごと1アイコン(レアは枠で表現)。例: weapon_pencil / armor_hoodie / accessory_ring
       ilvl: o.stage != null ? o.stage : (o.ilvl != null ? o.ilvl : 0), // 案イ: ドロップ帯(数値の基準/表示/変換価値)
       base, // {atk:N} / {magic:N} / {def:N} / {} (accessory)
       affixes, // [{stat, value}]
@@ -443,6 +458,9 @@
     RARITY_JP,
     RARITY_COLOR,
     SLOT_JP,
+    SLOT_TYPES, // スロット別タイプ定義(UI: タイプ名/性能表示)
+    ELEMENT_JP, // 属性の日本語(ツールチップ表示)
+    typeName: (it) => (it && it.type && SLOT_TYPES[it.slot] && SLOT_TYPES[it.slot][it.type]) ? SLOT_TYPES[it.slot][it.type].noun : '',
     STAT_JP,
     PCT_STATS,
     DROP, // 確率(変数管理)を外から触れるよう公開

@@ -588,9 +588,10 @@
       .rar-mythic::after    { background-image: url("../assets/ui/frame_mythic.png"); }
       .rar-magical   { box-shadow: 0 0 7px rgba(95,224,106,0.5); }
       .rar-rare      { box-shadow: 0 0 7px rgba(74,168,255,0.55); }
-      .rar-epic      { box-shadow: 0 0 9px rgba(185,95,224,0.6); }
-      .rar-legendary { box-shadow: 0 0 12px rgba(255,207,58,0.72); }
-      .rar-mythic    { box-shadow: 0 0 15px rgba(255,77,109,0.85); }
+      /* 背面: 暗ニュートラル＋高レアのみ淡いレア色ティント(内側発光) */
+      .rar-epic      { box-shadow: 0 0 9px rgba(185,95,224,0.6);  background: radial-gradient(circle, rgba(185,95,224,0.18), transparent 72%); }
+      .rar-legendary { box-shadow: 0 0 12px rgba(255,207,58,0.72); background: radial-gradient(circle, rgba(255,207,58,0.20), transparent 72%); }
+      .rar-mythic    { box-shadow: 0 0 15px rgba(255,77,109,0.85); background: radial-gradient(circle, rgba(255,77,109,0.24), transparent 72%); }
       .eqSlot.selslot { outline: 2px solid #ffd24a; outline-offset: 1px; }
       .slotThumb.sm { width: 32px; height: 32px; }
       .slotTag.slotkind { background: rgba(14,42,32,0.9); color: #cfe9da; left: auto; right: -3px; top: -4px; }

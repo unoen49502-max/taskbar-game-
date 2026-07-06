@@ -453,7 +453,7 @@
       if (it) {
         el.className = 'eqSlot eq rar-' + it.rarity + sel;
         el.innerHTML =
-          '<img class="slotThumb sm" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
+          '<img class="slotThumb sm" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false" onerror="this.style.opacity=0.2">' +
           specialBadge(it) +
           (it.locked ? '<span class="slotTag lock">🔒</span>' : '');
       } else {
@@ -467,7 +467,7 @@
   function eqTileHtml(Eq, it, selected) {
     return (
       '<div class="invSlot eq rar-' + it.rarity + (selected ? ' sel' : '') + '" data-eq="' + it.id + '">' +
-      '<img class="slotThumb" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false">' +
+      '<img class="slotThumb" src="' + Eq.iconPath(it.icon) + '" alt="" draggable="false" onerror="this.style.opacity=0.2">' +
       '<span class="slotTag slotkind">' + (Eq.SLOT_JP[it.slot] || it.slot) + '</span>' +
       specialBadge(it) +
       (it.locked ? '<span class="slotTag lock">🔒</span>' : '') +
@@ -703,9 +703,13 @@
         : '<div class="tipAffix">変化なし</div>');
     }
     const lockHtml = '<div class="tipMeta">' + (it.locked ? '🔒 ロック中 (右クリックで解除)' : '右クリックでロック') + '</div>';
+    const typeStr = Eq.typeName ? Eq.typeName(it) : '';
+    const eleStr = (it.element && Eq.ELEMENT_JP) ? Eq.ELEMENT_JP[it.element] + '属性' : '';
     tipEl.innerHTML =
       '<div class="tipName" style="color:' + col + '">' + it.name + (it.locked ? ' 🔒' : '') + '</div>' +
-      '<div class="tipMeta">' + (Eq.SLOT_JP[it.slot] || it.slot) + ' ・ ' + (Eq.RARITY_JP[it.rarity] || it.rarity) + '</div>' +
+      '<div class="tipMeta">' + (Eq.SLOT_JP[it.slot] || it.slot) + (typeStr ? '・' + typeStr : '') +
+        ' ・ ' + (Eq.RARITY_JP[it.rarity] || it.rarity) + '</div>' +
+      (eleStr ? '<div class="tipMeta gold">' + eleStr + '（属性ダメージ＋状態異常 / 基礎値やや低め）</div>' : '') +
       baseHtml + affixHtml + specialHtml + diffHtml + lockHtml;
     placeTip(rect);
   }

@@ -18,14 +18,17 @@ def data_uri(path):
 def main():
     assets = {}
     total = 0
-    # 新武器(タイプ×レア) + 防具 + アクセ。旧 weapon_<rarity> は除外(タイプ版に置換済み)。
-    pats = ['weapon_*_*.png', 'armor_*.png', 'accessory_*.png']
-    for pat in pats:
-        for p in sorted(glob.glob(os.path.join(EQ, pat))):
-            key = os.path.splitext(os.path.basename(p))[0]
-            uri = data_uri(p)
-            assets[key] = uri
-            total += len(uri)
+    # 全スロットのタイプアイコン(<slot>_<type>.png)。テーマ: 武器=文房具/防具=服/アクセ=装飾。
+    TYPES = {
+        'weapon': ['pencil', 'scissors', 'marker', 'multipen', 'highlighter', 'cutter'],
+        'armor': ['hoodie', 'sailor', 'cape', 'sneakers', 'beret'],
+        'accessory': ['ring', 'necklace', 'bracelet', 'ribbon', 'pendant'],
+    }
+    for slot, ts in TYPES.items():
+        for t in ts:
+            p = os.path.join(EQ, '%s_%s.png' % (slot, t))
+            if os.path.isfile(p):
+                key = '%s_%s' % (slot, t); assets[key] = data_uri(p); total += len(assets[key])
     # レア枠(assets/ui/frame_<rarity>.png)も埋め込む
     for p in sorted(glob.glob(os.path.join(ROOT, 'assets', 'ui', 'frame_*.png'))):
         key = os.path.splitext(os.path.basename(p))[0]

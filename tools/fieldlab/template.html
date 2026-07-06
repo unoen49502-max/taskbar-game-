@@ -1,0 +1,779 @@
+<title>Field Lab — 配置プレビュー</title>
+<style>
+  :root {
+    --bg-0:#12141b; --bg-1:#1a1d27; --bg-2:#242835; --bg-3:#2f3442;
+    --line:#363c4c; --line-soft:#2a2f3c;
+    --ink:#e8ebf3; --muted:#98a1b6; --faint:#6b7488;
+    --mint:#5effc0; --mint-dim:#2f7d63; --violet:#c08be0; --violet-dim:#6d4a8f;
+    --accent:var(--mint);
+    --stage-void:#0d0f15; --band-edge:#00e0a0;
+    --radius:10px; --tap:44px;
+    --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg-0:#eef0f4; --bg-1:#f7f8fb; --bg-2:#ffffff; --bg-3:#eaedf3;
+      --line:#d3d8e2; --line-soft:#e2e6ee;
+      --ink:#1a1e28; --muted:#5a6376; --faint:#8b93a5;
+      --mint:#1f9e78; --mint-dim:#a7e6d0; --violet:#8a4fb8; --violet-dim:#d9c2ec;
+      --stage-void:#c9ceda; --band-edge:#1f9e78;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg-0:#12141b; --bg-1:#1a1d27; --bg-2:#242835; --bg-3:#2f3442;
+    --line:#363c4c; --line-soft:#2a2f3c;
+    --ink:#e8ebf3; --muted:#98a1b6; --faint:#6b7488;
+    --mint:#5effc0; --mint-dim:#2f7d63; --violet:#c08be0; --violet-dim:#6d4a8f;
+    --stage-void:#0d0f15; --band-edge:#00e0a0;
+  }
+  :root[data-theme="light"] {
+    --bg-0:#eef0f4; --bg-1:#f7f8fb; --bg-2:#ffffff; --bg-3:#eaedf3;
+    --line:#d3d8e2; --line-soft:#e2e6ee;
+    --ink:#1a1e28; --muted:#5a6376; --faint:#8b93a5;
+    --mint:#1f9e78; --mint-dim:#a7e6d0; --violet:#8a4fb8; --violet-dim:#d9c2ec;
+    --stage-void:#c9ceda; --band-edge:#1f9e78;
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg-0); color:var(--ink);
+    font-family:var(--sans); line-height:1.5;
+    -webkit-text-size-adjust:100%; -webkit-tap-highlight-color:transparent;
+    overscroll-behavior:none;
+  }
+  .wrap { max-width:760px; margin:0 auto; padding:14px 12px 40px; }
+
+  header.app { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  header.app h1 {
+    font-family:var(--mono); font-size:17px; font-weight:600; letter-spacing:.02em;
+    margin:0; display:flex; align-items:center; gap:8px;
+  }
+  header.app h1 .dot { width:9px; height:9px; border-radius:50%; background:var(--mint); box-shadow:0 0 8px var(--mint); }
+  header.app .sub { color:var(--muted); font-size:12.5px; }
+  header.app .spacer { flex:1; }
+  .theme-btn {
+    font-family:var(--mono); font-size:12px; color:var(--muted);
+    background:var(--bg-2); border:1px solid var(--line); border-radius:8px;
+    padding:6px 10px; cursor:pointer; min-height:34px;
+  }
+  .theme-btn:hover { color:var(--ink); }
+
+  /* ---- stage ---- */
+  .stage-frame {
+    background:var(--stage-void); border:1px solid var(--line); border-radius:var(--radius);
+    padding:8px; overflow-x:auto; overflow-y:hidden;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.15);
+  }
+  .stage-inner { position:relative; width:max-content; margin:0 auto; }
+  canvas#stage {
+    display:block; image-rendering:pixelated; image-rendering:crisp-edges;
+    border-radius:4px; touch-action:none;
+  }
+  .stage-meta {
+    display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    margin:8px 2px 0; font-family:var(--mono); font-size:11.5px; color:var(--faint);
+  }
+  .stage-meta b { color:var(--muted); font-weight:500; }
+
+  /* ---- control groups ---- */
+  .group { margin-top:14px; }
+  .group > .label {
+    font-family:var(--mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--faint); margin:0 2px 7px;
+  }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+
+  button.chip, .seg button, .icon-btn {
+    font-family:var(--sans); font-size:13.5px; color:var(--ink);
+    background:var(--bg-2); border:1px solid var(--line); border-radius:9px;
+    padding:0 13px; min-height:var(--tap); cursor:pointer; display:inline-flex; align-items:center; gap:7px;
+    transition:border-color .12s, background .12s;
+  }
+  button.chip:hover, .icon-btn:hover { border-color:var(--muted); }
+  button.chip:active { transform:translateY(1px); }
+  button.chip .glyph { font-family:var(--mono); font-weight:600; color:var(--mint); }
+  button.chip.add-slow .glyph { color:var(--violet); }
+  button.chip .glyph.unit { color:var(--ink); opacity:.75; }
+
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:var(--bg-2); }
+  .seg button { border:0; border-radius:0; min-height:var(--tap); padding:0 12px; background:transparent; color:var(--muted); }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background:var(--bg-3); color:var(--ink); box-shadow:inset 0 -2px 0 var(--accent); }
+
+  .icon-btn { padding:0; width:var(--tap); justify-content:center; font-family:var(--mono); font-size:16px; color:var(--muted); }
+  .icon-btn:hover { color:var(--ink); }
+
+  /* ---- inspector ---- */
+  .inspector {
+    margin-top:14px; background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius);
+    padding:13px; display:none;
+  }
+  .inspector.on { display:block; }
+  .inspector .head { display:flex; align-items:center; gap:9px; margin-bottom:12px; }
+  .inspector .head .tag {
+    font-family:var(--mono); font-size:11px; padding:3px 8px; border-radius:6px;
+    background:var(--bg-3); color:var(--muted); border:1px solid var(--line);
+  }
+  .inspector .head .name { font-weight:600; font-size:14.5px; }
+  .inspector .head .spacer { flex:1; }
+  .field-line { display:flex; align-items:center; gap:10px; margin-top:10px; flex-wrap:wrap; }
+  .field-line > .k { font-family:var(--mono); font-size:12px; color:var(--muted); width:58px; flex-shrink:0; }
+  select.pick {
+    font-family:var(--sans); font-size:13.5px; color:var(--ink); background:var(--bg-2);
+    border:1px solid var(--line); border-radius:8px; min-height:var(--tap); padding:0 10px; flex:1; min-width:120px;
+  }
+  .stepper { display:inline-flex; align-items:center; gap:2px; }
+  .stepper button { width:38px; height:38px; }
+  .stepper .val { font-family:var(--mono); font-size:13px; min-width:52px; text-align:center; color:var(--ink); }
+  button.danger { color:#ff8080; border-color:transparent; background:transparent; }
+  :root[data-theme="light"] button.danger { color:#c0392b; }
+  button.danger:hover { background:rgba(255,80,80,.1); border-color:currentColor; }
+
+  .mini {
+    font-family:var(--mono); font-size:11.5px; color:var(--muted);
+    background:var(--bg-2); border:1px solid var(--line); border-radius:7px;
+    padding:6px 9px; min-height:32px; cursor:pointer;
+  }
+  .mini:hover { color:var(--ink); border-color:var(--muted); }
+  .readout { font-family:var(--mono); font-size:11px; color:var(--faint); }
+
+  .empty-hint { color:var(--faint); font-size:13px; text-align:center; padding:14px 8px; font-style:italic; }
+
+  footer.note { margin-top:20px; color:var(--faint); font-size:12px; line-height:1.6; }
+  footer.note code { font-family:var(--mono); background:var(--bg-2); padding:1px 5px; border-radius:4px; font-size:11.5px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="app">
+    <h1><span class="dot"></span>Field&nbsp;Lab</h1>
+    <span class="sub">キャラ＆フィールド配置プレビュー · 560×96 戦闘バンド</span>
+    <span class="spacer"></span>
+    <button class="theme-btn" id="themeBtn" type="button">◐ テーマ</button>
+  </header>
+
+  <div class="stage-frame">
+    <div class="stage-inner">
+      <canvas id="stage" width="560" height="140"></canvas>
+    </div>
+  </div>
+  <div class="stage-meta">
+    <span><b id="mCount">0</b> 体/枚 配置中</span>
+    <span>カメラ <b id="mCam">0</b></span>
+    <span id="mSel">未選択</span>
+    <span class="spacer" style="flex:1"></span>
+    <span>ドラッグ=移動 · 空白=カメラ</span>
+  </div>
+
+  <div class="group">
+    <p class="label">追加</p>
+    <div class="row">
+      <button class="chip" type="button" data-add-unit="hagumay"><span class="glyph unit">◆</span>ハグマイ</button>
+      <button class="chip" type="button" data-add-unit="accmarl"><span class="glyph unit">●</span>黒スライム</button>
+      <button class="chip add-heal" type="button" data-add-field="heal"><span class="glyph">✚</span>回復エリア</button>
+      <button class="chip add-slow" type="button" data-add-field="slow"><span class="glyph">◑</span>鈍足エリア</button>
+    </div>
+  </div>
+
+  <div class="inspector" id="inspector">
+    <div class="head">
+      <span class="tag" id="insTag">—</span>
+      <span class="name" id="insName">—</span>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="dupBtn" type="button" title="複製">⧉</button>
+      <button class="chip danger" id="delBtn" type="button">削除</button>
+    </div>
+    <div id="insBody"></div>
+  </div>
+
+  <div class="group">
+    <p class="label">表示</p>
+    <div class="row">
+      <div class="seg" id="bgSeg" role="group" aria-label="背景">
+        <button type="button" data-bg="meadow" aria-pressed="true">花畑</button>
+        <button type="button" data-bg="none" aria-pressed="false">無地</button>
+      </div>
+      <button class="chip" id="guideBtn" type="button" aria-pressed="true"><span class="glyph">⊹</span>ガイド</button>
+      <button class="chip" id="outlineBtn" type="button" aria-pressed="true"><span class="glyph">◌</span>縁取り</button>
+      <button class="chip" id="rangeBtn" type="button" aria-pressed="true"><span class="glyph" style="color:#ff8a5c">▭</span>判定範囲</button>
+      <button class="chip" id="playBtn" type="button" aria-pressed="true"><span class="glyph">▮▮</span>再生</button>
+      <div class="seg" id="zoomSeg" role="group" aria-label="ズーム">
+        <button type="button" data-zoom="fit" aria-pressed="true">Fit</button>
+        <button type="button" data-zoom="1" aria-pressed="false">1×</button>
+        <button type="button" data-zoom="2" aria-pressed="false">2×</button>
+      </div>
+      <button class="chip" id="camReset" type="button"><span class="glyph">⌖</span>カメラ戻す</button>
+    </div>
+  </div>
+
+  <footer class="note">
+    実機と同じ数式で描画: 原点 <code>(0.5, 1)</code> · 足元 <code>y=88</code> · <code>screenX = worldX − camera + 280</code> ·
+    深度 敵10&lt;味方20&lt;主人公30(画面左ほど手前)。味方=右向き素材。フィールドは楕円 <code>depth 8</code>(ユニット後方)。<br>
+    プレビューではモーションは全てループ再生。背景は実PNGの花畑パララックス。他バイオームは手続き描画のため今は非対応。<br>
+    <b>大技</b>: キャラを選択 → インスペクタ「大技」で属性(炎/氷/雷/闇/聖/無)とメテオ/連撃を選び<b>発動</b>。足元で <code>spawnBigUltFx</code> と同じ接地・スケール(depth46)で再生。ループONで繰り返し確認。<br>
+    <b>判定範囲の検証</b>: 半径を実スキル値(眼60〜闇竜220)に合わせると、<span style="color:#ff8a5c">赤=当たり判定 ±radius</span> と <span style="color:var(--mint)">アクセント=FXフレーム端 ±64·scale</span> を地面に重ねて表示。実機は <code>scale=clamp(radius/100, 0.9, 1.5)</code> なので radius150+ は頭打ち=FXが判定に届かないのが見える。
+  </footer>
+</div>
+
+<script>
+const ASSETS = "__ASSETS__";
+
+// ---- 実機定数(src/game.js より) ----
+const VIEW_W = 560, VIEW_H = 96, BASE = 88, UNIT_SIZE = 40;
+const TOP = 44;                 // canvas上端から戦闘バンド原点(game y=0)までの余白(頭のはみ出しを見せる)
+const CANVAS_H = TOP + VIEW_H;  // 140
+
+const UNITS = {
+  hagumay: {
+    name:'ハグマイ(主人公)', frameW:64, frameH:64, scale:1.5, bottomPad:2, headHeight:35,
+    faceRight:true, band:30,
+    outline:{color:'#100a16', alpha:0.5, thickness:1},
+    anims:{
+      idle:   {sheet:'hagumay_full',   start:0, end:3, fps:6},
+      run:    {sheet:'hagumay_full',   start:4, end:9, fps:10},
+      walk:   {sheet:'hagumay_walk',   start:0, end:6, fps:9},
+      attack: {sheet:'hagumay_attack', start:0, end:6, fps:14},
+      attack2:{sheet:'hagumay_attack2',start:0, end:6, fps:14},
+      damage: {sheet:'hagumay_damage', start:0, end:4, fps:16},
+      down:   {sheet:'hagumay_down',   start:0, end:6, fps:11},
+    },
+  },
+  accmarl: {
+    name:'黒スライム', frameW:64, frameH:64, scale:0.8, bottomPad:12, headHeight:42,
+    faceRight:true, band:20,
+    outline:{color:'#141018', alpha:0.35, thickness:1},
+    anims:{ idle:{sheet:'accmarl', start:0, end:5, fps:8} },
+  },
+};
+
+const FIELDS = {
+  heal:{ name:'回復エリア', radius:92, color:'#5effc0', ring:'#b4ffe0', fill:0.26, ringAlpha:0.9, sheet:'field_heal' },
+  slow:{ name:'鈍足エリア', radius:82, color:'#b060e0', ring:'#e0b0ff', fill:0.26, ringAlpha:0.9, sheet:'field_slow' },
+};
+const FIELD_BANDH = 30, FIELD_DEPTH = 8;
+
+// 大技エフェクト(spawnBigUltFx 準拠): 128px×16f・18fps・原点(0.5, 84/128)・足元88接地・depth46(最前)。
+const EL_LIST = ['fire', 'ice', 'thunder', 'dark', 'holy', 'neutral'];
+const EL_JP = { fire:'炎 fire', ice:'氷 ice', thunder:'雷 thunder', dark:'闇 dark', holy:'聖 holy', neutral:'無 neutral' };
+const FX_S = 128, FX_FRAMES = 16, FX_FPS = 18, FX_GROUND = 84;
+
+// ---- 画像ロード ----
+const IMG = {};
+function loadAll() {
+  const keys = Object.keys(ASSETS);
+  return Promise.all(keys.map(k => new Promise(res => {
+    const im = new Image();
+    im.onload = () => { IMG[k] = im; res(); };
+    im.onerror = () => { res(); };
+    im.src = ASSETS[k];
+  })));
+}
+
+// ---- 状態 ----
+const state = {
+  items: [],            // {id,kind:'unit'|'field',type,worldX,scaleMul,anim,facing,fieldAnim}
+  sel: null,
+  nextId: 1,
+  cameraX: 0,
+  bg: 'meadow',
+  guides: true,
+  outline: true,
+  playing: true,
+  zoom: 'fit',
+  effects: [],                     // {worldX, key, radius, start, loop}
+  lastFx: { el:'fire', type:'meteor' },
+  fxLoop: false,
+  fxRadius: 100,                   // 実機のスキル radius。scale=clamp(radius/100,0.9,1.5)
+  showRange: true,                 // 判定バンド(±radius)を重ねて乖離を検証
+};
+// 実機 spawnBigUltFx と同じ: radius → scale
+function fxScaleOf(r) { return Math.max(0.9, Math.min(1.5, r / 100)); }
+
+const cv = document.getElementById('stage');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+// ---- 座標 ----
+const screenX = wx => wx - state.cameraX + VIEW_W / 2;
+const gy = y => TOP + y;   // game y -> canvas y
+
+function unitScale(it) { return UNITS[it.type].scale * (it.scaleMul || 1); }
+
+// スプライトの描画矩形(canvas座標)
+function unitRect(it) {
+  const c = UNITS[it.type], s = unitScale(it);
+  const fw = c.frameW * s, fh = c.frameH * s;
+  const restY = BASE + c.bottomPad * s;             // 足元 game y
+  const cx = screenX(it.worldX);
+  return { x: cx - fw / 2, y: gy(restY) - fh, w: fw, h: fh, cx, restY };
+}
+function fieldRect(it) {
+  const f = FIELDS[it.type];
+  const cx = screenX(it.worldX);
+  const w = f.radius * 2;
+  return { x: cx - w / 2, y: gy(BASE - 2) - FIELD_BANDH / 2, w, h: FIELD_BANDH, cx };
+}
+
+// 深度(実機準拠): band + (1 - clamp(sx/560))*8。左ほど手前。
+function depthOf(it) {
+  if (it.kind === 'field') return FIELD_DEPTH;
+  const sx = screenX(it.worldX);
+  return UNITS[it.type].band + (1 - Math.max(0, Math.min(1, sx / VIEW_W))) * 8;
+}
+
+// 向き: dir(+1右/-1左)。auto=味方は右。flip = faceRight? dir<0 : dir>0
+function dirOf(it) {
+  if (it.facing === 'left') return -1;
+  if (it.facing === 'right') return 1;
+  return 1; // auto: 味方は既定 右向き
+}
+
+// ---- アニメのフレーム番号(時間依存) ----
+let t0 = performance.now();
+function animFrame(it) {
+  const c = UNITS[it.type], a = c.anims[it.anim] || c.anims.idle;
+  const n = a.end - a.start + 1;
+  if (!state.playing) return a.start;
+  const elapsed = (performance.now() - t0) / 1000;
+  return a.start + (Math.floor(elapsed * a.fps) % n);
+}
+function fieldFrame(sheetKey) {
+  const im = IMG[sheetKey]; if (!im) return 0;
+  const n = Math.max(1, Math.round(im.width / 96));
+  if (!state.playing) return 0;
+  const elapsed = (performance.now() - t0) / 1000;
+  return Math.floor(elapsed * 12) % n;
+}
+
+// ---- 縁取り(シルエット)キャッシュ ----
+const tintCache = new Map();
+function tintedFrame(sheetKey, fx, fw, fh, color) {
+  const im = IMG[sheetKey]; if (!im) return null;
+  const key = sheetKey + '|' + fx + '|' + color;
+  let cached = tintCache.get(key);
+  if (!cached) {
+    const oc = document.createElement('canvas'); oc.width = fw; oc.height = fh;
+    const octx = oc.getContext('2d'); octx.imageSmoothingEnabled = false;
+    octx.drawImage(im, fx, 0, fw, fh, 0, 0, fw, fh);
+    octx.globalCompositeOperation = 'source-in';
+    octx.fillStyle = color; octx.fillRect(0, 0, fw, fh);
+    cached = oc; tintCache.set(key, cached);
+  }
+  return cached;
+}
+
+// ---- 背景(meadow パララックス) ----
+const MEADOW = [
+  { key:'meadow_far',  spd:0.18 },
+  { key:'meadow_mid',  spd:0.40 },
+  { key:'meadow_near', spd:0.62 },
+  { key:'meadow_gnd',  spd:0.75 },
+];
+const MEADOW_SCALE = 1.4, MEADOW_CROP = 40;
+
+function drawBand() {
+  // バンド外(上部backstage)
+  ctx.fillStyle = cssVar('--stage-void'); ctx.fillRect(0, 0, VIEW_W, CANVAS_H);
+  // バンド領域クリップ
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, gy(0), VIEW_W, VIEW_H); ctx.clip();
+  if (state.bg === 'meadow' && IMG.meadow_gnd) {
+    for (const L of MEADOW) {
+      const im = IMG[L.key]; if (!im) continue;
+      const sw = im.width * MEADOW_SCALE, sh = im.height * MEADOW_SCALE;
+      const topY = gy(0) - MEADOW_CROP * MEADOW_SCALE;
+      let off = -((state.cameraX * L.spd) % sw); if (off > 0) off -= sw;
+      for (let x = off; x < VIEW_W; x += sw) ctx.drawImage(im, x, topY, sw, sh);
+    }
+  } else {
+    // 無地: 空と地面のシンプルな二分割
+    const g = ctx.createLinearGradient(0, gy(0), 0, gy(VIEW_H));
+    g.addColorStop(0, cssVar('--bg-2')); g.addColorStop(1, cssVar('--bg-0'));
+    ctx.fillStyle = g; ctx.fillRect(0, gy(0), VIEW_W, VIEW_H);
+    ctx.fillStyle = cssVar('--line-soft'); ctx.fillRect(0, gy(BASE), VIEW_W, VIEW_H - BASE);
+  }
+  ctx.restore();
+}
+
+function drawGuides() {
+  if (!state.guides) return;
+  ctx.save();
+  // バンド枠
+  ctx.strokeStyle = hexA(cssVar('--band-edge'), 0.55); ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, gy(0) + 0.5, VIEW_W - 1, VIEW_H - 1);
+  // 足元ライン y=88
+  ctx.strokeStyle = hexA(cssVar('--band-edge'), 0.85);
+  ctx.beginPath(); ctx.moveTo(0, gy(BASE) + 0.5); ctx.lineTo(VIEW_W, gy(BASE) + 0.5); ctx.stroke();
+  // 中央(カメラ中心)
+  ctx.strokeStyle = hexA(cssVar('--faint'), 0.5); ctx.setLineDash([3, 4]);
+  ctx.beginPath(); ctx.moveTo(VIEW_W / 2 + 0.5, gy(0)); ctx.lineTo(VIEW_W / 2 + 0.5, CANVAS_H); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = hexA(cssVar('--band-edge'), 0.9); ctx.font = '9px ui-monospace,monospace';
+  ctx.fillText('y=88 足元', 4, gy(BASE) - 3);
+  ctx.restore();
+}
+
+function drawShadow(it) {
+  const s = unitScale(it), cx = screenX(it.worldX);
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.beginPath();
+  ctx.ellipse(cx, gy(BASE), UNIT_SIZE * s * 0.31, UNIT_SIZE * s * 0.15, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.restore();
+}
+
+function drawUnit(it) {
+  const c = UNITS[it.type], a = c.anims[it.anim] || c.anims.idle;
+  const im = IMG[a.sheet]; if (!im) return;
+  const s = unitScale(it), fw = c.frameW, fh = c.frameH;
+  const fi = animFrame(it), fx = fi * fw;
+  const r = unitRect(it);
+  const flip = c.faceRight ? dirOf(it) < 0 : dirOf(it) > 0;
+
+  drawShadow(it);
+  ctx.save();
+  ctx.translate(r.cx, r.y + r.h);           // 足元中央
+  if (flip) ctx.scale(-1, 1);
+  const dx = -r.w / 2, dy = -r.h;
+  // 縁取り(8方向シルエット)
+  if (state.outline && c.outline) {
+    const tin = tintedFrame(a.sheet, fx, fw, fh, c.outline.color);
+    if (tin) {
+      ctx.globalAlpha = c.outline.alpha; const th = c.outline.thickness;
+      for (const [ox, oy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]])
+        ctx.drawImage(tin, dx + ox * th, dy + oy * th, r.w, r.h);
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.drawImage(im, fx, 0, fw, fh, dx, dy, r.w, r.h);
+  ctx.restore();
+
+  if (state.sel === it.id) drawSelBox(r);
+}
+
+function drawField(it) {
+  const f = FIELDS[it.type], cx = screenX(it.worldX);
+  if (it.fieldAnim && IMG[f.sheet]) {
+    const im = IMG[f.sheet];
+    const scale = Math.max(0.5, (f.radius * 2) / 80);
+    const fi = fieldFrame(f.sheet), fx = fi * 96;
+    const w = 96 * scale, h = 96 * scale;
+    ctx.drawImage(im, fx, 0, 96, 96, cx - w / 2, gy(BASE - 2 - 12 * scale) - h / 2, w, h);
+  } else {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(cx, gy(BASE - 2), f.radius, FIELD_BANDH / 2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = hexA(f.color, f.fill); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = hexA(f.ring, f.ringAlpha); ctx.stroke();
+    ctx.restore();
+  }
+  if (state.sel === it.id) drawSelBox(fieldRect(it));
+}
+
+// 大技エフェクト: 足元(worldX,88)に原点(0.5,84/128)で接地。戻り値 true で再生完了(除去)。
+function drawEffect(fx) {
+  const im = IMG[fx.key]; if (!im) return true;
+  let fi = Math.floor((performance.now() - fx.start) / 1000 * FX_FPS);
+  if (fi >= FX_FRAMES) {
+    if (fx.loop) { fx.start = performance.now(); fi = 0; } else return true;
+  }
+  const s = fxScaleOf(fx.radius), cx = screenX(fx.worldX);
+  const w = FX_S * s, h = FX_S * s;
+  ctx.drawImage(im, fi * FX_S, 0, FX_S, FX_S, cx - w / 2, gy(BASE) - FX_GROUND * s, w, h);
+  return false;
+}
+// 判定バンド(±radius)と FXフレーム端(±64·scale)を地面に重ねて乖離を可視化
+function drawRange(fx) {
+  const cx = screenX(fx.worldX), r = fx.radius, s = fxScaleOf(fx.radius);
+  const fxHalf = 64 * s, y = gy(BASE);
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,86,86,0.13)';                     // 判定範囲(赤帯)
+  ctx.fillRect(cx - r, y - 3, r * 2, 6);
+  ctx.strokeStyle = 'rgba(255,86,86,0.95)'; ctx.lineWidth = 1;
+  for (const x of [cx - r, cx + r]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, y - 9); ctx.lineTo(Math.round(x) + 0.5, y + 9); ctx.stroke(); }
+  ctx.strokeStyle = cssVar('--accent');                       // FXフレーム端(アクセント)
+  for (const x of [cx - fxHalf, cx + fxHalf]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, y - 6); ctx.lineTo(Math.round(x) + 0.5, y + 6); ctx.stroke(); }
+  ctx.font = '9px ui-monospace,monospace';
+  ctx.fillStyle = 'rgba(255,86,86,0.95)'; ctx.fillText('判定 ±' + r, cx - r + 2, y - 11);
+  ctx.fillStyle = cssVar('--accent'); ctx.textAlign = 'right'; ctx.fillText('FX端 ±' + Math.round(fxHalf), cx + fxHalf - 2, y + 17);
+  ctx.restore();
+}
+function spawnEffect(unit, el, type) {
+  state.effects = [{ worldX: unit.worldX, key: 'ult_' + el + '_' + type, radius: state.fxRadius, start: performance.now(), loop: state.fxLoop }];
+}
+
+function drawSelBox(r) {
+  ctx.save();
+  ctx.strokeStyle = cssVar('--accent'); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.strokeRect(Math.round(r.x) + 0.5, Math.round(r.y) + 0.5, Math.round(r.w), Math.round(r.h));
+  ctx.setLineDash([]);
+  // ハンドル
+  ctx.fillStyle = cssVar('--accent');
+  ctx.fillRect(r.cx - 2, r.y + r.h - 2, 4, 4);
+  ctx.restore();
+}
+
+function render() {
+  drawBand();
+  const ordered = [...state.items].sort((a, b) => depthOf(a) - depthOf(b));
+  // フィールドはdepth8で自然に後ろ。ユニットと混在ソート済み。
+  for (const it of ordered) it.kind === 'field' ? drawField(it) : drawUnit(it);
+  state.effects = state.effects.filter(fx => {                   // 大技=depth46で最前
+    const done = drawEffect(fx);
+    if (!done && state.showRange) drawRange(fx);
+    return !done;
+  });
+  drawGuides();
+  requestAnimationFrame(render);
+}
+
+// ---- ヒットテスト(手前=depth大 から) ----
+function pick(lx, ly) {
+  const ordered = [...state.items].sort((a, b) => depthOf(b) - depthOf(a));
+  for (const it of ordered) {
+    const r = it.kind === 'field' ? fieldRect(it) : unitRect(it);
+    if (lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h) return it;
+  }
+  return null;
+}
+
+// ---- ポインタ操作 ----
+let drag = null;
+function toLogical(e) {
+  const rect = cv.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) / rect.width * VIEW_W,
+    y: (e.clientY - rect.top) / rect.height * CANVAS_H,
+  };
+}
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  const p = toLogical(e);
+  const hit = pick(p.x, p.y);
+  if (hit) {
+    select(hit.id);
+    drag = { id: hit.id, startLx: p.x, startWorld: hit.worldX, mode: 'item' };
+  } else {
+    select(null);
+    drag = { startLx: p.x, startCam: state.cameraX, mode: 'cam' };
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const p = toLogical(e);
+  const dlx = p.x - drag.startLx;
+  if (drag.mode === 'item') {
+    const it = state.items.find(i => i.id === drag.id);
+    if (it) { it.worldX = Math.round(drag.startWorld + dlx); updateMeta(); }
+  } else {
+    state.cameraX = Math.round(drag.startCam - dlx); updateMeta();
+  }
+});
+cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('pointercancel', () => { drag = null; });
+
+// ---- 追加/選択/削除 ----
+function addUnit(type) {
+  const it = { id: state.nextId++, kind:'unit', type, worldX: state.cameraX, scaleMul:1, anim:'idle', facing:'auto' };
+  state.items.push(it); select(it.id); updateMeta();
+}
+function addField(type) {
+  const it = { id: state.nextId++, kind:'field', type, worldX: state.cameraX, fieldAnim:true };
+  state.items.push(it); select(it.id); updateMeta();
+}
+function select(id) { state.sel = id; renderInspector(); updateMeta(); }
+function delSel() {
+  state.items = state.items.filter(i => i.id !== state.sel);
+  select(null);
+}
+function dupSel() {
+  const it = state.items.find(i => i.id === state.sel); if (!it) return;
+  const copy = { ...it, id: state.nextId++, worldX: it.worldX + 24 };
+  state.items.push(copy); select(copy.id); updateMeta();
+}
+
+// ---- インスペクタ ----
+function renderInspector() {
+  const ins = document.getElementById('inspector');
+  const it = state.items.find(i => i.id === state.sel);
+  if (!it) { ins.classList.remove('on'); return; }
+  ins.classList.add('on');
+  const body = document.getElementById('insBody');
+  if (it.kind === 'unit') {
+    const c = UNITS[it.type];
+    document.getElementById('insTag').textContent = c.band === 30 ? '主人公' : '味方';
+    document.getElementById('insName').textContent = c.name;
+    const opts = Object.keys(c.anims).map(k => `<option value="${k}" ${k===it.anim?'selected':''}>${k}</option>`).join('');
+    body.innerHTML = `
+      <div class="field-line"><span class="k">モーション</span>
+        <select class="pick" id="animPick">${opts}</select></div>
+      <div class="field-line"><span class="k">向き</span>
+        <div class="seg" id="faceSeg">
+          <button type="button" data-face="auto" aria-pressed="${it.facing==='auto'}">auto</button>
+          <button type="button" data-face="left" aria-pressed="${it.facing==='left'}">◀ 左</button>
+          <button type="button" data-face="right" aria-pressed="${it.facing==='right'}">右 ▶</button>
+        </div></div>
+      <div class="field-line"><span class="k">大きさ</span>
+        <div class="stepper">
+          <button class="icon-btn" data-scale="-1" type="button">−</button>
+          <span class="val" id="scaleVal">${(unitScale(it)).toFixed(2)}×</span>
+          <button class="icon-btn" data-scale="1" type="button">＋</button>
+        </div>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--faint)">base ${c.scale}×</span></div>
+      <div class="field-line" style="border-top:1px solid var(--line-soft);margin-top:12px;padding-top:12px"><span class="k">大技</span>
+        <select class="pick" id="fxEl">${EL_LIST.map(e=>`<option value="${e}" ${e===state.lastFx.el?'selected':''}>${EL_JP[e]}</option>`).join('')}</select>
+        <div class="seg" id="fxType">
+          <button type="button" data-fxt="meteor" aria-pressed="${state.lastFx.type==='meteor'}">メテオ</button>
+          <button type="button" data-fxt="combo" aria-pressed="${state.lastFx.type==='combo'}">連撃</button>
+        </div></div>
+      <div class="field-line"><span class="k"></span>
+        <button class="chip" id="fxFire" type="button" style="border-color:var(--accent);color:var(--accent)"><span class="glyph">✦</span>発動</button>
+        <button class="chip" id="fxLoopBtn" type="button" aria-pressed="${state.fxLoop}"><span class="glyph">↻</span>ループ</button></div>
+      <div class="field-line"><span class="k">半径</span>
+        <div class="stepper"><button class="icon-btn" data-fxr="-10" type="button">−</button>
+          <span class="val" id="fxRVal">${state.fxRadius}</span>
+          <button class="icon-btn" data-fxr="10" type="button">＋</button></div>
+        <span class="readout" id="fxReadout"></span></div>
+      <div class="field-line"><span class="k">実スキル</span>
+        <div class="row" style="gap:6px">
+          <button class="mini" data-fxr-set="60" type="button">眼60</button>
+          <button class="mini" data-fxr-set="96" type="button">器96</button>
+          <button class="mini" data-fxr-set="132" type="button">竜132</button>
+          <button class="mini" data-fxr-set="150" type="button">堕天150</button>
+          <button class="mini" data-fxr-set="200" type="button">魔王200</button>
+          <button class="mini" data-fxr-set="220" type="button">闇竜220</button>
+        </div></div>`;
+    body.querySelector('#animPick').onchange = e => { it.anim = e.target.value; t0 = performance.now(); };
+    body.querySelector('#fxEl').onchange = e => { state.lastFx.el = e.target.value; };
+    body.querySelectorAll('#fxType button').forEach(b => b.onclick = () => {
+      state.lastFx.type = b.dataset.fxt;
+      body.querySelectorAll('#fxType button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    });
+    const applyRadius = () => {
+      state.effects.forEach(fx => fx.radius = state.fxRadius);   // 実行中エフェクトにも反映
+      const s = fxScaleOf(state.fxRadius);
+      const rv = body.querySelector('#fxRVal'); if (rv) rv.textContent = state.fxRadius;
+      const ro = body.querySelector('#fxReadout');
+      if (ro) ro.innerHTML = 'scale ' + s.toFixed(2) + '× · FX端 ±' + Math.round(64 * s) + ' · 判定 ±' + state.fxRadius +
+        (state.fxRadius >= 150 ? ' <b style="color:#ff8a5c">頭打ち</b>' : '');
+    };
+    body.querySelector('#fxFire').onclick = () => spawnEffect(it, state.lastFx.el, state.lastFx.type);
+    body.querySelector('#fxLoopBtn').onclick = () => {
+      state.fxLoop = !state.fxLoop;
+      body.querySelector('#fxLoopBtn').setAttribute('aria-pressed', state.fxLoop);
+      state.effects.forEach(fx => fx.loop = state.fxLoop);
+    };
+    body.querySelectorAll('[data-fxr]').forEach(b => b.onclick = () => {
+      state.fxRadius = clamp(state.fxRadius + (+b.dataset.fxr), 40, 240); applyRadius();
+    });
+    body.querySelectorAll('[data-fxr-set]').forEach(b => b.onclick = () => {
+      state.fxRadius = +b.dataset.fxrSet; applyRadius();
+    });
+    applyRadius();
+    body.querySelectorAll('#faceSeg button').forEach(b => b.onclick = () => {
+      it.facing = b.dataset.face; renderInspector();
+    });
+    body.querySelectorAll('[data-scale]').forEach(b => b.onclick = () => {
+      it.scaleMul = clamp((it.scaleMul || 1) + 0.1 * (+b.dataset.scale), 0.3, 3);
+      document.getElementById('scaleVal').textContent = unitScale(it).toFixed(2) + '×';
+    });
+  } else {
+    const f = FIELDS[it.type];
+    document.getElementById('insTag').textContent = 'フィールド';
+    document.getElementById('insName').textContent = f.name;
+    body.innerHTML = `
+      <div class="field-line"><span class="k">描画</span>
+        <div class="seg" id="faSeg">
+          <button type="button" data-fa="1" aria-pressed="${!!it.fieldAnim}">アニメ</button>
+          <button type="button" data-fa="0" aria-pressed="${!it.fieldAnim}">楕円</button>
+        </div></div>
+      <div class="field-line"><span class="k">半径</span>
+        <span style="font-family:var(--mono);font-size:13px">${f.radius}px · 幅 ${f.radius*2}px · depth 8</span></div>`;
+    body.querySelectorAll('#faSeg button').forEach(b => b.onclick = () => {
+      it.fieldAnim = b.dataset.fa === '1'; renderInspector();
+    });
+  }
+}
+
+// ---- メタ表示 ----
+function updateMeta() {
+  document.getElementById('mCount').textContent = state.items.length;
+  document.getElementById('mCam').textContent = state.cameraX;
+  const it = state.items.find(i => i.id === state.sel);
+  document.getElementById('mSel').textContent = it
+    ? `選択: ${it.kind==='unit'?UNITS[it.type].name:FIELDS[it.type].name} @ worldX ${it.worldX}`
+    : '未選択';
+}
+
+// ---- ユーティリティ ----
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function hexA(hex, a) {
+  hex = hex.replace('#',''); if (hex.length === 3) hex = hex.split('').map(c=>c+c).join('');
+  const r = parseInt(hex.slice(0,2),16), g = parseInt(hex.slice(2,4),16), b = parseInt(hex.slice(4,6),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+// ---- コントロール配線 ----
+document.querySelectorAll('[data-add-unit]').forEach(b => b.onclick = () => addUnit(b.dataset.addUnit));
+document.querySelectorAll('[data-add-field]').forEach(b => b.onclick = () => addField(b.dataset.addField));
+document.getElementById('delBtn').onclick = delSel;
+document.getElementById('dupBtn').onclick = dupSel;
+document.getElementById('camReset').onclick = () => { state.cameraX = 0; updateMeta(); };
+
+function toggleChip(id, key) {
+  const b = document.getElementById(id);
+  b.onclick = () => { state[key] = !state[key]; b.setAttribute('aria-pressed', state[key]); };
+  b.setAttribute('aria-pressed', state[key]);
+}
+toggleChip('guideBtn', 'guides');
+toggleChip('outlineBtn', 'outline');
+toggleChip('rangeBtn', 'showRange');
+document.getElementById('playBtn').onclick = () => {
+  state.playing = !state.playing;
+  if (state.playing) t0 = performance.now();
+  document.getElementById('playBtn').setAttribute('aria-pressed', state.playing);
+  document.getElementById('playBtn').querySelector('.glyph').textContent = state.playing ? '▮▮' : '▶';
+};
+
+document.querySelectorAll('#bgSeg button').forEach(b => b.onclick = () => {
+  state.bg = b.dataset.bg;
+  document.querySelectorAll('#bgSeg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+function applyZoom() {
+  const frameW = document.querySelector('.stage-frame').clientWidth - 18;
+  let z;
+  if (state.zoom === 'fit') z = frameW / VIEW_W;
+  else z = +state.zoom;
+  cv.style.width = (VIEW_W * z) + 'px';
+  cv.style.height = (CANVAS_H * z) + 'px';
+}
+document.querySelectorAll('#zoomSeg button').forEach(b => b.onclick = () => {
+  state.zoom = b.dataset.zoom;
+  document.querySelectorAll('#zoomSeg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  applyZoom();
+});
+window.addEventListener('resize', () => { if (state.zoom === 'fit') applyZoom(); });
+
+// テーマ
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.onclick = () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const isDark = cur ? cur === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+};
+
+// ---- 起動 ----
+loadAll().then(() => {
+  // 初期配置: 主人公+味方2体を隊列っぽく、回復エリアを重ねる
+  addField('heal');
+  const h = { id: state.nextId++, kind:'unit', type:'hagumay', worldX: 0, scaleMul:1, anim:'idle', facing:'auto' };
+  const a1 = { id: state.nextId++, kind:'unit', type:'accmarl', worldX: -30, scaleMul:1, anim:'idle', facing:'auto' };
+  const a2 = { id: state.nextId++, kind:'unit', type:'accmarl', worldX: -60, scaleMul:1, anim:'idle', facing:'auto' };
+  state.items.push(h, a1, a2);
+  select(h.id);
+  applyZoom(); updateMeta();
+  requestAnimationFrame(render);
+});
+</script>

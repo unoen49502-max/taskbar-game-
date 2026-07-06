@@ -20,6 +20,9 @@
   let toolMsg = ''; // 合成/変換の結果メッセージ (1回表示)
   let sortKey = 'acq'; // 装備一覧の並び替えキー: 'acq'(入手順) | 'rarity' | 各stat(atk/def/magic/...)
   let sortDir = 'desc'; // 'desc'(降順=新しい/高い順・既定) | 'asc'(昇順)
+  let partySort = 'num'; // 仲間の並び替え: 'num'(No.順) | 'family'(種族) | 'level' | 'rarity' | 各stat
+  let partyDir = 'asc'; // 仲間ソート方向
+  let dexSort = 'default'; // 図鑑の並び替え: 'default'(No.順) | 'family'(種族) | 'rarity'
   let tipEl = null; // hover tooltip for items
   let statTimer = null; // refreshes the stats panel while the menu is open
   const GRID_MIN = 15; // pad the grid out to at least this many slots
@@ -396,7 +399,7 @@
   function renderDex() {
     let html = '';
     let n = 0;
-    for (const sp of Collection.SPECIES) {
+    for (const sp of sortDexSpecies(Collection.SPECIES)) {
       if (!Collection.isSeen(sp.id)) continue; // 未遭遇は非表示
       const have = Collection.shardsOf(sp.id);
       const need = sp.shardsNeeded;
@@ -420,7 +423,10 @@
         thumb(sp) + badge + rankTag + readyTag + countTag + '</div>';
       n++;
     }
-    listEl.innerHTML = pad(html, n);
+    const dexTools = '<div class="invTools">' + tabSortHtml(DEX_SORTS, dexSort, 'dexSortSel', null, null) + '</div>';
+    listEl.innerHTML = dexTools + pad(html, n);
+    const dsel = listEl.querySelector('.dexSortSel');
+    if (dsel) dsel.addEventListener('change', () => { dexSort = dsel.value; render(); });
     listEl.querySelectorAll('.invSlot[data-sp]').forEach((el) => {
       el.addEventListener('click', () => {
         const id = el.dataset.sp;
@@ -494,6 +500,73 @@
     return arr;
   }
 
+  // 並び替えバーのHTML (入手順/レア度/各stat × 昇順降順)。全装備一覧と個別スロット選択で共用。
+  function sortControlsHtml(Eq) {
+    const sortEntries = [['acq', '入手順'], ['rarity', 'レア度']]
+      .concat(Object.keys(Eq.STAT_JP).map((s) => [s, Eq.STAT_JP[s]]));
+    const sortOpts = sortEntries.map(([k, label]) =>
+      '<option value="' + k + '"' + (k === sortKey ? ' selected' : '') + '>' + label + '</option>').join('');
+    return '<div class="toolRow">' +
+      '<span class="toolLbl">並び</span>' +
+      '<select class="sortSel bulkSel">' + sortOpts + '</select>' +
+      '<button class="eqAction" data-sortdir title="昇順/降順を切替">' + (sortDir === 'asc' ? '▲ 昇順' : '▼ 降順') + '</button>' +
+      '</div>';
+  }
+  // 並び替えコントロールの配線 (listEl 内の .sortSel / [data-sortdir])。両モードで共用。
+  function bindSortControls() {
+    const sortSel = listEl.querySelector('.sortSel');
+    if (sortSel) sortSel.addEventListener('change', () => { sortKey = sortSel.value; render(); });
+    const sortdir = listEl.querySelector('[data-sortdir]');
+    if (sortdir) sortdir.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; render(); });
+  }
+
+  // 仲間タブの並び替え: No.順/種族/Lv/レア度/各ステータス。family は文字列比較。
+  const PARTY_SORTS = [
+    ['num', 'No.順'], ['family', '種族'], ['level', 'Lv'], ['rarity', 'レア度'],
+    ['hp', 'HP'], ['atk', '物攻'], ['def', '物防'], ['magic', '魔攻'], ['magicRes', '魔防'],
+  ];
+  function partySortValue(ind, key) {
+    if (key === 'num') return ind.num;
+    if (key === 'level') return ind.level || 1;
+    const sp = Collection.speciesById(ind.speciesId);
+    if (key === 'family') return sp ? (sp.family || '') : '';
+    if (key === 'rarity') return sp ? (sp.rarity || 1) : 1;
+    return (Collection.statsOf(ind)[key]) || 0; // 各ステータス
+  }
+  function sortPartyList(list) {
+    const arr = list.slice();
+    arr.sort((a, b) => {
+      const va = partySortValue(a, partySort), vb = partySortValue(b, partySort);
+      let c = (typeof va === 'string' || typeof vb === 'string')
+        ? String(va).localeCompare(String(vb), 'ja') : va - vb;
+      if (partyDir === 'desc') c = -c;
+      return c !== 0 ? c : a.num - b.num; // 同値は No.順で安定化
+    });
+    return arr;
+  }
+  // 図鑑タブの並び替え: No.順(既定=species順)/種族/レア度。
+  const DEX_SORTS = [['default', 'No.順'], ['family', '種族'], ['rarity', 'レア度']];
+  function sortDexSpecies(species) {
+    if (dexSort === 'default') return species;
+    const arr = species.slice();
+    arr.sort((a, b) => {
+      if (dexSort === 'family') return String(a.family || '').localeCompare(String(b.family || ''), 'ja');
+      if (dexSort === 'rarity') return (b.rarity || 1) - (a.rarity || 1); // 高レア順
+      return 0;
+    });
+    return arr;
+  }
+  // 汎用: 仲間/図鑑用の並び替えバー HTML。dir付きは dirAttr を渡す。
+  function tabSortHtml(entries, curKey, selClass, dirAttr, curDir) {
+    const opts = entries.map(([k, label]) =>
+      '<option value="' + k + '"' + (k === curKey ? ' selected' : '') + '>' + label + '</option>').join('');
+    const dirBtn = dirAttr
+      ? '<button class="eqAction" data-' + dirAttr + ' title="昇順/降順を切替">' + (curDir === 'asc' ? '▲ 昇順' : '▼ 降順') + '</button>'
+      : '';
+    return '<div class="toolRow"><span class="toolLbl">並び</span>' +
+      '<select class="' + selClass + ' bulkSel">' + opts + '</select>' + dirBtn + '</div>';
+  }
+
   function renderInvTools(Eq) {
     const opts = Eq.RARITIES.map((r) => '<option value="' + r + '">' + Eq.RARITY_JP[r] + '以下</option>').join('');
     // 個別変換: 選択中バー
@@ -516,16 +589,7 @@
         '</div>';
     }
     const msg = toolMsg ? '<div class="toolRow"><span class="toolMsg">' + toolMsg + '</span></div>' : '';
-    // 並び替えバー: 入手順/レア度/各stat × 昇順・降順
-    const sortEntries = [['acq', '入手順'], ['rarity', 'レア度']]
-      .concat(Object.keys(Eq.STAT_JP).map((s) => [s, Eq.STAT_JP[s]]));
-    const sortOpts = sortEntries.map(([k, label]) =>
-      '<option value="' + k + '"' + (k === sortKey ? ' selected' : '') + '>' + label + '</option>').join('');
-    const sortRow = '<div class="toolRow">' +
-      '<span class="toolLbl">並び</span>' +
-      '<select class="sortSel bulkSel">' + sortOpts + '</select>' +
-      '<button class="eqAction" data-sortdir title="昇順/降順を切替">' + (sortDir === 'asc' ? '▲ 昇順' : '▼ 降順') + '</button>' +
-      '</div>';
+    const sortRow = sortControlsHtml(Eq); // 並び替えバー(共通)
     return '<div class="invTools">' +
       '<div class="toolRow">' +
         '<button class="eqAction" data-fuseopen>⚒ 合成</button>' +
@@ -545,10 +609,7 @@
     if (fopen) fopen.addEventListener('click', () => { if (global.FuseWindow) global.FuseWindow.open(); });
     const cmode = q('[data-cmode]');
     if (cmode) cmode.addEventListener('click', () => { convertMode = !convertMode; convertSel.clear(); pendingBulk = null; toolMsg = ''; render(); });
-    const sortSel = q('.sortSel');
-    if (sortSel) sortSel.addEventListener('change', () => { sortKey = sortSel.value; render(); });
-    const sortdir = q('[data-sortdir]');
-    if (sortdir) sortdir.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; render(); });
+    bindSortControls(); // 並び替え(共通)
     const bulk = q('[data-bulk]');
     if (bulk) bulk.addEventListener('click', () => {
       const sel = q('.bulkSel');
@@ -598,7 +659,8 @@
         '<button class="eqAction back">← もどる</button>' +
         '<span class="chooserTitle">' + (Eq.SLOT_JP[equipSlot] || equipSlot) + ' を選ぶ</span>' +
         (cur ? '<button class="eqAction off">外す</button>' : '') +
-        '</div>';
+        '</div>' +
+        '<div class="invTools chooserTools">' + sortControlsHtml(Eq) + '</div>'; // 個別ページでも並び替え可
       let grid = '';
       for (const it of sortItems(Eq, cands)) grid += eqTileHtml(Eq, it);
       html += '<div class="chooserGrid">' + (grid || '<div class="invEmpty">このスロットの装備はありません。</div>') + '</div>';
@@ -608,6 +670,7 @@
       if (back) back.addEventListener('click', () => { equipSlot = null; render(); });
       const off = listEl.querySelector('.eqAction.off');
       if (off) off.addEventListener('click', () => { Eq.unequip(equipSlot); render(); });
+      bindSortControls(); // 並び替え配線
       bindEqTiles(Eq, true);
       return;
     }
@@ -721,7 +784,7 @@
   }
 
   function renderParty() {
-    const list = Collection.individualsSorted();
+    const list = sortPartyList(Collection.individualsSorted());
     if (list.length === 0) {
       listEl.innerHTML = '<div class="invEmpty">まだ仲間がいません。<br>図鑑でカケラを集めて仲間にしよう。</div>';
       return;
@@ -735,7 +798,9 @@
       '<button class="eqAction" data-inhopen>✨ パッシブ パワーアップ・枠</button>' +
       '<button class="eqAction" data-mergeopen>🧬 がったい・進化</button>' +
       '<span class="toolLbl">右クリックでロック</span>' +
-      '</div></div>';
+      '</div>' +
+      tabSortHtml(PARTY_SORTS, partySort, 'partySortSel', 'partysortdir', partyDir) +
+      '</div>';
     let html = '';
     let n = 0;
     for (const ind of list) {
@@ -756,6 +821,10 @@
       n++;
     }
     listEl.innerHTML = note + tools + pad(html, n);
+    const psel = listEl.querySelector('.partySortSel');
+    if (psel) psel.addEventListener('change', () => { partySort = psel.value; render(); });
+    const pdir = listEl.querySelector('[data-partysortdir]');
+    if (pdir) pdir.addEventListener('click', () => { partyDir = partyDir === 'asc' ? 'desc' : 'asc'; render(); });
     const inh = listEl.querySelector('[data-inhopen]');
     if (inh) inh.addEventListener('click', () => { if (global.InheritWindow) global.InheritWindow.open(); });
     const mrg = listEl.querySelector('[data-mergeopen]');

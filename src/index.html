@@ -721,9 +721,12 @@
       .fwCount { min-width: 56px; color: #cfe9da; }
       .fwArrow { flex: 1; color: #9fd9c0; font-size: 11px; }
       .fw-fuse { flex: 0 0 auto; }
-      .fwResult { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 6px; background: rgba(255, 210, 74, 0.12); border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.5); }
+      .fwResult { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; padding: 6px; background: rgba(255, 210, 74, 0.12); border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.5); }
+      .fwResInfo { flex: 1; min-width: 0; }
       .fwResName { font-weight: 800; font-size: 13px; }
-      .fwResSub { font-size: 10px; color: #cfe9da; }
+      .fwResSub { font-size: 10px; color: #cfe9da; margin-top: 1px; }
+      .fwResStats { display: flex; flex-wrap: wrap; gap: 3px 6px; margin-top: 4px; }
+      .fwStat { font-size: 10px; font-weight: 700; color: #ffe9a8; background: rgba(0,0,0,0.28); border-radius: 4px; padding: 1px 5px; }
       /* 合成ウィンドウ下部の余白に飾る工房イラスト (下端に寄せ、文字/枠に被らない) */
       .fwArt {
         flex: 0 0 auto; margin-top: auto; width: 100%; height: 138px;

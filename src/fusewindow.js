@@ -71,13 +71,27 @@
         '<button class="eqAction fw-fuse' + (can ? ' go' : '') + '" data-fuse="' + r + '"' + (can ? '' : ' disabled') + '>合成</button>' +
         '</div>';
     }
-    const result = lastResult
-      ? '<div class="fwResult">' +
+    let result;
+    if (lastResult) {
+      // 合成でできた装備の性能を表示: 種別/属性の副題 + stat一覧(base+affix合算)
+      const tot = Eq.itemTotals(lastResult);
+      const statStr = Object.keys(tot)
+        .map((k) => '<span class="fwStat">' + (Eq.STAT_JP[k] || k) + ' +' + tot[k] + (Eq.PCT_STATS[k] ? '%' : '') + '</span>')
+        .join('');
+      const tName = Eq.typeName(lastResult);
+      const ele = lastResult.element ? Eq.ELEMENT_JP[lastResult.element] + '属性' : '';
+      const sub = [tName, ele].filter(Boolean).join(' ・ ');
+      result = '<div class="fwResult">' +
           '<img class="slotThumb" src="' + Eq.iconPath(lastResult.icon) + '" alt="">' +
-          '<div><div class="fwResName" style="color:' + Eq.RARITY_COLOR[lastResult.rarity] + '">✨ ' + lastResult.name + '</div>' +
-          '<div class="fwResSub">を入手！</div></div>' +
-        '</div>'
-      : '<div class="fwHint">同レアを ' + need + ' 個集めると合成できます。<br>ロック中・装着中は素材になりません。</div>';
+          '<div class="fwResInfo">' +
+            '<div class="fwResName" style="color:' + Eq.RARITY_COLOR[lastResult.rarity] + '">✨ ' + lastResult.name + ' を入手！</div>' +
+            (sub ? '<div class="fwResSub">' + sub + '</div>' : '') +
+            (statStr ? '<div class="fwResStats">' + statStr + '</div>' : '') +
+          '</div>' +
+        '</div>';
+    } else {
+      result = '<div class="fwHint">同レアを ' + need + ' 個集めると合成できます。<br>ロック中・装着中は素材になりません。</div>';
+    }
     // 下の余白に工房の背景イラストを飾る (margin-top:auto で下端に寄せ、文字とは被らない)
     body.innerHTML = '<div class="fwIntro">同レア ' + need + ' 個 → 1段上 1個</div>' + rows + result +
       '<div class="fwArt" aria-hidden="true"></div>';

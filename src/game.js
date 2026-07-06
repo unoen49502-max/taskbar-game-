@@ -3431,12 +3431,14 @@ class BattleScene extends Phaser.Scene {
   }
 
   // 大技(作り直し版)の再生: 128pxフレームの地面ライン(y=84)を足元(baseline)へ合わせ、
-  // range に応じて控えめにスケール。着弾は接地・トレイルは上空へ伸びる。
+  // スキルの radius(=当たり判定の片側幅)に合わせてスケール。着弾は接地・トレイルは上空へ伸びる。
+  // バーストのアートはフレーム端(中心±64px)まで広がるので、scale=radius/64 で「見た目の到達 ≒ 判定±radius」に一致。
+  // 上限3.5 は最大 radius220(yamidra 全画面級)を許容。下限0.9 は極小技の見栄え確保。
   spawnBigUltFx(worldX, key, radius) {
     if (!this.anims.exists(key)) return;
     const x = this.worldToScreenX(worldX);
     const spr = this.add.sprite(x, SPRITE_BASELINE_Y, 'fx_' + key)
-      .setDepth(46).setOrigin(0.5, 84 / 128).setScale(Phaser.Math.Clamp((radius || 96) / 100, 0.9, 1.5));
+      .setDepth(46).setOrigin(0.5, 84 / 128).setScale(Phaser.Math.Clamp((radius || 96) / 64, 0.9, 3.5));
     spr.play(key);
     spr.once('animationcomplete', () => spr.destroy());
   }

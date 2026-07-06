@@ -214,7 +214,7 @@
     深度 敵10&lt;味方20&lt;主人公30(画面左ほど手前)。味方=右向き素材。フィールドは楕円 <code>depth 8</code>(ユニット後方)。<br>
     プレビューではモーションは全てループ再生。背景は実PNGの花畑パララックス。他バイオームは手続き描画のため今は非対応。<br>
     <b>大技</b>: キャラを選択 → インスペクタ「大技」で属性(炎/氷/雷/闇/聖/無)とメテオ/連撃を選び<b>発動</b>。足元で <code>spawnBigUltFx</code> と同じ接地・スケール(depth46)で再生。ループONで繰り返し確認。<br>
-    <b>判定範囲の検証</b>: 半径を実スキル値(眼60〜闇竜220)に合わせると、<span style="color:#ff8a5c">赤=当たり判定 ±radius</span> と <span style="color:var(--mint)">アクセント=FXフレーム端 ±64·scale</span> を地面に重ねて表示。実機は <code>scale=clamp(radius/100, 0.9, 1.5)</code> なので radius150+ は頭打ち=FXが判定に届かないのが見える。
+    <b>判定範囲の検証</b>: 半径を実スキル値(眼60〜闇竜220)に合わせると、<span style="color:#ff8a5c">赤=当たり判定 ±radius</span> と <span style="color:var(--mint)">アクセント=FXの到達端 ±64·scale</span> を地面に重ねて表示。実機は <code>scale=clamp(radius/64, 0.9, 3.5)</code> に修正済みで、バーストがフレーム端まで届くため <b>FX端≒判定</b> に一致(radius224超のみ頭打ち)。
   </footer>
 </div>
 
@@ -289,8 +289,8 @@ const state = {
   fxRadius: 100,                   // 実機のスキル radius。scale=clamp(radius/100,0.9,1.5)
   showRange: true,                 // 判定バンド(±radius)を重ねて乖離を検証
 };
-// 実機 spawnBigUltFx と同じ: radius → scale
-function fxScaleOf(r) { return Math.max(0.9, Math.min(1.5, r / 100)); }
+// 実機 spawnBigUltFx と同じ: radius → scale。バーストはフレーム端(±64)まで届くので radius/64 で判定に一致。
+function fxScaleOf(r) { return Math.max(0.9, Math.min(3.5, r / 64)); }
 
 const cv = document.getElementById('stage');
 const ctx = cv.getContext('2d');
@@ -656,8 +656,8 @@ function renderInspector() {
       const s = fxScaleOf(state.fxRadius);
       const rv = body.querySelector('#fxRVal'); if (rv) rv.textContent = state.fxRadius;
       const ro = body.querySelector('#fxReadout');
-      if (ro) ro.innerHTML = 'scale ' + s.toFixed(2) + '× · FX端 ±' + Math.round(64 * s) + ' · 判定 ±' + state.fxRadius +
-        (state.fxRadius >= 150 ? ' <b style="color:#ff8a5c">頭打ち</b>' : '');
+      if (ro) ro.innerHTML = 'scale ' + s.toFixed(2) + '× · FX端 ±' + Math.round(64 * s) + ' / 判定 ±' + state.fxRadius +
+        (state.fxRadius > 224 ? ' <b style="color:#ff8a5c">頭打ち</b>' : ' <b style="color:var(--mint)">一致</b>');
     };
     body.querySelector('#fxFire').onclick = () => spawnEffect(it, state.lastFx.el, state.lastFx.type);
     body.querySelector('#fxLoopBtn').onclick = () => {

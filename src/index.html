@@ -588,13 +588,13 @@
       .rar-epic::after      { background-image: url("../assets/ui/frame_epic.png"); }
       .rar-legendary::after { background-image: url("../assets/ui/frame_legendary.png"); }
       .rar-mythic::after    { background-image: url("../assets/ui/frame_mythic.png"); }
-      /* 背面色=各レア色の暗色版＋外側グロー(高レアほど強) */
-      .rar-common    { background-color: #24242c; }
-      .rar-magical   { background-color: #16281c; box-shadow: 0 0 7px rgba(95,224,106,0.5); }
-      .rar-rare      { background-color: #142536; box-shadow: 0 0 7px rgba(74,168,255,0.55); }
-      .rar-epic      { background-color: #251831; box-shadow: 0 0 9px rgba(185,95,224,0.6); }
-      .rar-legendary { background-color: #2c2612; box-shadow: 0 0 12px rgba(255,207,58,0.72); }
-      .rar-mythic    { background-color: #2c1521; box-shadow: 0 0 15px rgba(255,77,109,0.85); }
+      /* 背面=レア色のラジアル(中心=明るめレア色→端=暗)。レア差を一目で。外側グローも。 */
+      .rar-common    { background: radial-gradient(circle at 50% 45%, #4a4a55, #1c1c22); }
+      .rar-magical   { background: radial-gradient(circle at 50% 45%, #2f7343, #122318); box-shadow: 0 0 7px rgba(95,224,106,0.55); }
+      .rar-rare      { background: radial-gradient(circle at 50% 45%, #2668a0, #10202f); box-shadow: 0 0 7px rgba(74,168,255,0.6); }
+      .rar-epic      { background: radial-gradient(circle at 50% 45%, #55317a, #1c1226); box-shadow: 0 0 9px rgba(185,95,224,0.66); }
+      .rar-legendary { background: radial-gradient(circle at 50% 45%, #7a5f1a, #24200e); box-shadow: 0 0 12px rgba(255,207,58,0.78); }
+      .rar-mythic    { background: radial-gradient(circle at 50% 45%, #7a2745, #241019); box-shadow: 0 0 15px rgba(255,77,109,0.9); }
       .eqSlot.selslot { outline: 2px solid #ffd24a; outline-offset: 1px; }
       .slotThumb.sm { width: 26px; height: 26px; }
       .slotTag.slotkind { background: rgba(14,42,32,0.9); color: #cfe9da; left: auto; right: -3px; top: -4px; }

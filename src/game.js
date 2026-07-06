@@ -219,7 +219,7 @@ const SPECIES_TAGS = {
   demon: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'dark' },
   cerberus: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'flurry', element: 'neutral' },
   hydra: { family: 'dragon', role: 'allround', box: 'allround', skillType: 'ult', element: 'ice',
-    uniqueSkill: { id: 'hydra_multibreath', kind: 'multi_breath', magic: true, cdMul: 20, windup: 0.7, radius: 88, dmgMul: 3.0, offsets: [70, 145, 220] } }, // 看板: 多頭同時アイスブレス(3ゾーン)
+    uniqueSkill: { id: 'hydra_multibreath', kind: 'multi_breath', magic: true, cdMul: 20, windup: 0.7, radius: 88, dmgMul: 3.0, offsets: [70, 145, 220], fx: 'combo' } }, // 看板: 多頭同時アイスブレス(3ゾーン)=連撃
   // --- 凍てついた聖域 (バイオーム8) の新規3体 (crystalem/harpy は設定済み) ---
   tenshi: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
   griffin: { family: 'beast', role: 'physical', box: 'decisive', skillType: 'charge', element: 'neutral' },
@@ -229,7 +229,7 @@ const SPECIES_TAGS = {
   metalgolem: { family: 'golem', role: 'tank', box: 'heavy', skillType: 'ult', element: 'neutral' },
   // --- 堕ちた天国 (バイオーム10) の新規8体 (demon/skeleton は設定済み) ---
   datten: { family: 'angel', role: 'physical', box: 'decisive', skillType: 'ult', element: 'holy',
-    uniqueSkill: { id: 'datten_judgment', kind: 'aoe', forceElement: 'holy', cdMul: 20, windup: 0.65, radius: 150, dmgMul: 4.0, aheadX: 90, selfHpFrac: 0.12 } }, // 看板: 範囲殲滅の光(holy=mres付与)+自傷12%(堕天の代償)
+    uniqueSkill: { id: 'datten_judgment', kind: 'aoe', forceElement: 'holy', cdMul: 20, windup: 0.65, radius: 150, dmgMul: 4.0, aheadX: 90, selfHpFrac: 0.12, fx: 'combo' } }, // 看板: 範囲殲滅の光(holy=mres付与)+自傷12%(堕天の代償)=連撃(光の剣の雨)
   ankoku: { family: 'angel', role: 'magic', box: 'bombard', skillType: 'orb', element: 'dark' },
   shito: { family: 'angel', role: 'physical', box: 'assault', skillType: 'flurry', element: 'thunder' },
   vampire: { family: 'undead', role: 'magic', box: 'decisive', skillType: 'ult', element: 'dark' },
@@ -276,7 +276,7 @@ const SPECIES_TAGS = {
       statuses: [{ key: 'slow', dur: 5, mag: 0.4 }, { key: 'mres', dur: 5, mag: 0.5 }, { key: 'burn', dur: 5, mag: 6 }] } }, // 看板: 広範囲の狂気デバフ(slow+mres+burn 全盛り)
   archdemon: { family: 'demon', role: 'magic', box: 'decisive', skillType: 'ult', element: 'thunder' },
   demonlord: { family: 'demon', role: 'physical', box: 'decisive', skillType: 'ult', element: 'dark',
-    uniqueSkill: { id: 'demonlord_ruin', kind: 'aoe', forceElement: 'dark', cdMul: 22, windup: 0.7, radius: 200, dmgMul: 4.2, aheadX: 80, selfVuln: { dur: 5, mul: 0.5 } } }, // 看板: 超広範囲の闇爆発+自己強化(自傷でなく防御バフ=王の格)
+    uniqueSkill: { id: 'demonlord_ruin', kind: 'aoe', forceElement: 'dark', cdMul: 22, windup: 0.7, radius: 200, dmgMul: 4.2, aheadX: 80, selfVuln: { dur: 5, mul: 0.5 }, fx: 'combo' } }, // 看板: 超広範囲の闇爆発+自己強化(王の格)=連撃(虚無の連弾)
   cherub: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
   seraph_low: { family: 'angel', role: 'physical', box: 'assault', skillType: 'charge', element: 'holy' },
   archangel: { family: 'angel', role: 'support', box: 'support', skillType: 'field', element: 'holy' },
@@ -780,6 +780,9 @@ const ULT = {
   color: 0xffd24a, // 味方の大技エフェクト色 (ゴールド)
   enemyColor: 0xc060ff, // 敵の大技エフェクト色 (紫)
 };
+// 味方が固有技(大技)を発動できる最小レアリティ。これ未満の仲間は技データを持っても発動せず通常攻撃のみ。
+// (敵はボスのみ発動=別ゲート)。設計: 広範囲の大技は最上位キャラの特権。
+const ULT_ALLY_MIN_RARITY = 4;
 
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
@@ -963,8 +966,8 @@ class BattleScene extends Phaser.Scene {
     for (const el of ['fire', 'ice', 'thunder', 'dark', 'holy']) {
       this.load.spritesheet('fx_unique_' + el, '../assets/effects/unique_' + el + '_sheet.png', { frameWidth: 64, frameHeight: 64 });
     }
-    // 大技(ult)の作り直し版 (128px×16frame)。固有技発動時に再生。火のみ B/D 交互、他属性は D系のみ。
-    for (const key of ['ult_fireB', 'ult_fireD', 'ult_iceD', 'ult_thunderD', 'ult_darkD', 'ult_holyD', 'ult_neutralD']) {
+    // 大技(ult)の作り直し版 (128px×16frame)。固有技発動時に、スキル定義の fx(meteor/combo)で再生。
+    for (const key of ['ult_fire_meteor', 'ult_fire_combo', 'ult_ice_meteor', 'ult_ice_combo', 'ult_thunder_meteor', 'ult_thunder_combo', 'ult_dark_meteor', 'ult_dark_combo', 'ult_holy_meteor', 'ult_holy_combo', 'ult_neutral_meteor', 'ult_neutral_combo']) {
       this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 128, frameHeight: 128 });
     }
     // 汎用ヒット(打撃)エフェクト (32px×8frame)。近接命中の接触点で再生。
@@ -1041,6 +1044,7 @@ class BattleScene extends Phaser.Scene {
     // 固有技(必殺技): 主人公は family が無いので既定の固有技を1つ持つ(器・仮効果)。ゲージは baseInterval 確定後に初期化。
     this.player.hitFx = PLAYER_HIT; // 主人公の近接ヒット
     this.player.uniqueSkill = (window.Collection && window.Collection.DEFAULT_UNIQUE) || null;
+    this.player.canUlt = true; // 主人公は最上位キャラ扱い=常に大技を発動できる(レアゲート対象外)
     if (this.player.uniqueSkill) {
       this.player.ultCdMax = this.player.baseInterval * (this.player.uniqueSkill.cdMul || ULT.cdMul);
       this.player.ultCd = this.player.ultCdMax;
@@ -1711,7 +1715,8 @@ class BattleScene extends Phaser.Scene {
       ally.role = role;
       ally.element = (sp && sp.element) || 'neutral'; // 属性(第2段)。未設定種は neutral
       ally.hitFx = (sp && HIT_BY_FAMILY[sp.family]) || HIT_DEFAULT; // 近接ヒットをファミリーで割り当て
-      ally.uniqueSkill = (sp && sp.uniqueSkill) || null; // 固有技(必殺技)。全味方が持つ(器)。skillType据え置きの別枠
+      ally.uniqueSkill = (sp && sp.uniqueSkill) || null; // 固有技(必殺技)。技データは全味方が持つ(器)。skillType据え置きの別枠
+      ally.canUlt = !!(sp && (sp.rarity || 1) >= ULT_ALLY_MIN_RARITY); // 発動は上位レア(≥4)のみ=最上位キャラだけ広範囲大技。下位は通常攻撃
       ally.tier = sp && sp.noDirectAttack ? 5 : (ROLE_TIER[role] != null ? ROLE_TIER[role] : PLAYER_TIER);
       ally.skill = (sp && sp.skillType) || DEFAULT_SKILL;
       ally.ranged = ally.skill === 'orb'; // orb=後衛遠隔。後方の持ち場から撃つ
@@ -2510,7 +2515,7 @@ class BattleScene extends Phaser.Scene {
       }
       // 固有技(必殺技): 溜まっていれば通常行動より優先して発動(orb/setter/近接すべて)。noAttack(金銀)は対象外。
       // ゲージ(tickUlt)は攻撃CTとは独立。溜め/発動中は holdFormation で待機し通常攻撃を止める。
-      if (h.uniqueSkill && !h.noAttack && this.tickUlt(h, dt)) {
+      if (h.uniqueSkill && h.canUlt && !h.noAttack && this.tickUlt(h, dt)) { // canUlt=上位レアのみ(ULT_ALLY_MIN_RARITY)
         if (h !== this.player) this.holdFormation(h, dt);
         if (this.state !== 'fighting') return; // 固有技でステージが片付いた場合
         continue;
@@ -3153,7 +3158,7 @@ class BattleScene extends Phaser.Scene {
   // B系支援(技-2): 範囲の味方を回復(angel=大/sweets=小)。回復量=対象maxHp×healFrac×graceMul(慈雨連動)。攻撃はしない。
   castHealArea(caster, def) {
     const radius = def.radius || 120, cx = caster.worldX; // 味方は自分周辺
-    this.spawnUniqueFx(cx, 'holy', radius, this.enemies.indexOf(caster) >= 0); // 回復=聖光エフェクト
+    this.spawnUniqueFx(cx, 'holy', radius, this.enemies.indexOf(caster) >= 0, def.fx); // 回復=聖光エフェクト
     for (const u of this.uniqueAllyPool(caster)) {
       if (!u || u.hp <= 0) continue;
       if (!def.allTargets && Math.abs(u.worldX - cx) > radius) continue; // allTargets=範囲無視で全味方(seraphim)
@@ -3168,7 +3173,7 @@ class BattleScene extends Phaser.Scene {
   // B系支援(技-2): 範囲の味方に一時的な防御バフ(vulnerableMul<1=被ダメ減。crystal)。攻撃はしない。
   castBuffDef(caster, def) {
     const radius = def.radius || 130, cx = caster.worldX;
-    this.spawnUniqueFx(cx, 'holy', radius, this.enemies.indexOf(caster) >= 0); // 防御バフ=聖光エフェクト
+    this.spawnUniqueFx(cx, 'holy', radius, this.enemies.indexOf(caster) >= 0, def.fx); // 防御バフ=聖光エフェクト
     for (const u of this.uniqueAllyPool(caster)) {
       if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
       u.vulnerableTimer = def.dur || 4; u.vulnerableMul = def.mul || 0.6; // 被ダメ×mul(<1)
@@ -3180,7 +3185,7 @@ class BattleScene extends Phaser.Scene {
   // B系制御(技-2): 範囲の敵に slow 付与(ghost=鈍足特化)。def.dmgMul があれば薄いダメージも。
   castDebuffArea(caster, def) {
     const radius = def.radius || 100, cx = this.uniqueCenterX(caster, def);
-    this.spawnUniqueFx(cx, caster.element, radius, this.enemies.indexOf(caster) >= 0); // 制御=個体属性エフェクト(ghost=氷等)
+    this.spawnUniqueFx(cx, caster.element, radius, this.enemies.indexOf(caster) >= 0, def.fx); // 制御=個体属性エフェクト(ghost=氷等)
     for (const u of this.uniqueFoePool(caster)) {
       if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
       if (def.statuses) { for (const s of def.statuses) this.applyStatus(u, s.key, s.dur, s.mag); } // 複数状態異常盛り(oldone=slow+mres+burn)
@@ -3222,7 +3227,7 @@ class BattleScene extends Phaser.Scene {
     const enemySide = this.enemies.indexOf(caster) >= 0;
     const t = caster.target;
     const cx = centerX != null ? centerX : (t && this.fieldTargetAlive(t) ? t.worldX : caster.worldX + caster.facing * aheadX);
-    this.spawnUniqueFx(cx, def.forceElement || caster.element, radius, enemySide); // 攻撃AoE=攻撃属性のバースト(demon等はforceElement)
+    this.spawnUniqueFx(cx, def.forceElement || caster.element, radius, enemySide, def.fx); // 攻撃AoE=攻撃属性のバースト(demon等はforceElement)
     const savedEl = caster.element;
     if (def.forceElement) caster.element = def.forceElement; // demon等: 技固定の攻撃属性(貫通/状態異常)を computeHit/applyHit に効かせる
     const pool = (enemySide ? this.actors() : this.enemies).slice();
@@ -3269,8 +3274,8 @@ class BattleScene extends Phaser.Scene {
       if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
       this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key, { start: 0, end: 11 }), frameRate: 28, repeat: 0, hideOnComplete: true });
     }
-    // 大技の作り直し版: ゆっくりめ(18fps)で1回再生。
-    for (const key of ['ult_fireB', 'ult_fireD', 'ult_iceD', 'ult_thunderD', 'ult_darkD', 'ult_holyD', 'ult_neutralD']) {
+    // 大技の作り直し版: ゆっくりめ(18fps)で1回再生。メテオ/連撃×6属性=12種。
+    for (const key of ['ult_fire_meteor', 'ult_fire_combo', 'ult_ice_meteor', 'ult_ice_combo', 'ult_thunder_meteor', 'ult_thunder_combo', 'ult_dark_meteor', 'ult_dark_combo', 'ult_holy_meteor', 'ult_holy_combo', 'ult_neutral_meteor', 'ult_neutral_combo']) {
       if (this.anims.exists(key) || !this.textures.exists('fx_' + key)) continue;
       this.anims.create({ key, frames: this.anims.generateFrameNumbers('fx_' + key), frameRate: 18, repeat: 0, hideOnComplete: true });
     }
@@ -3406,13 +3411,13 @@ class BattleScene extends Phaser.Scene {
     spr.once('animationcomplete', () => spr.destroy());
   }
 
-  // 固有技のエフェクト: element に対応する大技バーストを cast 位置で再生。radius で大きさを合わせる。
-  // 全属性が作り直し版(ult_<el>D、火は B/D 交互)を持つ。アニメ未登録時のみ従来リング(spawnUltBurst)にフォールバック。
-  spawnUniqueFx(worldX, element, radius, enemySide) {
+  // 固有技のエフェクト: element × fxKind(meteor/combo)の大技バーストを cast 位置で再生。radius で大きさを合わせる。
+  // 全属性がメテオ/連撃の両方を持つ。fxKind はスキル定義 def.fx 由来(既定=meteor)。未登録時のみ従来リングにフォールバック。
+  spawnUniqueFx(worldX, element, radius, enemySide, fxKind) {
     const sx = this.worldToScreenX(worldX), sy = SPRITE_BASELINE_Y - 20;
-    // 大技の作り直し版(128px)。火のみ B(メテオシャワー)/D(火球→新星)を交互、他属性は D系のみ。
     const el = element || 'neutral';
-    const big = el === 'fire' ? ((this._fireUltPick ^= 1) ? 'ult_fireD' : 'ult_fireB') : 'ult_' + el + 'D';
+    const kind = fxKind === 'combo' ? 'combo' : 'meteor';
+    const big = 'ult_' + el + '_' + kind;
     if (this.anims.exists(big)) { this.spawnBigUltFx(worldX, big, radius); return; }
     const key = 'unique_' + element;
     if (element && this.anims.exists(key)) {

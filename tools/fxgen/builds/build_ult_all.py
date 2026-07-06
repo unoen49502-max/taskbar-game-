@@ -1,6 +1,8 @@
 """build_ult_all.py - 大技の作り直し・残り5属性(ice/thunder/dark/holy/neutral).
-fire の B/D と同じ品質基準・演出軸(落下→フラッシュ→多段爆発→大量破片)。
-S=128, NF=16, block=2(粗2px)。まず D系(降下→大爆発)を全属性ぶん。out/ に ult_<el>D。
+fire と同じ品質基準・演出軸(落下→フラッシュ→多段爆発→大量破片)。
+2系統を出力: メテオ系(meteor=降下→単発大爆発) と 連撃系(combo=多数を時間差で降らせる多段ヒット)。
+S=128, NF=16, block=2(粗2px)。out/ に ult_<el>_meteor / ult_<el>_combo。既定で assets/effects へ emit。
+使い方: `python builds/build_ult_all.py [属性...] [--no-emit]` (属性省略で全5属性)。
 """
 import sys, math, random, os
 sys.path.insert(0, 'scripts')
@@ -274,22 +276,152 @@ def neutral_D(f):
     return c
 
 
-BUILDS = [
-    ('ice', ice_D, ext(load_palette('ice'), [SMOKE_L, SMOKE_D])),
-    ('thunder', thunder_D, ext(load_palette('thunder'), [SMOKE_L, SMOKE_D])),
-    ('dark', dark_D, ext(load_palette('dark'), [SMOKE_L, SMOKE_D])),
-    ('holy', holy_D, ext(load_palette('holy'), [SMOKE_L, SMOKE_D])),
-    ('neutral', neutral_D, NEUTRAL_PAL),
-]
+# ============================================================ 連撃(combo): 多数を時間差で降らせる多段ヒット
+RAMP = [6, 5, 4, 3, 2, 1]            # 暗縁→明中心(load_palette 4属性 共通; 1=最明,7=最暗)
+SMOKE2 = [9, 8]                      # ext(pal,[SMOKE_L,SMOKE_D]) の煙(暗→明)
+COMBO_SHOTS = [(0, 34), (1, 92), (2, 58), (3, 80), (4, 46), (6, 70), (7, 62)]  # (start_f, tx); tx==62 が本命(大)
+
+
+def make_combo(fall, burst, smoke, smoke_seed):
+    """時間差で複数の飛来体を降らせる共通ドライバ。fall=降下描画, burst=着弾描画(属性別)。"""
+    def gen(f):
+        c = Canvas(S)
+        for mi, (t0, tx) in enumerate(COMBO_SHOTS):
+            lf = f - t0
+            if lf < 0 or lf > 8:
+                continue
+            bh = (tx == 62)                                   # 本命ヒット=大きめ
+            if lf <= 3:                                       # 降下(右上→着弾点へ)
+                t = lf / 3.0; sx = tx + 20
+                x = int(sx + (tx - sx) * t); y = int(2 + (GY - 6) * t)
+                r = 4 + (2 if bh else 0)
+                fall(c, x, y, r, t, tx, mi, f, bh)
+            else:                                             # 着弾バースト
+                lp = (lf - 4) / 4.0; pe = 1 - (1 - lp) ** 2
+                big = int((15 if bh else 9) + pe * (15 if bh else 9))
+                cy = GY - int(big * 0.45)
+                burst(c, tx, cy, big, lf, lp, pe, mi, f, bh)
+        c.b[GY + 3:, :] = 0
+        if f >= 13:                                           # 余韻の煙
+            step = f - 13
+            for sx in (46, 64, 82):
+                c.billow(sx, GY - 12 - step * 3, max(6, 14 - step * 3), smoke,
+                         phase=f + sx, lobes=5, rise=step * 3, spread=0.7, seed=smoke_seed + sx, squash=0.6)
+            c.b[GY + 3:, :] = 0
+        return c
+    return gen
+
+
+# ---- ICE 連撃: 氷柱が次々に降り砕ける ----
+def ice_fall(c, x, y, r, t, tx, mi, f, bh):
+    c.odither(x, y - r - 3, r, r + 3, 4, dens=0.32, falloff=True)      # 冷気の尾
+    c.chunk(x, y, r, 4, 6); c.chunk(x, y - 1, max(1, r - 2), 3, 6)     # 氷塊
+    c.disk(x, y - 1, max(1, r // 2), 2)                                # ハイライト
+
+def ice_burst(c, tx, cy, big, lf, lp, pe, mi, f, bh):
+    if lf == 4:
+        c.disk(tx, cy, int(big * 0.6), 2); c.disk(tx, cy, int(big * 0.34), 1)
+    c.ell_ring(tx, GY, int((13 if bh else 9) + pe * 13), int(4 + pe * 3), 4, 6)
+    c.billow(tx, cy, big, RAMP, phase=f + mi, lobes=5, rise=pe * 2, spread=0.5, seed=mi + 1)
+    for k in range(5 if bh else 3):                                    # 砕けた氷片
+        ang = -math.pi + (k + 0.5) * (math.pi / (5 if bh else 3))
+        ex = int(tx + math.cos(ang) * big * (0.7 + pe * 0.4)); ey = int(cy + math.sin(ang) * big * 0.4)
+        c.chunk(ex, ey, max(1, int(3 * pe)), 3, 6); c.disk(ex, ey - 1, 1, 2)
+    c.scatter(tx, GY - 4, lf - 4, 12 if bh else 8, [2, 3, 4], seed=mi * 3, spread=2.6, rise=0.4, size_seq=[1, 1, 2])
+
+
+# ---- THUNDER 連撃: 多点同時多発の落雷 ----
+def thunder_fall(c, x, y, r, t, tx, mi, f, bh):
+    clean_bolt(c, tx, 2, tx, y, 6, seed=mi * 7 + f, jitter=7, glow=4, core=1, branches=1 if bh else 0)
+    c.disk(tx, y, 2 if bh else 1, 1); c.halo(tx, y, 3, 10, 3)
+
+def thunder_burst(c, tx, cy, big, lf, lp, pe, mi, f, bh):
+    if lf == 4:
+        flash_star(c, tx, GY - 4, int(big * 1.4), 20, 2, hi=1, mid=2, halo_c=3, n=14)
+    c.ell_ring(tx, GY, int((14 if bh else 9) + pe * 12), int(4 + pe * 3), 4, 4)
+    c.halo(tx, cy, 5, int(14 - lp * 4), 4)
+    c.billow(tx, cy, max(6, int(big * 0.8)), RAMP, phase=f * 1.5 + mi, lobes=5, spread=0.5, seed=mi + 2)
+    for k in range(4 if bh else 2):                                    # 枝雷
+        ang = -math.pi + (k + 0.5) * (math.pi / (4 if bh else 2))
+        ex = tx + math.cos(ang) * (big + pe * 12); ey = GY - 6 + math.sin(ang) * (big * 0.5 + pe * 6)
+        clean_bolt(c, tx, GY - 6, int(ex), int(ey), 4, seed=f * 5 + mi * 3 + k, jitter=4, glow=4, core=1)
+    c.scatter(tx, GY - 5, lf - 4, 12 if bh else 7, [1, 2, 3], seed=mi * 4, spread=3.0, rise=0.5)
+
+
+# ---- DARK 連撃: 虚無球が次々に落ちて弾ける ----
+def dark_fall(c, x, y, r, t, tx, mi, f, bh):
+    c.tongue(x, y, -math.pi / 2 + 0.2, r, int(18 - t * 8), r, 5, wob=mi + f, wamp=1.6)
+    c.halo(x, y, r, int(r * 1.6), 5)
+    c.billow(x, y, r, RAMP, phase=f + mi, lobes=6, spread=0.5, seed=mi + 3)
+
+def dark_burst(c, tx, cy, big, lf, lp, pe, mi, f, bh):
+    if lf == 4:
+        flash_star(c, tx, cy, int(big * 1.3), 18, 3, hi=1, mid=2, halo_c=4, n=14)
+    c.halo(tx, cy, big * 0.8, big * 1.15, 5)
+    c.billow(tx, cy, big, RAMP, phase=f * 1.1 + mi, lobes=7, rise=pe * 3, spread=0.55, seed=mi + 3)
+    for k in range(6 if bh else 4):                                    # 触手
+        ang = k * (2 * math.pi / (6 if bh else 4)) + lp * 2.2
+        c.tongue(tx, cy, ang, big * 0.5, big * 0.7, 4, 5, wob=k + f, wamp=3.0)
+    c.disk(tx, cy, max(2, int(big * 0.24)), 2); c.disk(tx, cy, max(1, int(big * 0.11)), 1)
+    c.ell_ring(tx, GY, int((13 if bh else 9) + pe * 12), int(4 + pe * 3), 3, 6)
+    c.scatter(tx, cy, lf - 4, 14 if bh else 8, [2, 3, 4], seed=mi * 3, spread=2.8, gravity=0.4)
+
+
+# ---- HOLY 連撃: 光の剣が次々に振り下ろされる ----
+def holy_fall(c, x, y, r, t, tx, mi, f, bh):
+    light_sword(c, tx, y, int(14 + (6 if bh else 0)))
+
+def holy_burst(c, tx, cy, big, lf, lp, pe, mi, f, bh):
+    if lf == 4:
+        c.disk(tx, GY - 2, int(big * 0.5), 2); c.disk(tx, GY - 2, int(big * 0.28), 1)
+    c.tongue(tx, GY - 3, -math.pi / 2, 3, int((10 if bh else 7) * (1 - lp)), 2, 1)   # 縦光
+    c.ell_ring(tx, GY, int((12 if bh else 8) + pe * 12), int(4 + pe * 3), 3, 4)
+    c.halo(tx, GY - 4, 4, int(12 - lp * 4), 3)
+    c.scatter(tx, GY - 4, lf - 4, 12 if bh else 7, [1, 2, 3], seed=mi * 3, spread=2.6, rise=1.0)
+
+
+# ---- NEUTRAL 連撃: 岩が雨あられと降り砕ける ----
+def neutral_fall(c, x, y, r, t, tx, mi, f, bh):
+    c.odither(x, y - r - 3, r, r + 3, 7, dens=0.4, falloff=True)       # 土煙の尾(明smoke=見える)
+    c.chunk(x, y, r + 1, 5, 6); c.chunk(x, y - 1, max(1, r - 1), 4, 6) # 岩(下地ROCK_M・上面ROCK_L)
+    c.disk(x, y - 1, 1, 2)                                             # ハイライト
+
+def neutral_burst(c, tx, cy, big, lf, lp, pe, mi, f, bh):
+    if lf == 4:
+        c.odither(tx, GY - 6, int(big * 1.3), int(big * 0.8), 7, dens=0.5, falloff=True)
+    c.billow(tx, GY - int(big * 0.35), big, [8, 7, 4, 3], phase=f + mi, lobes=7, rise=pe * 4, spread=0.66, seed=mi + 6, squash=0.5)  # 湧く土煙(smoke→rock→gold)
+    c.ell_ring(tx, GY, int((14 if bh else 9) + pe * 18), int(4 + pe * 4), 4, 3)  # 多重衝撃波(明)
+    c.ell_ring(tx, GY, int((9 if bh else 6) + pe * 10), int(3 + pe * 2), 3, 2)
+    c.scatter(tx, GY - 6, lf - 4, 14 if bh else 9, [4, 5, 6], seed=mi * 5, spread=2.8, edge=6, gravity=1.3, size_seq=[1, 1, 2])
+
+
+PAL = {
+    'ice': ext(load_palette('ice'), [SMOKE_L, SMOKE_D]),
+    'thunder': ext(load_palette('thunder'), [SMOKE_L, SMOKE_D]),
+    'dark': ext(load_palette('dark'), [SMOKE_L, SMOKE_D]),
+    'holy': ext(load_palette('holy'), [SMOKE_L, SMOKE_D]),
+    'neutral': NEUTRAL_PAL,
+}
+METEOR_FN = {'ice': ice_D, 'thunder': thunder_D, 'dark': dark_D, 'holy': holy_D, 'neutral': neutral_D}
+COMBO_FN = {
+    'ice': make_combo(ice_fall, ice_burst, SMOKE2, 90),
+    'thunder': make_combo(thunder_fall, thunder_burst, SMOKE2, 91),
+    'dark': make_combo(dark_fall, dark_burst, SMOKE2, 92),
+    'holy': make_combo(holy_fall, holy_burst, SMOKE2, 93),
+    'neutral': make_combo(neutral_fall, neutral_burst, [8, 7], 94),
+}
 
 ASSETS = os.path.join('..', '..', 'assets', 'effects')
 
 if __name__ == '__main__':
-    do_emit = '--no-emit' not in sys.argv   # 既定でassets/effectsへ出力(FX Labで即確認)
+    do_emit = '--no-emit' not in sys.argv           # 既定でassets/effectsへ出力(FX Labで即確認)
+    only = [a for a in sys.argv[1:] if not a.startswith('--')]  # 属性を絞れる(省略で全5属性)
     import shutil
-    for el, fn, pal in BUILDS:
-        build('ult_' + el + 'D', fn, pal, S=S, nf=NF, block=BLOCK, outdir='out', gif_ms=115)
-        print('built ult_' + el + 'D')
-        if do_emit and os.path.isdir(ASSETS):
-            shutil.copy(os.path.join('out', 'ult_' + el + 'D_sheet.png'), os.path.join(ASSETS, 'ult_' + el + 'D_sheet.png'))
-            print('  emitted -> assets/effects/ult_' + el + 'D_sheet.png')
+    for el in (only or ['ice', 'thunder', 'dark', 'holy', 'neutral']):
+        for kind, table in (('meteor', METEOR_FN), ('combo', COMBO_FN)):
+            key = 'ult_' + el + '_' + kind
+            build(key, table[el], PAL[el], S=S, nf=NF, block=BLOCK, outdir='out', gif_ms=115)
+            print('built ' + key)
+            if do_emit and os.path.isdir(ASSETS):
+                shutil.copy(os.path.join('out', key + '_sheet.png'), os.path.join(ASSETS, key + '_sheet.png'))
+                print('  emitted -> assets/effects/' + key + '_sheet.png')

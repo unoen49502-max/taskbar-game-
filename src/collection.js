@@ -86,6 +86,11 @@
   FAMILY_SKILLS.ghost   = { id: 'ghost_haunt',  kind: 'debuff',  cdMul: 10, windup: 0.35, radius: 100, aheadX: 64, slowDur: 3.5, slowMag: 0.45, dmgMul: 0.8 }; // 範囲slow+薄ダメ
   FAMILY_SKILLS.plant   = { id: 'plant_bind',   kind: 'field',   cdMul: 12, windup: 0.45, radius: 92,  aheadX: 64, dur: 4.5, slowMag: 0.35, burn: { key: 'burn', dur: 3, mag: 4 } }; // 拘束(強slow)+弱DoT
   FAMILY_SKILLS.spore   = { id: 'spore_cloud',  kind: 'field',   cdMul: 12, windup: 0.45, radius: 92,  aheadX: 64, dur: 4.5, slowMag: 0.60, burn: { key: 'burn', dur: 6, mag: 9 } }; // 毒(強DoT)+弱slow
+  // 大技VFXの型: fx='combo'(連撃/多段バラージ)を手数・多段・群れ系にマーク。未指定は既定 'meteor'(単発大爆発)。
+  // game.js spawnUniqueFx が ult_<element>_<fx> を再生。属性は個体依存なので fx は技(family)側で決める。
+  ['slime', 'bird', 'insect', 'undead', 'object'].forEach((f) => {
+    if (FAMILY_SKILLS[f]) FAMILY_SKILLS[f] = Object.assign({}, FAMILY_SKILLS[f], { fx: 'combo' });
+  });
 
   // null/未設定はスキップ。範囲外の値だけ警告 (エラーで止めず、開発時に気付ける形)。
   function validateTags(spec) {

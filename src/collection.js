@@ -11,7 +11,7 @@
  *  - ドロップ: defeating a foe drops a カケラ, or rarely a "〇〇の玉" (instant recruit).
  */
 (function (global) {
-  const PARTY_MAX = 5; // 編成枠 (must match game.js)
+  const PARTY_MAX = 4; // 編成枠 (must match game.js)
   const SWITCH_COOLDOWN_MS = 6000; // 編成の切り替えクールタイム (戦闘中のみ)
 
   const SPECIES = [
@@ -861,6 +861,15 @@
 
   // === acquired state =========================================================
   const DROP = { rate: 1.0, amount: 1 }; // 欠片ドロップ率/量 (装備の Equipment.DROP とは別物)
+  // 欠片ドロップ率はレア度が高いほど低い (高レアの仲間ほど集めにくい)。index=rarity。
+  // 必要数(shardsNeeded)も高レアほど多いので、二重に「高レアは希少」となる。
+  const SHARD_RATE = [1.0, 1.0, 0.68, 0.46, 0.30, 0.20, 0.13];
+  function shardDropRate(rarity) {
+    const r = Math.max(1, rarity || 1);
+    if (r < SHARD_RATE.length) return SHARD_RATE[r];
+    // テーブル外(将来の超高レア)は緩やかに逓減
+    return SHARD_RATE[SHARD_RATE.length - 1] * Math.pow(0.7, r - (SHARD_RATE.length - 1));
+  }
   const ORB_RATE = 0.004; // 〇〇の玉 ドロップ率 — 極低
   const shards = {}; // id -> shard count
   const released = {}; // id -> recruited at least once
@@ -899,7 +908,8 @@
   function recordDefeat(id) {
     if (!(id in shards)) return 0;
     if (!canRecruitByDrop(id)) return 0; // レア4+進化専用種は欠片を落とさない (9-d)
-    if (Math.random() >= DROP.rate) return 0;
+    const sp = speciesById(id);
+    if (Math.random() >= shardDropRate(sp ? sp.rarity : 1)) return 0; // レア度で落ちにくく
     shards[id] += DROP.amount;
     emit();
     return DROP.amount;

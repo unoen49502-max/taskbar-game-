@@ -872,7 +872,7 @@ const PLAYER_DOWN_DELAY = 1.5; // seconds the player stays "down" before revivin
 const REVIVE_DELAY = 20; // 仲間がやられてから復活するまでの秒数。その間は戦闘から外れ、編成も外せない
 
 // --- party / formation (STEP 5: allies auto-join behind the player) ---
-const PARTY_MAX = 5; // 編成枠 (max allies; must match collection.js)
+const PARTY_MAX = 4; // 編成枠 (max allies; must match collection.js)
 const FORMATION = {
   gap: 30, // 隊列の前後間隔 (狭めの密集隊形; tweakable)
   follow: 11, // バネ追従レート。移動中は密に追従し列が広がらない
@@ -2027,6 +2027,22 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: y - 26, alpha: 0, duration: 750, delay: 130, ease: 'Quad.Out', onComplete: () => t.destroy() });
   }
 
+  // 通常ヒットのダメージ数字。クリより小さく・白めで、クリの黄色大文字と差別化。
+  // 素早く上へ流れて消える(手数が多いので短命・控えめに)。
+  spawnDamagePopup(victim, dmg) {
+    const x = this.worldToScreenX(victim.worldX);
+    const y = SPRITE_BASELINE_Y - victim.cfg.headHeight * victim.scale * 0.7;
+    const t = this.add
+      .text(x, y, '' + dmg, {
+        fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+        fontSize: '13px', color: '#ffffff', fontStyle: 'bold', stroke: '#20161c', strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(46)
+      .setAlpha(0.92);
+    this.tweens.add({ targets: t, y: y - 20, alpha: 0, duration: 560, ease: 'Quad.Out', onComplete: () => t.destroy() });
+  }
+
   // 同時に前方へ存在させたい敵数 (地域進行で序盤少→終盤多)。例: 2〜5。
   targetEnemyCount() {
     return Phaser.Math.Clamp(SPAWN.baseCount + Math.floor(this.stage / SPAWN.perStage), SPAWN.baseCount, SPAWN.maxCount);
@@ -2836,6 +2852,7 @@ class BattleScene extends Phaser.Scene {
     if (stDef) this.applyStatus(victim, stDef.key, stDef.dur, stDef.mag);
     this.flash(victim.sprite, crit ? 0xffe066 : (mitigated ? 0x66aaff : 0xff6666)); // クリ=黄 / 軽減=青 / 通常=赤
     if (crit) { this.spawnCritPopup(victim, total); this.spawnCritFx(victim); } // クリ: 数字拡大＋会心エフェクト
+    else this.spawnDamagePopup(victim, total); // 通常ヒットもダメージ数字を表示(控えめ)
     victim.hurtTime = HURT.duration;
     victim.hurtDir = attacker.facing; // reel in the knockback direction
     if (victim.cfg.anims.damage) {
@@ -3550,15 +3567,18 @@ class BattleScene extends Phaser.Scene {
     const t = this.add
       .text(x, y - 8, '★ ' + name + 'の玉！ なかまに！', {
         fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
-        fontSize: '15px',
-        color: '#fff3a0',
+        fontSize: '17px',
+        color: '#fff7c8',
         fontStyle: 'bold',
-        stroke: '#a8316e',
-        strokeThickness: 4,
+        stroke: '#4a0d28',
+        strokeThickness: 6,
+        backgroundColor: 'rgba(24,8,18,0.62)', // 暗いプレートで賑やかな背景から浮かせる
+        padding: { x: 8, y: 4 },
       })
       .setOrigin(0.5)
       .setDepth(47)
       .setScale(0.6);
+    t.setShadow(0, 2, '#000000', 4, false, true); // 落ち影で更に視認性UP
     this.tweens.add({ targets: t, scale: 1.1, duration: 240, ease: 'Back.Out' });
     this.tweens.add({
       targets: t,

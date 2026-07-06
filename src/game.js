@@ -783,6 +783,10 @@ const ULT = {
 // 味方が固有技(大技)を発動できる最小レアリティ。これ未満の仲間は技データを持っても発動せず通常攻撃のみ。
 // (敵はボスのみ発動=別ゲート)。設計: 広範囲の大技は最上位キャラの特権。
 const ULT_ALLY_MIN_RARITY = 4;
+// 大技の実効半径の上限。当たり判定(±radius)と見た目(scale=radius/64)の両方に適用。
+// cap以下のスキルは素通し(見た目=判定で一致)。超えるスキル(dragon132/datten150/yamidra220等)は
+// ここで頭打ち=全画面級が大きくなりすぎ(scale≒3.4)るのを抑え、判定もエフェクトに合わせて狭める。
+const ULT_MAX_RADIUS = 110; // scale上限 = 110/64 ≒ 1.72倍。数値を上げれば大技が大きく＆判定も広く。
 
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the
@@ -3111,7 +3115,7 @@ class BattleScene extends Phaser.Scene {
     const enemySide = this.enemies.indexOf(caster) >= 0;
     const pool = enemySide ? this.actors() : this.enemies;
     const def = caster.uniqueSkill || ULT;
-    const reach = (def.radius || ULT.radius) + (def.aheadX || ULT.aheadX);
+    const reach = Math.min(def.radius || ULT.radius, ULT_MAX_RADIUS) + (def.aheadX || ULT.aheadX);
     for (const v of pool) if (v && v.hp > 0 && Math.abs(v.worldX - caster.worldX) <= reach) return true;
     return false;
   }
@@ -3157,7 +3161,7 @@ class BattleScene extends Phaser.Scene {
 
   // B系支援(技-2): 範囲の味方を回復(angel=大/sweets=小)。回復量=対象maxHp×healFrac×graceMul(慈雨連動)。攻撃はしない。
   castHealArea(caster, def) {
-    const radius = def.radius || 120, cx = caster.worldX; // 味方は自分周辺
+    const radius = Math.min(def.radius || 120, ULT_MAX_RADIUS), cx = caster.worldX; // 味方は自分周辺
     this.spawnUniqueFx(cx, 'holy', radius, this.enemies.indexOf(caster) >= 0, def.fx); // 回復=聖光エフェクト
     for (const u of this.uniqueAllyPool(caster)) {
       if (!u || u.hp <= 0) continue;
@@ -3172,7 +3176,7 @@ class BattleScene extends Phaser.Scene {
 
   // B系支援(技-2): 範囲の味方に一時的な防御バフ(vulnerableMul<1=被ダメ減。crystal)。攻撃はしない。
   castBuffDef(caster, def) {
-    const radius = def.radius || 130, cx = caster.worldX;
+    const radius = Math.min(def.radius || 130, ULT_MAX_RADIUS), cx = caster.worldX;
     this.spawnUniqueFx(cx, 'holy', radius, this.enemies.indexOf(caster) >= 0, def.fx); // 防御バフ=聖光エフェクト
     for (const u of this.uniqueAllyPool(caster)) {
       if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
@@ -3184,7 +3188,7 @@ class BattleScene extends Phaser.Scene {
 
   // B系制御(技-2): 範囲の敵に slow 付与(ghost=鈍足特化)。def.dmgMul があれば薄いダメージも。
   castDebuffArea(caster, def) {
-    const radius = def.radius || 100, cx = this.uniqueCenterX(caster, def);
+    const radius = Math.min(def.radius || 100, ULT_MAX_RADIUS), cx = this.uniqueCenterX(caster, def);
     this.spawnUniqueFx(cx, caster.element, radius, this.enemies.indexOf(caster) >= 0, def.fx); // 制御=個体属性エフェクト(ghost=氷等)
     for (const u of this.uniqueFoePool(caster)) {
       if (!u || u.hp <= 0 || Math.abs(u.worldX - cx) > radius) continue;
@@ -3197,7 +3201,7 @@ class BattleScene extends Phaser.Scene {
 
   // B系制御(技-2): 鈍足雲を設置(可視・持続)＋設置時に範囲内の敵へ burn(DoT)付与。plant=拘束(強slow弱DoT)/spore=毒(弱slow強DoT)。
   castTempField(caster, def) {
-    const radius = def.radius || 90, cx = this.uniqueCenterX(caster, def);
+    const radius = Math.min(def.radius || 90, ULT_MAX_RADIUS), cx = this.uniqueCenterX(caster, def);
     const ownerAllies = this.enemies.indexOf(caster) < 0;
     this.spawnTempField(cx, radius, def.dur || 4, def.slowMag || 0.5, ownerAllies); // 鈍足雲(既存fields流用・自動消滅)
     for (const u of this.uniqueFoePool(caster)) {
@@ -3222,7 +3226,7 @@ class BattleScene extends Phaser.Scene {
   //   selfHpFrac=発動後の自傷(HP消費・下限1で自滅しない) / selfVuln={dur,mul}=発動後の自己被ダメ乗算(>1無防備/<1防御バフ)。
   // centerX(省略時=ターゲット/前方) と hitSet(多段発動で同一敵の重複ヒットを防ぐ)は看板技(multi_breath)用の任意引数。
   castAoE(caster, def, useMagic, centerX, hitSet) {
-    const aheadX = def.aheadX || ULT.aheadX, radius = def.radius || ULT.radius, dmgMul = def.dmgMul || ULT.dmgMul;
+    const aheadX = def.aheadX || ULT.aheadX, radius = Math.min(def.radius || ULT.radius, ULT_MAX_RADIUS), dmgMul = def.dmgMul || ULT.dmgMul;
     this.startLunge(caster, ULT.castLunge); // 踏み込み
     const enemySide = this.enemies.indexOf(caster) >= 0;
     const t = caster.target;

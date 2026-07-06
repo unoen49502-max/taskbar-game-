@@ -214,7 +214,7 @@
     深度 敵10&lt;味方20&lt;主人公30(画面左ほど手前)。味方=右向き素材。フィールドは楕円 <code>depth 8</code>(ユニット後方)。<br>
     プレビューではモーションは全てループ再生。背景は実PNGの花畑パララックス。他バイオームは手続き描画のため今は非対応。<br>
     <b>大技</b>: キャラを選択 → インスペクタ「大技」で属性(炎/氷/雷/闇/聖/無)とメテオ/連撃を選び<b>発動</b>。足元で <code>spawnBigUltFx</code> と同じ接地・スケール(depth46)で再生。ループONで繰り返し確認。<br>
-    <b>判定範囲の検証</b>: 半径を実スキル値(眼60〜闇竜220)に合わせると、<span style="color:#ff8a5c">赤=当たり判定 ±radius</span> と <span style="color:var(--mint)">アクセント=FXの到達端 ±64·scale</span> を地面に重ねて表示。実機は <code>scale=clamp(radius/64, 0.9, 3.5)</code> に修正済みで、バーストがフレーム端まで届くため <b>FX端≒判定</b> に一致(radius224超のみ頭打ち)。
+    <b>判定範囲の検証</b>: 半径を実スキル値(眼60〜闇竜220)に合わせると <span style="color:#ff8a5c">赤=実効判定(=エフェクト到達)</span> を地面に表示。実機は <code>実効=min(radius, 110)</code>・<code>scale=実効/64</code> で <b>判定とエフェクトが一致</b>。設計radiusが上限110を超える大技(dragon132/datten150/yamidra220…)は<span style="color:#999">点線=設計値</span>まで大きくならず110で頭打ち=全画面級を抑制。
   </footer>
 </div>
 
@@ -289,8 +289,9 @@ const state = {
   fxRadius: 100,                   // 実機のスキル radius。scale=clamp(radius/100,0.9,1.5)
   showRange: true,                 // 判定バンド(±radius)を重ねて乖離を検証
 };
-// 実機 spawnBigUltFx と同じ: radius → scale。バーストはフレーム端(±64)まで届くので radius/64 で判定に一致。
-function fxScaleOf(r) { return Math.max(0.9, Math.min(3.5, r / 64)); }
+// 実機と同じ: 実効半径 = min(radius, ULT_MAX_RADIUS)。scale = 実効/64(バーストはフレーム端±64まで届く=判定に一致)。
+const FX_MAX_RADIUS = 110; // 実機 ULT_MAX_RADIUS と一致。cap超は見た目も判定も頭打ち。
+function fxScaleOf(r) { return Math.max(0.9, Math.min(FX_MAX_RADIUS, r) / 64); }
 
 const cv = document.getElementById('stage');
 const ctx = cv.getContext('2d');
@@ -484,20 +485,23 @@ function drawEffect(fx) {
   ctx.drawImage(im, fi * FX_S, 0, FX_S, FX_S, cx - w / 2, gy(BASE) - FX_GROUND * s, w, h);
   return false;
 }
-// 判定バンド(±radius)と FXフレーム端(±64·scale)を地面に重ねて乖離を可視化
+// 実効判定(=FX到達, ±実効radius)を地面に重ねる。実効=min(設計radius, cap)。設計がcap超なら参考で点線表示。
 function drawRange(fx) {
-  const cx = screenX(fx.worldX), r = fx.radius, s = fxScaleOf(fx.radius);
-  const fxHalf = 64 * s, y = gy(BASE);
+  const cx = screenX(fx.worldX), rawR = fx.radius, s = fxScaleOf(fx.radius);
+  const effR = Math.min(rawR, FX_MAX_RADIUS), y = gy(BASE);        // 判定=FX到達=64·scale=effR で一致
   ctx.save();
-  ctx.fillStyle = 'rgba(255,86,86,0.13)';                     // 判定範囲(赤帯)
-  ctx.fillRect(cx - r, y - 3, r * 2, 6);
+  ctx.fillStyle = 'rgba(255,86,86,0.15)';                         // 実効判定バンド(赤帯)=エフェクト到達
+  ctx.fillRect(cx - effR, y - 3, effR * 2, 6);
   ctx.strokeStyle = 'rgba(255,86,86,0.95)'; ctx.lineWidth = 1;
-  for (const x of [cx - r, cx + r]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, y - 9); ctx.lineTo(Math.round(x) + 0.5, y + 9); ctx.stroke(); }
-  ctx.strokeStyle = cssVar('--accent');                       // FXフレーム端(アクセント)
-  for (const x of [cx - fxHalf, cx + fxHalf]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, y - 6); ctx.lineTo(Math.round(x) + 0.5, y + 6); ctx.stroke(); }
+  for (const x of [cx - effR, cx + effR]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, y - 9); ctx.lineTo(Math.round(x) + 0.5, y + 9); ctx.stroke(); }
   ctx.font = '9px ui-monospace,monospace';
-  ctx.fillStyle = 'rgba(255,86,86,0.95)'; ctx.fillText('判定 ±' + r, cx - r + 2, y - 11);
-  ctx.fillStyle = cssVar('--accent'); ctx.textAlign = 'right'; ctx.fillText('FX端 ±' + Math.round(fxHalf), cx + fxHalf - 2, y + 17);
+  if (rawR > effR) {                                              // cap超: 頭打ち前の設計値を点線参考表示
+    ctx.strokeStyle = 'rgba(150,152,164,0.5)'; ctx.setLineDash([3, 3]);
+    for (const x of [cx - rawR, cx + rawR]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, y - 6); ctx.lineTo(Math.round(x) + 0.5, y + 6); ctx.stroke(); }
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(150,152,164,0.85)'; ctx.fillText('設計 ' + rawR, cx - rawR + 2, y - 11);
+  }
+  ctx.fillStyle = 'rgba(255,86,86,0.95)'; ctx.fillText('判定=FX ±' + effR, cx - effR + 2, y + 18);
   ctx.restore();
 }
 function spawnEffect(unit, el, type) {
@@ -656,8 +660,9 @@ function renderInspector() {
       const s = fxScaleOf(state.fxRadius);
       const rv = body.querySelector('#fxRVal'); if (rv) rv.textContent = state.fxRadius;
       const ro = body.querySelector('#fxReadout');
-      if (ro) ro.innerHTML = 'scale ' + s.toFixed(2) + '× · FX端 ±' + Math.round(64 * s) + ' / 判定 ±' + state.fxRadius +
-        (state.fxRadius > 224 ? ' <b style="color:#ff8a5c">頭打ち</b>' : ' <b style="color:var(--mint)">一致</b>');
+      const effR = Math.min(state.fxRadius, FX_MAX_RADIUS);
+      if (ro) ro.innerHTML = 'scale ' + s.toFixed(2) + '× · 判定=FX ±' + effR +
+        (state.fxRadius > FX_MAX_RADIUS ? ' <b style="color:#ff8a5c">cap ' + state.fxRadius + '→' + effR + '</b>' : ' <b style="color:var(--mint)">一致</b>');
     };
     body.querySelector('#fxFire').onclick = () => spawnEffect(it, state.lastFx.el, state.lastFx.type);
     body.querySelector('#fxLoopBtn').onclick = () => {

@@ -26,8 +26,21 @@
   // スロットの主能力 (base に入る9種ステータスのキー)。accessory は base なし(affix主体)。
   const SLOT_MAIN = { weapon: 'atk', armor: 'def', accessory: null };
   const SLOT_JP = { weapon: '武器', armor: '防具', accessory: 'アクセ' };
-  const SLOT_NOUN = { weapon: '剣', armor: '盾', accessory: '指輪' }; // 表示名の語尾
+  const SLOT_NOUN = { weapon: '剣', armor: '盾', accessory: '指輪' }; // 表示名の語尾(武器はタイプ別 noun を優先)
   const SLOTS = ['weapon', 'armor', 'accessory'];
+
+  // 武器タイプ(種類による性能差)。weapon スロットのみ持つ次元。
+  //   noun=表示語尾 / main=base に入る主ステ(杖のみ魔攻) / baseMul=base値の倍率(重い斧ほど高・軽い短剣ほど低) /
+  //   bias=affix抽選で重み付けする"その武器らしい"ステ(乗りやすくなる)。バランスは全て定数で調整可。
+  const WEAPON_TYPES = {
+    sword:  { noun: '剣',   main: 'atk',   baseMul: 1.0,  bias: ['atk', 'def', 'hp'] },        // バランス
+    staff:  { noun: '杖',   main: 'magic', baseMul: 1.0,  bias: ['magic', 'magicRes', 'hp'] }, // 魔法アタッカー(base=魔攻)
+    bow:    { noun: '弓',   main: 'atk',   baseMul: 0.8,  bias: ['atkSpd', 'critRate', 'critDmg'] }, // 手数・会心
+    axe:    { noun: '斧',   main: 'atk',   baseMul: 1.25, bias: ['atk', 'knockback', 'critDmg'] },   // 重撃・KB
+    dagger: { noun: '短剣', main: 'atk',   baseMul: 0.75, bias: ['critRate', 'moveSpd', 'atkSpd'] }, // 会心・機動
+  };
+  const WEAPON_TYPE_IDS = Object.keys(WEAPON_TYPES);
+  const WEAPON_AFFIX_BIAS_W = 4; // bias 対象 stat の抽選重み(非bias=1)。大きいほどタイプ色が濃くなる。
 
   // 主能力(base)のレアリティ別レンジ [min,max]。weapon=atk / armor=def に使う。
   const BASE_RANGE = {
@@ -79,6 +92,14 @@
 
   const ri = (min, max) => min + Math.floor(Math.random() * (max - min + 1)); // 整数 [min,max]
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  // 重み付き抽選: bias に含まれる要素を WEAPON_AFFIX_BIAS_W 倍で選ぶ(武器タイプの affix 偏重用)。
+  function weightedPick(arr, bias) {
+    const w = arr.map((s) => (bias && bias.indexOf(s) >= 0 ? WEAPON_AFFIX_BIAS_W : 1));
+    let total = 0; for (const v of w) total += v;
+    let x = Math.random() * total;
+    for (let i = 0; i < arr.length; i++) { x -= w[i]; if (x < 0) return arr[i]; }
+    return arr[arr.length - 1];
+  }
 
   // 重み抽選でレアリティを決める。boost>0 で「出た段を boost ぶん上げる」(A方式の格上げ)。
   function rollRarity(boost) {
@@ -96,10 +117,10 @@
 
   // affix を1本生成 (stat 抽選 → value 生成)。dropStats(敵実ステ)があり AFFIX_FRAC 対象statなら
   // 敵実ステ連動でスケール、それ以外(moveSpd/atkSpd/crit系・未指定)は従来の AFFIX_BASE 固定レンジ。
-  function makeAffix(rarity, used, dropStats) {
+  function makeAffix(rarity, used, dropStats, bias) {
     const pool = AFFIX_STATS.filter((s) => !used[s]); // 同じ stat の重複は避ける
     if (!pool.length) return null;
-    const stat = pick(pool);
+    const stat = bias ? weightedPick(pool, bias) : pick(pool); // bias=武器タイプの偏重(あれば重み抽選)
     used[stat] = true;
     const mul = RARITY_AFFIX_MUL[rarity] || 1;
     const es = dropStats ? dropStats.hp : null; // スケール基準=敵HP(深度の安定軸)
@@ -119,37 +140,44 @@
     const slot = o.slot || pick(SLOTS);
     const rarity = o.rarity || rollRarity(o.rarityBoost || 0); // rarityBoost=格上げ段数(金ドロップ用)
     const ds = o.dropStats || null; // 案イ: 敵実ステ(数値スケールの基準)。未指定なら固定値へフォールバック
-    // base: weapon=atk / armor=def。accessory は base なし({})。
+    // 武器タイプ(種類による性能差)。weapon のみ。指定なければランダム。他スロットは null。
+    const type = slot === 'weapon' ? (o.type && WEAPON_TYPES[o.type] ? o.type : pick(WEAPON_TYPE_IDS)) : null;
+    const tdef = type ? WEAPON_TYPES[type] : null;
+    // base: 武器=タイプの main(杖のみ魔攻)×baseMul / 防具=def。accessory は base なし({})。
     const base = {};
-    const mainKey = SLOT_MAIN[slot];
+    const mainKey = slot === 'weapon' ? tdef.main : SLOT_MAIN[slot];
+    const baseMul = slot === 'weapon' ? tdef.baseMul : 1;
     if (mainKey) {
       const fracTbl = slot === 'weapon' ? WEAPON_BASE_FRAC : ARMOR_BASE_FRAC;
       if (ds && ds.hp != null && fracTbl[rarity] != null) {
-        base[mainKey] = Math.max(1, Math.round(ds.hp * fracTbl[rarity])); // 案イ: 敵HP連動(深度の安定軸)
+        base[mainKey] = Math.max(1, Math.round(ds.hp * fracTbl[rarity] * baseMul)); // 案イ: 敵HP連動×タイプ倍率
       } else {
         const [lo, hi] = BASE_RANGE[rarity];
-        base[mainKey] = ri(lo, hi); // フォールバック(従来固定値)
+        base[mainKey] = Math.max(1, Math.round(ri(lo, hi) * baseMul)); // フォールバック(固定値×タイプ倍率)
       }
     }
-    // affixes: レアリティ別本数ぶん。重複 stat は避ける。
+    // affixes: レアリティ別本数ぶん。重複 stat は避ける。武器はタイプの bias で偏重抽選。
     const [clo, chi] = AFFIX_COUNT[rarity];
     const n = ri(clo, chi);
     const used = {};
     const affixes = [];
+    const bias = tdef ? tdef.bias : null;
     for (let i = 0; i < n; i++) {
-      const a = makeAffix(rarity, used, ds);
+      const a = makeAffix(rarity, used, ds, bias);
       if (a) affixes.push(a);
     }
+    const noun = slot === 'weapon' ? tdef.noun : SLOT_NOUN[slot];
     return {
       id: 'eq_' + ++idSeq,
       slot,
-      name: RARITY_JP[rarity] + 'の' + SLOT_NOUN[slot], // 例: レアの盾
+      type, // 武器タイプ(sword/staff/bow/axe/dagger)。武器以外は null
+      name: RARITY_JP[rarity] + 'の' + noun, // 例: レアの杖 / エピックの斧
       rarity,
-      icon: slot + '_' + rarity, // 仮アイコン参照キー (assets/equipment/<key>.png)
+      icon: slot === 'weapon' ? 'weapon_' + type + '_' + rarity : slot + '_' + rarity, // 種類×レアのアイコン参照キー
       ilvl: o.stage != null ? o.stage : (o.ilvl != null ? o.ilvl : 0), // 案イ: ドロップ帯(数値の基準/表示/変換価値)
-      base, // {atk:N} / {def:N} / {} (accessory)
+      base, // {atk:N} / {magic:N} / {def:N} / {} (accessory)
       affixes, // [{stat, value}]
-      special: null, // 特殊効果スロット (今は器のみ。将来アクセのロール変化等)
+      special: null, // 特殊効果スロット (固有レア武器/アクセのロール変化等)
       locked: false, // お気に入りロック (付け替えSTEPで使用)
     };
   }
@@ -324,7 +352,8 @@
   function cloneItem(it) {
     if (!it) return null;
     return {
-      id: it.id, slot: it.slot, name: it.name, rarity: it.rarity, icon: it.icon,
+      id: it.id, slot: it.slot, type: it.type || null, name: it.name, rarity: it.rarity, icon: it.icon,
+      ilvl: it.ilvl || 0, // ← 以前セーブ漏れしていたので明示追加
       base: Object.assign({}, it.base),
       affixes: (it.affixes || []).map((a) => ({ stat: a.stat, value: a.value })),
       special: it.special || null, locked: !!it.locked,

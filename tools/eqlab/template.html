@@ -1,0 +1,190 @@
+<title>Icon Lab — 装備アイコン</title>
+<style>
+  :root {
+    --bg-0:#12141b; --bg-1:#1a1d27; --bg-2:#242835; --bg-3:#2f3442;
+    --line:#363c4c; --line-soft:#2a2f3c;
+    --ink:#e8ebf3; --muted:#98a1b6; --faint:#6b7488;
+    --accent:#5effc0; --tile:#141821;
+    --radius:10px; --tap:44px;
+    --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg-0:#eef0f4; --bg-1:#f7f8fb; --bg-2:#fff; --bg-3:#eaedf3;
+      --line:#d3d8e2; --line-soft:#e2e6ee; --ink:#1a1e28; --muted:#5a6376; --faint:#8b93a5;
+      --accent:#1f9e78; --tile:#e7ebf2; }
+  }
+  :root[data-theme="dark"] { --bg-0:#12141b; --bg-1:#1a1d27; --bg-2:#242835; --bg-3:#2f3442;
+    --line:#363c4c; --line-soft:#2a2f3c; --ink:#e8ebf3; --muted:#98a1b6; --faint:#6b7488; --accent:#5effc0; --tile:#141821; }
+  :root[data-theme="light"] { --bg-0:#eef0f4; --bg-1:#f7f8fb; --bg-2:#fff; --bg-3:#eaedf3;
+    --line:#d3d8e2; --line-soft:#e2e6ee; --ink:#1a1e28; --muted:#5a6376; --faint:#8b93a5; --accent:#1f9e78; --tile:#e7ebf2; }
+
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg-0); color:var(--ink); font-family:var(--sans); line-height:1.5;
+    -webkit-text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
+  .wrap { max-width:860px; margin:0 auto; padding:14px 12px 48px; }
+
+  header.app { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+  header.app h1 { font-family:var(--mono); font-size:17px; font-weight:600; margin:0; display:flex; align-items:center; gap:8px; }
+  header.app h1 .dot { width:9px; height:9px; border-radius:50%; background:var(--accent); box-shadow:0 0 8px var(--accent); }
+  header.app .sub { color:var(--muted); font-size:12.5px; }
+  header.app .spacer { flex:1; }
+  .theme-btn { font-family:var(--mono); font-size:12px; color:var(--muted); background:var(--bg-2);
+    border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; min-height:34px; }
+
+  /* controls */
+  .controls { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0 4px; align-items:center; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:var(--bg-2); }
+  .seg button { border:0; min-height:38px; padding:0 12px; background:transparent; color:var(--muted); font-family:var(--sans); font-size:13px; cursor:pointer; }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background:var(--bg-3); color:var(--ink); box-shadow:inset 0 -2px 0 var(--accent); }
+  .controls .lbl { font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); }
+
+  /* rarity legend */
+  .legend { display:flex; gap:12px; flex-wrap:wrap; margin:10px 2px 0; font-family:var(--mono); font-size:11.5px; color:var(--muted); }
+  .legend span { display:inline-flex; align-items:center; gap:5px; }
+  .legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
+
+  /* section */
+  section.grp { margin-top:22px; }
+  section.grp > h2 { font-size:14px; margin:0 0 4px; display:flex; align-items:baseline; gap:8px; }
+  section.grp > h2 .en { font-family:var(--mono); font-size:11px; color:var(--faint); font-weight:400; }
+
+  .typerow { border-top:1px solid var(--line-soft); padding:12px 0 6px; }
+  .typehead { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .typehead .name { font-weight:600; font-size:14px; }
+  .typehead .base { font-family:var(--mono); font-size:11px; color:var(--accent); }
+  .typehead .idn { font-size:12px; color:var(--muted); }
+  .typehead .bias { font-family:var(--mono); font-size:10.5px; color:var(--faint); }
+
+  .icons { display:flex; gap:10px; flex-wrap:wrap; }
+  .cell { display:flex; flex-direction:column; align-items:center; gap:4px; width:var(--cw,84px); }
+  .slot { position:relative; border-radius:12px; background:var(--tile);
+    display:flex; align-items:center; justify-content:center; border:2px solid var(--rc,#888); }
+  .slot img { image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
+  .cell .rn { font-family:var(--mono); font-size:10px; color:var(--faint); }
+  .cell .nm { font-size:10.5px; color:var(--muted); text-align:center; line-height:1.25; }
+  /* glow toggle */
+  .glow .slot { box-shadow:0 0 0 1px color-mix(in srgb, var(--rc) 40%, transparent), 0 0 10px -2px var(--rc); }
+  /* plain bg toggle */
+  .plainbg .slot { background:transparent; }
+
+  footer.note { margin-top:26px; color:var(--faint); font-size:12px; line-height:1.6; border-top:1px solid var(--line-soft); padding-top:12px; }
+  footer.note code { font-family:var(--mono); background:var(--bg-2); padding:1px 5px; border-radius:4px; font-size:11px; }
+  @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+</style>
+
+<div class="wrap">
+  <header class="app">
+    <h1><span class="dot"></span>Icon&nbsp;Lab</h1>
+    <span class="sub">装備アイコン確認 · 武器タイプ×レアリティ</span>
+    <span class="spacer"></span>
+    <button class="theme-btn" id="themeBtn" type="button">◐ テーマ</button>
+  </header>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="controls">
+    <span class="lbl">表示サイズ</span>
+    <div class="seg" id="sizeSeg">
+      <button type="button" data-sz="38" aria-pressed="false">実寸38</button>
+      <button type="button" data-sz="64" aria-pressed="true">原寸64</button>
+      <button type="button" data-sz="96" aria-pressed="false">拡大96</button>
+    </div>
+    <div class="seg" id="glowSeg">
+      <button type="button" data-glow="1" aria-pressed="true">枠グロー</button>
+      <button type="button" data-glow="0" aria-pressed="false">枠のみ</button>
+    </div>
+    <div class="seg" id="bgSeg">
+      <button type="button" data-bg="tile" aria-pressed="true">暗タイル背景</button>
+      <button type="button" data-bg="plain" aria-pressed="false">背景なし</button>
+    </div>
+  </div>
+
+  <div id="root"></div>
+
+  <footer class="note">
+    武器アイコンは <code>tools/eqicons/gen.py</code> で生成(角丸タイル＋レア色ボーダー＋白/伝説金グリフ)。ファイル名 <code>weapon_&lt;type&gt;_&lt;rarity&gt;.png</code>。<br>
+    数値やグリフ形状を変えたら gen.py を再実行 → このツールを再ビルドすれば反映される。防具/アクセは既存アイコン。
+  </footer>
+</div>
+
+<script>
+const ASSETS = "__ASSETS__";
+
+const RARITIES = ['common', 'magical', 'rare', 'epic', 'legendary'];
+const RAR_JP = { common:'ふつう', magical:'マジカル', rare:'レア', epic:'エピック', legendary:'伝説' };
+const RAR_COLOR = { common:'#d8d8d8', magical:'#5fe06a', rare:'#4aa8ff', epic:'#b95fe0', legendary:'#ffcf3a' };
+
+// equipment.js の WEAPON_TYPES と一致(表示用の性能identity)
+const WEAPON_TYPES = [
+  { id:'sword',  jp:'剣',   en:'sword',  base:'物攻 ×1.0',  idn:'バランス',     bias:'物攻/物防/HP' },
+  { id:'staff',  jp:'杖',   en:'staff',  base:'魔攻 ×1.0',  idn:'魔法アタッカー', bias:'魔攻/魔防/HP' },
+  { id:'bow',    jp:'弓',   en:'bow',    base:'物攻 ×0.8',  idn:'手数・会心',    bias:'攻速/クリ率/クリ倍率' },
+  { id:'axe',    jp:'斧',   en:'axe',    base:'物攻 ×1.25', idn:'重撃・ノックバック', bias:'物攻/KB/クリ倍率' },
+  { id:'dagger', jp:'短剣', en:'dagger', base:'物攻 ×0.75', idn:'会心・機動',    bias:'クリ率/移動/攻速' },
+];
+
+const state = { size: 64, glow: true, bg: 'tile' };
+const root = document.getElementById('root');
+
+function slotCell(key, rarity, name) {
+  if (!ASSETS[key]) return '';
+  const s = state.size, pad = Math.round(s * 0.14);
+  const box = s + pad * 2;
+  return `<div class="cell" style="--cw:${Math.max(box, 64)}px">
+    <div class="slot" style="--rc:${RAR_COLOR[rarity]};width:${box}px;height:${box}px">
+      <img src="${ASSETS[key]}" width="${s}" height="${s}" alt="${name}">
+    </div>
+    <div class="rn" style="color:${RAR_COLOR[rarity]}">${RAR_JP[rarity]}</div>
+    ${name ? `<div class="nm">${name}</div>` : ''}
+  </div>`;
+}
+
+function render() {
+  let h = '';
+  // 武器(タイプ別)
+  h += `<section class="grp"><h2>武器 <span class="en">weapon · 種類×レア</span></h2>`;
+  for (const t of WEAPON_TYPES) {
+    h += `<div class="typerow"><div class="typehead">
+      <span class="name">${t.jp}</span><span class="en" style="font-family:var(--mono);font-size:11px;color:var(--faint)">${t.en}</span>
+      <span class="base">${t.base}</span><span class="idn">${t.idn}</span><span class="bias">affix: ${t.bias}</span>
+    </div><div class="icons">`;
+    for (const r of RARITIES) h += slotCell('weapon_' + t.id + '_' + r, r, RAR_JP[r] + 'の' + t.jp);
+    h += `</div></div>`;
+  }
+  h += `</section>`;
+  // 防具・アクセ(既存)
+  for (const [slot, jp, noun] of [['armor', '防具', '盾'], ['accessory', 'アクセ', '指輪']]) {
+    h += `<section class="grp"><h2>${jp} <span class="en">${slot}</span></h2><div class="icons">`;
+    for (const r of RARITIES) h += slotCell(slot + '_' + r, r, RAR_JP[r] + 'の' + noun);
+    h += `</div></section>`;
+  }
+  root.innerHTML = h;
+  root.parentElement.classList.toggle('glow', state.glow);
+  root.parentElement.classList.toggle('plainbg', state.bg === 'plain');
+}
+
+// legend
+document.getElementById('legend').innerHTML = RARITIES.map(r =>
+  `<span><i style="background:${RAR_COLOR[r]}"></i>${RAR_JP[r]}</span>`).join('');
+
+function wireSeg(id, key, cast) {
+  document.querySelectorAll('#' + id + ' button').forEach(b => b.onclick = () => {
+    state[key] = cast(b.dataset[Object.keys(b.dataset)[0]]);
+    document.querySelectorAll('#' + id + ' button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    render();
+  });
+}
+wireSeg('sizeSeg', 'size', v => +v);
+wireSeg('glowSeg', 'glow', v => v === '1');
+wireSeg('bgSeg', 'bg', v => v);
+
+document.getElementById('themeBtn').onclick = () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const isDark = cur ? cur === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+};
+
+render();
+</script>

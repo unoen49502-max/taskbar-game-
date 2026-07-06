@@ -786,7 +786,7 @@ const ULT_ALLY_MIN_RARITY = 4;
 // 大技の実効半径の上限。当たり判定(±radius)と見た目(scale=radius/64)の両方に適用。
 // cap以下のスキルは素通し(見た目=判定で一致)。超えるスキル(dragon132/datten150/yamidra220等)は
 // ここで頭打ち=全画面級が大きくなりすぎ(scale≒3.4)るのを抑え、判定もエフェクトに合わせて狭める。
-const ULT_MAX_RADIUS = 110; // scale上限 = 110/64 ≒ 1.72倍。数値を上げれば大技が大きく＆判定も広く。
+const ULT_MAX_RADIUS = 96; // scale上限 = 96/64 = 1.5倍。数値を上げれば大技が大きく＆判定も広く。
 
 // --- combat stats (hard-coded for now; tuning expected) ---
 // NOTE: cooldowns are kept long (~1s) so the independent rhythms and the

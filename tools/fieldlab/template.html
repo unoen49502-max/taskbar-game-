@@ -213,7 +213,7 @@
     深度 敵10&lt;味方20&lt;主人公30(画面左ほど手前)。味方=右向き素材。フィールドは楕円 <code>depth 8</code>(ユニット後方)。<br>
     プレビューではモーションは全てループ再生。背景は実PNGの花畑パララックス。他バイオームは手続き描画のため今は非対応。<br>
     <b>大技</b>: キャラを選択 → インスペクタ「大技」で属性(炎/氷/雷/闇/聖/無)とメテオ/連撃を選び<b>発動</b>。足元で <code>spawnBigUltFx</code> と同じ接地・スケール(depth46)で再生。ループONで繰り返し確認。<br>
-    <b>判定範囲の検証</b>: 半径を実スキル値(眼60〜闇竜220)に合わせると <span style="color:#ff8a5c">赤=実効判定(=エフェクト到達)</span> を地面に表示。実機は <code>実効=min(radius, 110)</code>・<code>scale=実効/64</code> で <b>判定とエフェクトが一致</b>。設計radiusが上限110を超える大技(dragon132/datten150/yamidra220…)は<span style="color:#999">点線=設計値</span>まで大きくならず110で頭打ち=全画面級を抑制。
+    <b>判定範囲の検証</b>: 半径を実スキル値(眼60〜闇竜220)に合わせると <span style="color:#ff8a5c">赤=実効判定(=エフェクト到達)</span> を地面に表示。実機は <code>実効=min(radius, 96)</code>・<code>scale=実効/64</code>(上限1.5倍)で <b>判定とエフェクトが一致</b>。設計radiusが上限96を超える大技(dragon132/datten150/yamidra220…)は<span style="color:#999">点線=設計値</span>まで大きくならず96で頭打ち=全画面級を抑制。
   </footer>
 </div>
 
@@ -289,7 +289,7 @@ const state = {
   showRange: true,                 // 判定バンド(±radius)を重ねて乖離を検証
 };
 // 実機と同じ: 実効半径 = min(radius, ULT_MAX_RADIUS)。scale = 実効/64(バーストはフレーム端±64まで届く=判定に一致)。
-const FX_MAX_RADIUS = 110; // 実機 ULT_MAX_RADIUS と一致。cap超は見た目も判定も頭打ち。
+const FX_MAX_RADIUS = 96; // 実機 ULT_MAX_RADIUS と一致(96/64=1.5倍)。cap超は見た目も判定も頭打ち。
 function fxScaleOf(r) { return Math.max(0.9, Math.min(FX_MAX_RADIUS, r) / 64); }
 
 const cv = document.getElementById('stage');

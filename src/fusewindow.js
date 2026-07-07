@@ -98,9 +98,26 @@
     body.querySelectorAll('.fw-fuse').forEach((b) => {
       b.addEventListener('click', () => {
         const made = Eq.fuse(b.dataset.fuse);
-        if (made) lastResult = made; // 結果を表示 (emit→onChange でも render されるが先に確定)
+        if (made) { lastResult = made; celebrateIfHigh(made); } // 結果を表示 (emit→onChange でも render されるが先に確定)
         render();
       });
+    });
+  }
+
+  // 高レア(エピック以上)の装備ができたら「できた！」演出を出す。合成はレアが1段上がる=
+  // エピック以上は素材の積み重ねが要る=お祝いに値する希少成果。
+  function celebrateIfHigh(item) {
+    const Eq = global.Equipment;
+    if (!Eq || !item || !global.Celebrate) return;
+    const rars = Eq.RARITIES || [];
+    const idx = rars.indexOf(item.rarity);
+    if (idx < 0 || idx < rars.indexOf('epic')) return; // エピック未満は静かに
+    global.Celebrate.show({
+      tier: (Eq.RARITY_JP && Eq.RARITY_JP[item.rarity]) || '',
+      title: '✨ ' + item.name + ' 完成！',
+      subtitle: '高レア装備ができた！',
+      color: (Eq.RARITY_COLOR && Eq.RARITY_COLOR[item.rarity]) || '#ffcf3a',
+      thumb: Eq.iconPath ? Eq.iconPath(item.icon) : '',
     });
   }
 

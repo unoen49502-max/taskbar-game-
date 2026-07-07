@@ -416,7 +416,7 @@
       }
       /* ===== 英雄パネル風レイアウト (左=大きな立ち絵、右=装備＋ステータス、下=大グリッド) ===== */
       /* タイトルは中央寄せの独立プレート(別枠)としてパネル最上部に置く (参考UIのリボン風) */
-      #invHeader { align-self: center; width: auto; min-width: 150px; justify-content: center; gap: 16px; margin: 0 0 8px; padding: 1px 22px; }
+      #invHeader { align-self: center; width: auto; min-width: 150px; justify-content: center; gap: 16px; margin: 0 0 8px; padding: 4px 24px; }
       #invHero { display: flex; align-items: stretch; gap: 12px; margin-bottom: 8px; flex: 0 0 auto; }
       /* 立ち絵: 主役として大きく。後ろに柔らかいスポット(ハロー)を敷いて浮き立たせる */
       .heroPortrait {
@@ -426,30 +426,33 @@
       }
       /* 立ち絵の頭上の空きに出すかわいい吹き出し(開くたびに一言) */
       .heroBubble {
-        position: absolute; top: 0; left: 50%; transform: translateX(-50%);
-        max-width: 138px; padding: 4px 8px; box-sizing: border-box;
+        position: absolute; top: -4px; left: 50%; transform: translateX(-50%);
+        min-width: 96px; max-width: 184px; width: max-content; padding: 7px 13px; box-sizing: border-box;
         background: #fff6fb; color: #7a2447;
         font-family: "Melonano", "MPLUSRounded1c", sans-serif;
-        font-size: 10px; font-weight: 800; line-height: 1.25; text-align: center;
-        border: 2px solid #d6457a; border-radius: 9px;
-        box-shadow: 0 1px 0 #b53b76; z-index: 5;
+        font-size: 13px; font-weight: 800; line-height: 1.32; text-align: center;
+        white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere;
+        border: 2px solid #d6457a; border-radius: 12px;
+        box-shadow: 0 2px 0 #b53b76, 0 3px 7px rgba(122, 36, 71, 0.28); z-index: 6;
       }
       .heroBubble::after {
-        content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
-        border-left: 5px solid transparent; border-right: 5px solid transparent;
-        border-top: 6px solid #d6457a;
+        content: ''; position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%);
+        border-left: 7px solid transparent; border-right: 7px solid transparent;
+        border-top: 8px solid #d6457a;
       }
       .heroBubble:empty { display: none; }
       #menuPortrait {
         width: auto; height: 126px; max-height: 126px; flex: 0 0 auto;
         object-fit: contain; object-position: bottom center;
         pointer-events: none; -webkit-user-drag: none; user-select: none;
+        margin-bottom: 8px; /* 会話用の立ち絵を少し上へ持ち上げる (吹き出しとの間を広げる) */
         filter: drop-shadow(1.5px 0 0 #0e221b) drop-shadow(-1.5px 0 0 #0e221b)
                 drop-shadow(0 1.5px 0 #0e221b) drop-shadow(0 -1.5px 0 #0e221b);
       }
       /* Lv: 立ち絵の下の空きスペースへ。フォントは丸ゴシック太字に変更 */
+      /* margin-bottom で外周リング(4px)ぶん底を上げ、右のステータスカード下辺と揃える */
       .heroLv {
-        margin-top: 4px; align-self: center;
+        margin-top: 4px; margin-bottom: 4px; align-self: center;
         background: #d6457a; color: #fff;
         font-family: "MPLUSRounded1c", "Segoe UI", sans-serif; font-size: 13px; font-weight: 800;
         letter-spacing: 0.5px; padding: 1px 14px; border-radius: 0;
@@ -474,29 +477,32 @@
       .hStat { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
       .hStat .statK { color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
       .hStat .statV { color: #5a2233; font-weight: 800; }
+      /* タイトルバー(最上部の見出し): 派手なベタ塗りピンクから、titlebar.png 風の
+         クリーム地プレート＋ピンク枠＋濃ピンク文字へ。セクションラベルと同じ言語で統一し、
+         コントラストを確保して「見やすい・埋もれない」タイトルに。 */
       #invHeader,
       #ssHeader,
       #mwHeader,
       #fwHeader,
       #stHeader {
-        background: none;
-        border-style: solid;
-        border-width: 8px;
-        border-color: transparent;
-        border-image-source: url("../assets/ui/cbar.png");
-        border-image-slice: 4 fill;
-        border-image-width: 8px;
-        border-image-repeat: stretch;
-        image-rendering: pixelated;
+        background: linear-gradient(180deg, #fff6fb 0%, #ffdcec 100%);
+        border: 2px solid #dd6d9a;
+        border-radius: 999px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9),
+                    inset 0 0 0 1px rgba(255, 190, 216, 0.55),
+                    0 2px 5px rgba(90, 20, 50, 0.28);
+        image-rendering: auto;
         font-family: "Melonano", "MPLUSRounded1c", sans-serif;
-        color: #fff;
+        color: #b02e6e;
         font-weight: 800;
-        font-size: 23px;
+        font-size: 22px;
         letter-spacing: 2px;
-        text-shadow: 1px 1px 0 #a8316e;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
         margin-bottom: 8px;
       }
-      #invClose, #ssClose, #mwClose, #fwClose, #stClose { color: #fff; text-shadow: 1px 1px 0 #a8316e; }
+      /* ✕: インベントリのは別枠(パネル地の上)なので白のまま。他はクリーム地プレート内なので濃ピンクに */
+      #invClose { color: #fff; text-shadow: 1px 1px 0 #a8316e; }
+      #ssClose, #mwClose, #fwClose, #stClose { color: #c2477a; text-shadow: none; }
       .invRelease, #invToggle, #stageToggle, #settingsToggle, #loopToggle {
         background: none;
         border-style: solid;
@@ -584,9 +590,20 @@
       .slotThumb { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; pointer-events: none; position: relative; z-index: 1; }
       .slotBadge {
         position: absolute; right: -2px; bottom: -3px; padding: 0 3px; font-size: 11px; font-weight: 800;
-        font-family: "MPLUSRounded1c", sans-serif;
+        font-family: "MPLUSRounded1c", sans-serif; z-index: 4; /* サムネ(z1)より前へ: No.が奥に隠れないように */
         color: #fff; background: #ff5fa0; border: 1px solid #0e2a20; border-radius: 3px; text-shadow: none;
       }
+      /* ---- 仲間タブ: マスを大きくしてキャラグラを主役に。バッジは四隅にコンパクトに散らす ---- */
+      #invList.party { gap: 9px; }
+      #invList.party .invSlot { width: 64px; height: 64px; }
+      #invList.party .slotThumb { width: 46px; height: 46px; }
+      /* No.: 下辺中央の半透明ラベル (グラに被る面積を最小化) */
+      #invList.party .slotBadge {
+        right: 50%; bottom: -2px; transform: translateX(50%);
+        font-size: 10px; padding: 0 4px; background: rgba(20, 59, 44, 0.82); border-color: rgba(14, 42, 32, 0.9);
+      }
+      /* Lv: 左上、コンパクト。編成番号: 右上。復活/ロックは既存位置のまま */
+      #invList.party .slotTag { font-size: 10px; padding: 0 4px; }
       .slotTag { position: absolute; top: -4px; left: -3px; padding: 0 3px; font-size: 9px; font-weight: 800; border-radius: 3px; color: #fff; z-index: 3; }
       .slotTag.ready { background: #ffd24a; color: #5a3a00; }
       .slotTag.done { background: #6fe0a4; color: #0e3320; }
@@ -728,7 +745,8 @@
       #fwHeader { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; margin-bottom: 6px; }
       #fwClose { background: transparent; border: none; font-size: 15px; cursor: pointer; }
       #fwBody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 6px; padding: 2px 4px; }
-      .fwIntro { font-size: 12px; color: #ffb3d6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
+      /* 合成の計算式キャプション: 見出しではないのでプレート化せず、読みやすい色のまま1行で */
+      .fwIntro { font-size: 12px; color: #ffd0e6; font-family: "Melonano", "MPLUSRounded1c", sans-serif; white-space: nowrap; text-align: center; }
       .fwHint { font-size: 11px; color: #cfe9da; line-height: 1.6; text-align: center; padding: 8px 4px; }
       .fwRow {
         display: flex; align-items: center; gap: 6px; font-size: 12px;
@@ -737,16 +755,17 @@
       }
       .fwRow.ready { box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.7); }
       .fwDot { width: 12px; height: 12px; border-radius: 3px; box-shadow: 0 0 0 1px #0e2a20; flex: 0 0 auto; }
-      .fwName { min-width: 46px; color: #eafaf0; font-weight: 700; }
-      .fwCount { min-width: 56px; color: #cfe9da; }
-      .fwArrow { flex: 1; color: #9fd9c0; font-size: 11px; }
+      .fwName { min-width: 46px; color: #eafaf0; font-weight: 700; white-space: nowrap; }
+      .fwCount { min-width: 56px; color: #cfe9da; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .fwArrow { flex: 1; color: #9fd9c0; font-size: 11px; white-space: nowrap; }
       .fw-fuse { flex: 0 0 auto; }
       .fwResult { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; padding: 6px; background: rgba(255, 210, 74, 0.12); border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.5); }
       .fwResInfo { flex: 1; min-width: 0; }
-      .fwResName { font-weight: 800; font-size: 13px; }
+      .fwResName { font-weight: 800; font-size: 13px; overflow-wrap: anywhere; }
       .fwResSub { font-size: 10px; color: #cfe9da; margin-top: 1px; }
       .fwResStats { display: flex; flex-wrap: wrap; gap: 3px 6px; margin-top: 4px; }
-      .fwStat { font-size: 10px; font-weight: 700; color: #ffe9a8; background: rgba(0,0,0,0.28); border-radius: 4px; padding: 1px 5px; }
+      /* stat チップは折り返さない (数字が伸びても「物攻」と「+123」が分断されない) */
+      .fwStat { font-size: 10px; font-weight: 700; color: #ffe9a8; background: rgba(0,0,0,0.28); border-radius: 4px; padding: 1px 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
       /* 合成ウィンドウ下部の余白に飾る工房イラスト (下端に寄せ、文字/枠に被らない) */
       .fwArt {
         flex: 0 0 auto; margin-top: auto; width: 100%; height: 138px;
@@ -761,8 +780,20 @@
         width: 284px; height: min(540px, calc(100vh - 104px));
         box-sizing: border-box; display: none; flex-direction: column; z-index: 70;
       }
-      #ihClose { background: transparent; border: none; font-size: 15px; cursor: pointer; color: #fff; text-shadow: 1px 1px 0 #a8316e; }
+      #ihClose { background: transparent; border: none; font-size: 15px; cursor: pointer; color: #c2477a; text-shadow: none; }
       .ihSecLbl { font-size: 11px; color: #ffb3d6; font-weight: 700; margin: 4px 0 2px; }
+      /* ===== セクション見出し(項目枠)を「ラベル(タグ)」化 =====
+         背景に埋もれる素テキストを、淡いプレート＋濃ピンク文字＋左アクセントの
+         タグにして視認性を上げる。色は既存パレット準拠で、明るいプレートに濃色文字＝
+         暗いパネル上でも十分なコントラストを確保 (UIラベルの定石: 面で見せる/高コントラスト)。 */
+      .heroSec, .ihSecLbl {
+        display: inline-block; width: max-content; max-width: 100%; box-sizing: border-box;
+        margin: 4px 0 3px; padding: 2px 10px 2px 9px;
+        color: #a8316e; text-shadow: none; letter-spacing: 1px; font-weight: 800; line-height: 1.35;
+        background: linear-gradient(180deg, #fff2f8, #ffd3e6);
+        border-left: 3px solid #ff5fa0; border-radius: 5px;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.65), 0 1px 2px rgba(74, 10, 36, 0.35);
+      }
       .eqAction.sm { font-size: 10px; padding: 2px 6px; }
       .eqAction.big { width: 100%; margin-top: 6px; font-size: 12px; padding: 7px; }
       .ihBadge {
@@ -927,6 +958,7 @@
     <div id="game"></div>
     <script src="vendor/phaser.min.js"></script>
     <script src="effects.js"></script>
+    <script src="treasurefx.js"></script>
     <script src="scenery.js"></script>
     <script src="maps2/candyForest.js"></script>
     <script src="maps2/crystalCave.js"></script>
@@ -946,6 +978,7 @@
     <script src="game.js"></script>
     <script src="inventory.js"></script>
     <script src="stageselect.js"></script>
+    <script src="celebrate.js"></script>
     <script src="fusewindow.js"></script>
     <script src="inheritwindow.js"></script>
     <script src="confirmdialog.js"></script>

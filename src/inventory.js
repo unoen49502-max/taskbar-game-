@@ -30,12 +30,13 @@
   const MAIN_PORTRAIT_RATE = 0.7; // may_g がメイン立ち絵 (約70%で表示)
 
   // メニューを開くたびにキャラが言う一言 (吹き出し用)。ゆるくてかわいい配信者/魔法少女トーン。
+  // 改行は「\n」で区切りのいい位置に明示 (吹き出しは white-space:pre-line で描く)。
   const MAY_LINES = [
-    'きょうもがんばろー！', 'えらんでくれてありがとっ', 'つよくなってる…かも？',
-    'つぎのステージ、いこ！', 'そうびキラキラ〜✨', 'みんな、ついてきて！',
-    'カケラあつめよっ', 'わたし、がんばるね！', 'てきさん、まけないぞ',
-    'ふぁいとーっ！', 'ちょっと休憩する？', 'なかま、ふえたね♪',
-    'きょうの調子はどう？', 'いっしょにレベルアップ！',
+    'きょうもがんばろー！', 'えらんでくれて\nありがとっ', 'つよくなってる\n…かも？',
+    'つぎのステージ、\nいこ！', 'そうびキラキラ〜✨', 'みんな、\nついてきて！',
+    'カケラあつめよっ', 'わたし、\nがんばるね！', 'てきさん、\nまけないぞ',
+    'ふぁいとーっ！', 'ちょっと\n休憩する？', 'なかま、ふえたね♪',
+    'きょうの調子は\nどう？', 'いっしょに\nレベルアップ！',
   ];
 
   // Show a standing portrait on the menu's right edge (changes each open).
@@ -394,6 +395,7 @@
     // the tall world-map window (StageSelect owns that window).
     if (currentTab === 'stage') {
       listEl.classList.remove('grid');
+      listEl.classList.remove('party');
       // keep the menu open: the map window opens beside it (battle + menu on the
       // left, map on the right), so no close callback is passed
       if (global.StageSelect) global.StageSelect.renderItems(listEl);
@@ -401,6 +403,8 @@
     }
 
     listEl.classList.add('grid');
+    // 仲間タブは 1マスを大きく＝キャラグラを見やすく (バッジ配置も専用調整)
+    listEl.classList.toggle('party', currentTab === 'party');
     if (currentTab === 'dex') renderDex();
     else if (currentTab === 'party') renderParty();
     else renderInventory();

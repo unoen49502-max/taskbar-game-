@@ -60,7 +60,7 @@
     border-radius:7px; background:rgba(255,121,180,.14); box-shadow:inset 0 0 0 1px rgba(255,121,180,.4); }
   #mergewindow .mwHeroPic{ width:32px; height:32px; object-fit:contain; image-rendering:pixelated; flex:0 0 auto; }
   #mergewindow .mwHeroName{ flex:1; min-width:0; font-weight:800; color:#ffe7f2; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #mergewindow .mwHeroMeta{ flex:0 0 auto; font-size:11px; color:#9fd9c0; }
+  #mergewindow .mwHeroMeta{ flex:0 0 auto; font-size:11px; color:#9fd9c0; white-space:nowrap; }
   #mergewindow .mwLockBtn{ flex:0 0 auto; width:26px; height:26px; padding:0; line-height:1; font-size:13px;
     border:none; border-radius:5px; cursor:pointer; background:#2a5f45; color:#eafaf0; }
   #mergewindow .mwLockBtn.on{ background:#c2477a; }
@@ -82,7 +82,8 @@
   /* ゲインチップ */
   #mergewindow .mwGains{ display:flex; flex-wrap:wrap; gap:5px; justify-content:center; margin:2px 0 4px; }
   #mergewindow .mwGain{ font-size:12px; font-weight:800; color:#eafaf0; border-radius:6px; padding:2px 8px;
-    background:rgba(74,168,255,.18); box-shadow:inset 0 0 0 1px rgba(127,224,164,.5); }
+    background:rgba(74,168,255,.18); box-shadow:inset 0 0 0 1px rgba(127,224,164,.5);
+    white-space:nowrap; font-variant-numeric:tabular-nums; }
   #mergewindow .mwGain .gk{ color:#bfe0ff; font-size:10px; margin-right:3px; font-weight:700; }
   #mergewindow .mwGain .gv{ color:#7fe0a4; }
   /* 強化度ゲージ */
@@ -95,8 +96,8 @@
   #mergewindow .diffDown{ color:#ff8f9e; font-weight:700; }
   #mergewindow .mwDiffRow{ display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:2px 6px; font-size:11px; margin:1px 2px; }
   #mergewindow .mwDiffK{ color:#ffb3d6; font-family:"Melonano","MPLUSRounded1c",sans-serif; }
-  #mergewindow .mwDiffBA{ color:#cfe9da; font-variant-numeric:tabular-nums; text-align:right; }
-  #mergewindow .mwDiffV{ text-align:right; min-width:44px; }
+  #mergewindow .mwDiffBA{ color:#cfe9da; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+  #mergewindow .mwDiffV{ text-align:right; min-width:44px; white-space:nowrap; font-variant-numeric:tabular-nums; }
   /* 進化: from→to 横並び */
   #mergewindow .mwEvoFlow{ display:flex; align-items:center; justify-content:center; gap:8px; margin:4px 0 6px; }
   #mergewindow .mwEvoCard{ text-align:center; min-width:0; }
@@ -535,6 +536,17 @@
     if (res.ok && res.mode === 'evolve') {
       const toSp = C.speciesById(res.toId);
       msg = '✨ ' + (toSp ? toSp.name : res.toId) + ' に進化！ (Lv1・パッシブ/上乗せ継承)';
+      // 進化=上位種(=高個体)ができた瞬間。中央に「できた！」お祝い演出。
+      if (global.Celebrate) {
+        const rar = toSp ? (toSp.rarity || 1) : 1;
+        global.Celebrate.show({
+          tier: '★' + rar,
+          title: '✨ ' + (toSp ? toSp.name : res.toId) + ' に進化！',
+          subtitle: '高個体があらわれた！',
+          color: charRarityColor(rar),
+          thumb: toSp ? toSp.thumb : '',
+        });
+      }
     } else if (res.ok && res.mode === 'upgrade') {
       const parts = [];
       for (const k in (res.delta || {})) if (res.delta[k] > 0) parts.push((STAT_LBL[k] || k) + '+' + res.delta[k]);

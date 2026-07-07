@@ -12,7 +12,9 @@
   let panel = null;
   let listEl = null;
   let toggleBtn = null;
-  let currentTab = 'inv'; // 'inv' (items) | 'party' (仲間) | 'dex' (図鑑) | 'stage'
+  let currentTab = 'inv'; // 'inv' (items) | 'party' (仲間) | 'breed' (配合) | 'dex' (図鑑) | 'stage'
+  let breedA = null, breedB = null; // 配合タブ: 選択中の親2体 (uid)
+  let breedAllowed = false; // 直近プレビューの実行可否
   let equipSlot = null; // 装備タブで「スロット選択中」のスロット (weapon/armor/accessory)。null=一覧
   let convertMode = false; // 経験値変換モード (ON=タイルクリックで選択, OFF=クリックで装着)
   const convertSel = new Set(); // 個別変換で選択中の装備id
@@ -104,6 +106,7 @@
       '<div id="invTabs">' +
       '<button class="invTab" data-tab="inv">インベントリ</button>' +
       '<button class="invTab" data-tab="party">仲間</button>' +
+      '<button class="invTab" data-tab="breed">配合</button>' +
       '<button class="invTab" data-tab="dex">図鑑</button>' +
       '<button class="invTab" data-tab="stage">ステージ</button>' +
       '</div>' +
@@ -373,7 +376,9 @@
   }
 
   function thumb(sp, extra) {
-    return '<img class="slotThumb" src="' + sp.thumb + '" alt="" draggable="false"' + (extra || '') + '>';
+    // 色違い(hue)は元サムネに CSS filter:hue-rotate を掛けて表示 (戦闘は postFX と同方式)
+    const hue = sp && sp.hue ? ' style="filter:hue-rotate(' + sp.hue + 'deg) saturate(1.12)"' : '';
+    return '<img class="slotThumb" src="' + sp.thumb + '" alt="" draggable="false"' + hue + (extra || '') + '>';
   }
   function pad(html, count) {
     for (let i = count; i < GRID_MIN; i++) html += '<div class="invSlot empty"></div>';
@@ -389,7 +394,7 @@
     if (titleEl)
       titleEl.textContent =
         currentTab === 'dex' ? '図鑑' : currentTab === 'stage' ? 'ステージ'
-        : currentTab === 'party' ? '仲間' : 'インベントリ';
+        : currentTab === 'breed' ? '配合' : currentTab === 'party' ? '仲間' : 'インベントリ';
 
     // ステージ tab: an area picker. Choosing an area closes the menu and opens
     // the tall world-map window (StageSelect owns that window).
@@ -402,6 +407,11 @@
       return;
     }
 
+    if (currentTab === 'breed') { // 配合タブ: 2親配合の専用レイアウト (grid ではない)
+      listEl.classList.remove('grid'); listEl.classList.remove('party');
+      renderBreed();
+      return;
+    }
     listEl.classList.add('grid');
     // 仲間タブは 1マスを大きく＝キャラグラを見やすく (バッジ配置も専用調整)
     listEl.classList.toggle('party', currentTab === 'party');
@@ -812,8 +822,7 @@
     // パッシブ昇華・枠管理ウィンドウを開くツール行 (装備合成と同じ作りの別窓)。
     const tools = '<div class="invTools"><div class="toolRow">' +
       '<button class="eqAction" data-inhopen>✨ パッシブ パワーアップ・枠</button>' +
-      '<button class="eqAction" data-mergeopen>🧬 がったい・進化</button>' +
-      '<span class="toolLbl">右クリックでロック</span>' +
+      '<span class="toolLbl">配合は「配合」タブ ・ 右クリックでロック</span>' +
       '</div>' +
       tabSortHtml(PARTY_SORTS, partySort, 'partySortSel', 'partysortdir', partyDir) +
       '</div>';
@@ -861,6 +870,113 @@
         if (Collection.toggleLock) Collection.toggleLock(el.dataset.uid); // 右クリックでロック切替
         render();
       });
+    });
+  }
+
+  // 配合タブ用の色/系統名 (mergewindow と同系統の定義)
+  const BREED_RARITY_COLOR = { 1: '#c9d2da', 2: '#5fe06a', 3: '#4aa8ff', 4: '#b95fe0', 5: '#ffcf3a' };
+  const breedRarCol = (r) => BREED_RARITY_COLOR[Math.max(1, Math.min(5, r || 1))];
+  const BREED_FAM_JP = {
+    slime: 'スライム', beast: 'けもの', plant: 'しょくぶつ', spore: 'キノコ', insect: 'むし', undead: 'アンデッド',
+    sweets: 'スイーツ', golem: 'ゴーレム', aquatic: 'すいせい', crystal: 'クリスタル', eye: 'め', object: 'もの',
+    demon: 'あくま', ghost: 'ゴースト', dragon: 'ドラゴン', angel: 'てんし', bird: 'とり',
+  };
+  const breedFamJp = (f) => BREED_FAM_JP[f] || f || '—';
+
+  // 配合(DQMライク2親配合)タブ。2親を選ぶ→判定プレビュー→実行。素材プールから交互にセット。
+  function renderBreed() {
+    const C = Collection;
+    const list = C.individualsSorted ? C.individualsSorted() : [];
+    if (!list.length) {
+      listEl.innerHTML = '<div class="invEmpty">まだ仲間がいません。<br>図鑑でカケラを集めて仲間にしよう。</div>';
+      return;
+    }
+    if (breedA && !C.indByUid(breedA)) breedA = null;
+    if (breedB && !C.indByUid(breedB)) breedB = null;
+
+    const slotHtml = (uid, slot) => {
+      if (!uid) return '<div class="breedSlot empty"><span class="breedSlotLbl">親' + slot + '</span><span class="breedPlus">＋</span></div>';
+      const ind = C.indByUid(uid); const sp = C.speciesById(ind.speciesId);
+      return '<div class="breedSlot" data-bclear="' + uid + '" title="クリックで外す">' + thumb(sp) +
+        '<span class="breedSlotName">' + (sp ? sp.name : uid) + '</span>' +
+        '<span class="slotTag done">Lv' + ind.level + (ind.plus ? ' +' + ind.plus : '') + '</span></div>';
+    };
+
+    let preview;
+    breedAllowed = false;
+    if (breedA && breedB) {
+      const pv = C.breedPreview(breedA, breedB);
+      if (!pv.ok) {
+        preview = '<div class="breedMsg warn">' + pv.reason + '</div>';
+      } else {
+        const KIND = { special: '✨ 特殊配合', tierup: '⬆ 1位上げ', plus: '＋ランク上昇', lateral: '⇄ 横ブレンド' };
+        const kindCls = pv.rankUp ? (pv.kind === 'special' ? 'spc' : 'up') : 'lat';
+        const toName = (pv.to.name || '') + (pv.kind === 'plus' ? ' +' + pv.plus : '');
+        breedAllowed = pv.allowed;
+        preview = '<div class="breedResult">' +
+          '<div class="breedBadge ' + kindCls + '">' + (KIND[pv.kind] || '') + '</div>' +
+          '<div class="breedChild">' + thumb(pv.to) +
+            '<div class="breedChildInfo">' +
+              '<div class="breedChildName" style="color:' + breedRarCol(pv.to.rarity) + '">' + toName + '</div>' +
+              '<div class="breedChildSub"><span style="color:' + breedRarCol(pv.to.rarity) + '">★' + pv.to.rarity + '</span> ・ ' + breedFamJp(pv.to.family) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="breedNote">継承: パッシブ統合／個体値・上乗せは良い方／Lv1リセット</div>' +
+          (pv.allowed ? '' : '<div class="breedMsg warn">' + pv.reason + '</div>') +
+        '</div>';
+      }
+    } else {
+      preview = '<div class="breedHint">親を2体えらぶと結果が出ます。<br>“適応する組み合わせ”なら低レアでも1位上げ。<br>ランクUP配合は両親Lv10以上が必要。</div>';
+    }
+
+    let pool = '';
+    for (const ind of list) {
+      const sp = C.speciesById(ind.speciesId); if (!sp) continue;
+      const elig = C.breedEligible ? C.breedEligible(ind.uid) : true;
+      const sel = ind.uid === breedA ? ' selA' : ind.uid === breedB ? ' selB' : '';
+      const cls = 'invSlot' + (elig ? '' : ' cooling') + sel;
+      const lvTag = '<span class="slotTag done">Lv' + ind.level + (ind.plus ? '+' + ind.plus : '') + '</span>';
+      const lockTag = C.isLocked && C.isLocked(ind.uid) ? '<span class="slotTag lock">🔒</span>' : '';
+      const depTag = C.isDeployedUid(ind.uid) ? '<span class="slotTag party">編</span>' : '';
+      const selMark = sel ? '<span class="breedSelMark">' + (sel === ' selA' ? 'A' : 'B') + '</span>' : '';
+      pool += '<div class="' + cls + '" data-bpick="' + ind.uid + '">' + thumb(sp) + lvTag + lockTag + depTag + selMark + '</div>';
+    }
+
+    const goDis = !(breedA && breedB && breedAllowed);
+    listEl.innerHTML =
+      '<div class="breedWrap">' +
+        '<div class="breedParents">' + slotHtml(breedA, 'A') + '<div class="breedX">×</div>' + slotHtml(breedB, 'B') + '</div>' +
+        '<div class="breedPreview">' + preview + '</div>' +
+        '<button class="eqAction big breedGo" data-breedgo' + (goDis ? ' disabled' : '') + '>🧬 配合する</button>' +
+        '<div class="ihSecLbl">素材プール (ロック中・編成中は選べません)</div>' +
+        '<div class="breedPool grid">' + pool + '</div>' +
+      '</div>';
+
+    listEl.querySelectorAll('[data-bpick]').forEach((el) => el.addEventListener('click', () => {
+      const uid = el.dataset.bpick;
+      if (C.breedEligible && !C.breedEligible(uid)) return;
+      if (uid === breedA) breedA = null;
+      else if (uid === breedB) breedB = null;
+      else if (!breedA) breedA = uid;
+      else if (!breedB) breedB = uid;
+      else { breedA = breedB; breedB = uid; } // 2枠埋まっていれば古い方を押し出す
+      render();
+    }));
+    listEl.querySelectorAll('[data-bclear]').forEach((el) => el.addEventListener('click', () => {
+      const u = el.dataset.bclear; if (u === breedA) breedA = null; else if (u === breedB) breedB = null; render();
+    }));
+    const go = listEl.querySelector('[data-breedgo]');
+    if (go && !goDis) go.addEventListener('click', () => {
+      const res = C.breedExecute(breedA, breedB);
+      if (res && res.ok) {
+        const sp = C.speciesById(res.toId);
+        breedA = null; breedB = null;
+        if (global.Celebrate) global.Celebrate.show({
+          tier: sp ? '★' + sp.rarity : '', title: '✨ ' + (sp ? sp.name : res.toId) + (res.plus ? ' +' + res.plus : '') + ' 誕生！',
+          subtitle: '配合成功！', color: breedRarCol(sp ? sp.rarity : 1), thumb: sp ? sp.thumb : '',
+        });
+      }
+      render();
     });
   }
 

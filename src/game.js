@@ -386,6 +386,35 @@ const ENEMY_POOLS = [
 ];
 // スライム系統(黒/緑/クリスタル/白/ほのお/サンダー) ＋ メイ友(無印/青/紫/赤) は全マップに出現
 const UNIVERSAL = ['accmarl', 'slimeg', 'slimec', 'gearorb', 'fireorb', 'boltorb', 'crow_black', 'crow_blue', 'crow_purple', 'crow_red'];
+// 色違い(色相シフト)による数増し: 元スプライトを流用し hue だけ変えた別種族(独自の名前/系統/レア)。
+// レアの穴埋め(配合の1段化)＋図鑑を厚く。通常入手(欠片/玉)も可=下でベースの出現プールに追加。
+const RECOLORS = [
+  { id: 'koakuma_g', base: 'koakuma', hue: 135, family: 'demon', rarity: 2, name: 'みどりあくま' },   // demon r2 穴埋め
+  { id: 'akadevi_b', base: 'akadevi', hue: 205, family: 'demon', rarity: 2, name: 'あおデビル' },
+  { id: 'slimeg_b', base: 'slimeg', hue: 100, family: 'slime', rarity: 2, name: 'あおスライム' },
+  { id: 'slimeg_v', base: 'slimeg', hue: 165, family: 'slime', rarity: 2, name: 'むらさきスライム' },
+  { id: 'babydragon_b', base: 'babydragon', hue: 105, family: 'dragon', rarity: 2, name: 'あおこりゅう' },
+  { id: 'donutmon_p', base: 'donutmon', hue: 300, family: 'sweets', rarity: 2, name: 'ベリードーナツ' },
+  { id: 'cactus_r', base: 'cactus', hue: 300, family: 'plant', rarity: 2, name: 'あかサボテン' },
+  { id: 'beholder_v', base: 'beholder', hue: 265, family: 'eye', rarity: 3, name: 'まがんのめだま' },
+  { id: 'harpy_g', base: 'harpy', hue: 130, family: 'beast', rarity: 3, name: 'みどりハーピー' },
+  { id: 'cupcake_b', base: 'cupcake', hue: 210, family: 'sweets', rarity: 2, name: 'ミントカップケーキ' },
+];
+for (const rc of RECOLORS) {
+  const b = SPRITES[rc.base];
+  if (!b) continue;
+  SPRITES[rc.id] = Object.assign({}, b, { displayName: rc.name, hue: rc.hue, recolorOf: rc.base }); // key=元(texture/anims共有)
+  if (window.Collection && window.Collection.registerSpecies) {
+    window.Collection.registerSpecies(Object.assign({}, SPECIES_TAGS[rc.base] || {}, {
+      id: rc.id, name: rc.name, sprite: rc.base, rarity: rc.rarity, family: rc.family,
+      shardsNeeded: SHARDS_BASE + rc.rarity * SHARDS_PER_RARITY,
+      thumb: '../assets/thumbs/' + rc.base + '.png', hue: rc.hue, // 元サムネ＋メニュー側でhue-rotate
+    }));
+  }
+  let placed = false; // 通常入手: ベースが居るプールへ (無ければ全マップ=UNIVERSAL)
+  for (const pool of ENEMY_POOLS) if (pool.indexOf(rc.base) >= 0) { pool.push(rc.id); placed = true; break; }
+  if (!placed) UNIVERSAL.push(rc.id);
+}
 // 各マップで出やすい(色が合う)ユニバーサル敵。出現時に重み付け加算される
 const AFFINITY = [
   ['slimeg', 'crow_black'], // 0 花畑
@@ -970,6 +999,7 @@ class BattleScene extends Phaser.Scene {
   preload() {
     // Load each strip as a spritesheet sliced into frameW x frameH cells.
     for (const cfg of Object.values(SPRITES)) {
+      if (cfg.recolorOf) continue; // 色違いは元スプライト(同key)を共有=二重ロード不要
       for (const [name, a] of Object.entries(cfg.anims)) {
         this.load.spritesheet(cfg.key + '_' + name + '_tex', a.file, {
           frameWidth: cfg.frameW,
@@ -1525,6 +1555,7 @@ class BattleScene extends Phaser.Scene {
   // non-existent frame.
   buildAnims() {
     for (const cfg of Object.values(SPRITES)) {
+      if (cfg.recolorOf) continue; // 色違いは元スプライトのanimsを共有
       for (const [name, a] of Object.entries(cfg.anims)) {
         const texKey = cfg.key + '_' + name + '_tex';
         const animKey = cfg.key + '_' + name;
@@ -1581,6 +1612,8 @@ class BattleScene extends Phaser.Scene {
       .setScale(scale)
       .setDepth(d);
     sprite.play(cfg.key + '_idle');
+    // 色違い: 色相シフト (WebGL postFX)。元スプライトを流用してhueだけ変える。
+    if (cfg.hue && sprite.postFX && sprite.postFX.addColorMatrix) sprite.postFX.addColorMatrix().hue(cfg.hue);
 
     const unit = {
       outline,

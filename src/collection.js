@@ -128,6 +128,7 @@
       fleeing: !!spec.fleeing, // 一定時間で逃走する
       noDirectAttack: !!spec.noDirectAttack, // 直接攻撃せず後方に陣取る
       thumb: spec.thumb || '../assets/thumbs/' + spec.id + '.png',
+      hue: spec.hue || 0, // 色違い(色相シフト角)。0=元色。メニューはCSS filter/戦闘はpostFXで反映
       desc: spec.desc || '',
     });
     if (!(spec.id in shards)) shards[spec.id] = 0;
@@ -169,6 +170,7 @@
       skillStage: 1,
       passives: rollPassives(sp && sp.box, rarity), // 系統親和×レアリティで付与 (8-e)
       bonus: {}, // 合体(ステ上乗せ強化)で得た恒久ステ加算 (9-d)。statKeys のみ
+      plus: 0, // 配合の位(プラス値)。同種配合で+1、ステにボーナス
       locked: false, // お気に入りロック (継承素材から保護)
     };
   }
@@ -859,6 +861,128 @@
     return result;
   }
 
+  // === 配合 (breeding) — DQMライク2親配合 =====================================
+  // 2親→1子。優先順: ①特殊配合(種名指し) ②同種→+ランク ③適応(相性)→1位上げ ④適応外→同位ブレンド。
+  // 「ランクが上がる配合(結果が親より上位=レア↑ or +値↑)」は両親ともLv10以上が必須。
+  const BREED = {
+    rankUpMinLevel: 10, // ランクUP配合の両親Lv下限
+    plusFrac: 0.06,     // +1あたりの恒久ステ上乗せ率(素ステ比)
+  };
+  // 特殊配合(順不同): 頂点/王モンスターの確定レシピ。
+  const BREED_SPECIAL = [
+    { a: 'archangel', b: 'archdemon', to: 'datten' },   // 聖×魔=堕天
+    { a: 'archangel', b: 'unicorn', to: 'seraphim' },   // 聖獣
+    { a: 'dragon_new', b: 'archdemon', to: 'yamidra' }, // 竜×魔=闇竜
+    { a: 'dragon_new', b: 'oldone', to: 'hydra' },      // 竜×水=氷竜
+    { a: 'archdemon', b: 'darkknight', to: 'demonlord' },
+    { a: 'diamondgolem', b: 'rockgolem', to: 'titan' },
+    { a: 'lich', b: 'tentacle', to: 'oldone' },
+    { a: 'necromancer', b: 'bat', to: 'vampire' },
+    { a: 'minotaur', b: 'koakuma', to: 'cerberus' },
+  ];
+  // 相性クラスタ: 同クラスタを共有する異系統は「適応」=1位上げ可。slimeは触媒(任意に適応)。
+  const BREED_CLUSTERS = {
+    dragon: ['ryu'], beast: ['ryu', 'mori'], aquatic: ['ryu', 'mizu'],
+    demon: ['yami'], undead: ['yami'], ghost: ['yami'], eye: ['yami'],
+    angel: ['sei'], crystal: ['sei', 'chi'],
+    golem: ['chi'], object: ['chi'],
+    plant: ['mori', 'mizu'], spore: ['mori', 'mizu'], insect: ['mori'],
+    sweets: ['amami'], slime: ['amami'], bird: ['sora'],
+  };
+  function familiesCompatible(fa, fb) {
+    if (!fa || !fb) return false;
+    if (fa === fb) return true;
+    if (fa === 'slime' || fb === 'slime') return true; // 触媒
+    const ca = BREED_CLUSTERS[fa] || [], cb = BREED_CLUSTERS[fb] || [];
+    return ca.some((c) => cb.indexOf(c) >= 0);
+  }
+  // family の rarity 帯の species id を1つ選ぶ。exactが無ければ tier-up は上へ、通常は下へフォールバック。
+  function pickFamilySpecies(family, rarity, opts) {
+    const o = opts || {}; const ex = new Set(o.exclude || []);
+    const at = (r) => SPECIES.filter((s) => s.family === family && (s.rarity || 1) === r && !ex.has(s.id));
+    let c = at(rarity);
+    if (!c.length && o.up) for (let r = rarity + 1; r <= 5 && !c.length; r++) c = at(r);
+    if (!c.length && !o.up) for (let r = rarity - 1; r >= 1 && !c.length; r--) c = at(r);
+    return c.length ? c[Math.floor(Math.random() * c.length)].id : null;
+  }
+  // 2親のパッシブを統合 (family重複は高tier優先)。
+  function breedPassivePool(pa, pb) {
+    const map = {};
+    for (const p of (pa || []).concat(pb || [])) {
+      if (!p || !p.family) continue;
+      if (!map[p.family] || (p.tier || 1) > map[p.family].tier) map[p.family] = { family: p.family, tier: p.tier || 1, equipped: false };
+    }
+    return Object.keys(map).map((k) => map[k]);
+  }
+  // 配合の判定 (種族/種別/+値/ランクUP有無)。UIの breedPreview から使う。
+  function breedPlan(A, B) {
+    const spA = speciesById(A.speciesId), spB = speciesById(B.speciesId);
+    if (!spA || !spB) return null;
+    const rA = spA.rarity || 1, rB = spB.rarity || 1;
+    const hiSp = rA >= rB ? spA : spB, hiR = Math.max(rA, rB);
+    const spc = BREED_SPECIAL.find((r) => (r.a === spA.id && r.b === spB.id) || (r.a === spB.id && r.b === spA.id));
+    if (spc && speciesById(spc.to)) return { kind: 'special', toId: spc.to, rankUp: true, plus: 0 };
+    if (spA.id === spB.id) return { kind: 'plus', toId: spA.id, rankUp: true, plus: Math.max(A.plus || 0, B.plus || 0) + 1 };
+    if (familiesCompatible(spA.family, spB.family)) {
+      const childFam = spA.family === 'slime' ? spB.family : spB.family === 'slime' ? spA.family : hiSp.family;
+      const targetR = Math.min(5, hiR + 1);
+      let toId = null;
+      if (spA.family === spB.family) { const e = EVO_TREE[hiSp.id]; if (e && e.to && speciesById(e.to)) toId = e.to; }
+      if (!toId) toId = pickFamilySpecies(childFam, targetR, { up: true, exclude: [spA.id, spB.id] });
+      if (toId && (speciesById(toId).rarity || 1) > hiR) return { kind: 'tierup', toId, rankUp: true, plus: 0 };
+      // 上位が見つからない → 横ブレンドへ
+    }
+    const latId = pickFamilySpecies(hiSp.family, hiR, { exclude: [spA.id, spB.id] }) || hiSp.id;
+    return { kind: 'lateral', toId: latId, rankUp: false, plus: 0 };
+  }
+  function breedEligible(uid) {
+    const i = indByUid(uid);
+    return !!i && !i.locked && deployed.indexOf(uid) < 0;
+  }
+  function breedPreview(uidA, uidB) {
+    const A = indByUid(uidA), B = indByUid(uidB);
+    if (!A || !B) return { ok: false, reason: '親を2体えらんでください' };
+    if (A.uid === B.uid) return { ok: false, reason: 'べつべつの2体をえらんでください' };
+    if (A.locked || B.locked) return { ok: false, reason: 'ロック中は配合できません' };
+    if (deployed.indexOf(A.uid) >= 0 || deployed.indexOf(B.uid) >= 0) return { ok: false, reason: '編成中は配合できません' };
+    const plan = breedPlan(A, B);
+    const toSp = plan && speciesById(plan.toId);
+    if (!toSp) return { ok: false, reason: '配合先がありません' };
+    const lvOk = !plan.rankUp || ((A.level || 1) >= BREED.rankUpMinLevel && (B.level || 1) >= BREED.rankUpMinLevel);
+    return {
+      ok: true, kind: plan.kind, rankUp: plan.rankUp, plus: plan.plus || 0,
+      from: [spA_(A), spA_(B)], to: toSp,
+      levelNeed: BREED.rankUpMinLevel, levelOk: lvOk,
+      allowed: lvOk, reason: lvOk ? '' : ('ランクUPは両親Lv' + BREED.rankUpMinLevel + '以上'),
+    };
+  }
+  const spA_ = (ind) => speciesById(ind.speciesId);
+  function makeChild(toId, A, B, plus) {
+    const child = makeIndividual(toId);
+    const iv = {};
+    for (const k of ['hp', 'atk', 'def', 'spd']) iv[k] = Math.max((A.ivs && A.ivs[k]) || 0, (B.ivs && B.ivs[k]) || 0); // 個体値は両親の良い方
+    child.ivs = iv; child.rank = rankFromIvs(iv);
+    child.passives = normalizePassives(breedPassivePool(A.passives, B.passives)); // 両親のパッシブ統合
+    const bonus = {};
+    for (const k of MERGE.statKeys) bonus[k] = Math.max((A.bonus && A.bonus[k]) || 0, (B.bonus && B.bonus[k]) || 0); // 上乗せは良い方を継承
+    child.plus = plus || 0;
+    if (child.plus > 0) { const base = baseStatsOf(child); for (const k of MERGE.statKeys) bonus[k] = (bonus[k] || 0) + Math.round((base[k] || 0) * BREED.plusFrac * child.plus); }
+    child.bonus = bonus; child.level = 1; child.xp = 0;
+    return child;
+  }
+  // 配合実行: 2親を消費して子を生成。図鑑にも反映。
+  function breedExecute(uidA, uidB) {
+    const pv = breedPreview(uidA, uidB);
+    if (!pv.ok || !pv.allowed) return { ok: false, reason: pv.reason || '配合できません' };
+    const A = indByUid(uidA), B = indByUid(uidB);
+    const child = makeChild(pv.to.id, A, B, pv.plus);
+    for (const uid of [uidA, uidB]) { const k = individuals.findIndex((i) => i.uid === uid); if (k >= 0) individuals.splice(k, 1); }
+    individuals.push(child);
+    seen[child.speciesId] = true; released[child.speciesId] = true; if (!(child.speciesId in shards)) shards[child.speciesId] = 0;
+    emit();
+    return { ok: true, kind: pv.kind, toId: child.speciesId, plus: child.plus, uid: child.uid };
+  }
+
   // === acquired state =========================================================
   const DROP = { rate: 1.0, amount: 1 }; // 欠片ドロップ率/量 (装備の Equipment.DROP とは別物)
   // 欠片ドロップ率はレア度が高いほど低い (高レアの仲間ほど集めにくい)。index=rarity。
@@ -1109,6 +1233,11 @@
     mergeMaterialList, // 素材候補(主体以外・ロック外・編成外)の一覧 (UI)
     mergePreview, // 投入の組み合わせで 進化/強化 を事前判定 (UI)
     mergeExecute, // 合体実行 (進化 or 強化 ＋ 素材消費)
+    // 配合 (DQMライク2親配合)
+    BREED, // 配合の調整値 (rankUpMinLevel=10 / plusFrac)
+    breedPreview, // 2親→子 の事前判定 (種族/種別/+値/Lv条件)
+    breedExecute, // 配合実行 (2親消費 → 子生成)
+    breedEligible, // 親に選べるか (非ロック・非編成)
     passiveBonus, // パッシブ配列 → ステ加算/メカニクス係数の合算 (プレイヤー側でも使う)
     countEquipped, // 個体の採用中パッシブ数
     grantPassive, // 付与: プールに1個追加 (空き枠なら採用)

@@ -863,7 +863,8 @@
   const DROP = { rate: 1.0, amount: 1 }; // 欠片ドロップ率/量 (装備の Equipment.DROP とは別物)
   // 欠片ドロップ率はレア度が高いほど低い (高レアの仲間ほど集めにくい)。index=rarity。
   // 必要数(shardsNeeded)も高レアほど多いので、二重に「高レアは希少」となる。
-  const SHARD_RATE = [1.0, 1.0, 0.68, 0.46, 0.30, 0.20, 0.13];
+  // 溜まり過ぎ防止で全体を約半分に抑制 (コモンの毎回確定を廃止)。逓減カーブの形は維持。
+  const SHARD_RATE = [0.5, 0.5, 0.34, 0.23, 0.15, 0.10, 0.07];
   function shardDropRate(rarity) {
     const r = Math.max(1, rarity || 1);
     if (r < SHARD_RATE.length) return SHARD_RATE[r];

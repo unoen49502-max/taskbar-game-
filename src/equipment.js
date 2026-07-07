@@ -21,7 +21,7 @@
     common: '#d8d8d8', magical: '#5fe06a', rare: '#4aa8ff', epic: '#b95fe0', legendary: '#ffcf3a', mythic: '#ff4d6d',
   };
 
-  const DROP = { rate: 0.35 }; // 装備ドロップ率 (確認しやすいよう高め。後で下げる)。※欠片の Collection.DROP とは別物
+  const DROP = { rate: 0.15 }; // 装備ドロップ率 (約7体に1個。欠片と同じ約2倍カットで整合)。※欠片の Collection.DROP とは別物
   // ドロップ時のレアリティ抽選の重み (高レアほど低確率)。mythic=0=通常抽選には出ない(ボス固有ドロップ専用)。
   const RARITY_WEIGHT = { common: 60, magical: 25, rare: 10, epic: 4, legendary: 1, mythic: 0 };
 

@@ -59,7 +59,7 @@
 |---|---|---|
 | `DROP`(collection) [外] | collection.js:799 | 欠片ドロップ率/量 ※equipment の同名 `DROP` と別物(注記済み) |
 | `ORB_RATE` [外] | collection.js:800 | 玉ドロップ率(0.004) |
-| `DROP`(equipment) [外] | equipment.js:22 | 装備ドロップ率(0.35) |
+| `DROP`(equipment) [外] | equipment.js:22 | 装備ドロップ率(0.15) |
 | `RARE_CROW` [外] | game.js:398 | 金銀メイ友の出現率(0.006/0.015) |
 | `BONUS` / `MEIYU_HOME_SCALE` [外] | game.js:401 / :404 | ボーナス敵挙動 |
 | `OFFLINE` [外] | game.js:455 | オフライン精算(上限8h他) |

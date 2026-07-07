@@ -1,0 +1,20 @@
+const { app, BrowserWindow, ipcMain } = require('electron');
+const path=require('path'), fs=require('fs');
+const SRC='src', OUT=process.env.SHOT_OUT||path.join(__dirname,'_out');
+fs.mkdirSync(OUT,{recursive:true});
+['tbh:set-ignore','tbh:drag-start','tbh:drag-move','tbh:drag-end','tbh:set-width','tbh:quit','tbh:save'].forEach(c=>ipcMain.on(c,()=>{}));
+ipcMain.on('tbh:save-sync',e=>e.returnValue=true); ipcMain.on('tbh:load-sync',e=>e.returnValue=null); ipcMain.on('tbh:reset-save',e=>e.returnValue=true);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+app.whenReady().then(async()=>{
+  const w=new BrowserWindow({width:700,height:460,show:true,backgroundColor:'#20141c',webPreferences:{preload:path.resolve(SRC,'preload.js'),contextIsolation:true,backgroundThrottling:false}});
+  const errs=[]; w.webContents.on('console-message',(e,l,m)=>{ if(l>=2&&!/Security/.test(m)) errs.push(m); });
+  await w.loadFile(path.resolve(SRC,'index.html')); await sleep(2000);
+  const cr=await w.webContents.executeJavaScript("(function(){var c=document.querySelector('#game canvas');var r=c.getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:r.height};})()");
+  const info=await w.webContents.executeJavaScript("(function(){var g=window.TBHGame; g.spawnMirrorBoss(); var b=g.boss; return {hp:b&&b.maxHp, atk:b&&b.atk, def:b&&b.def, mirror:!!(b&&b.isMirror), postfx:!!(b&&b.sprite&&b.sprite.postFX)};})()");
+  console.log('MIRROR', JSON.stringify(info));
+  const shot=async(name,ms)=>{ await sleep(ms); const rect={x:Math.round(cr.l),y:Math.max(0,Math.round(cr.t)-24),width:Math.round(cr.w),height:Math.round(cr.h)+30}; fs.writeFileSync(path.join(OUT,name+'.png'),(await w.webContents.capturePage(rect)).toPNG()); console.log('SHOT',name); };
+  await shot('mirror_a', 350);
+  await shot('mirror_b', 500);
+  console.log('ERRS',JSON.stringify(errs.slice(0,6))); app.quit();
+});
+app.on('window-all-closed',()=>app.quit());

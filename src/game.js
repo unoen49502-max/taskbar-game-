@@ -714,8 +714,14 @@ const BOSS = {
   auraColor: 0xff3355, // 強調用のアウトライン色 (ボスと分かる縁取り)
   auraAlpha: 0.5,
 };
-// 地域(バイオーム)ごとのボスのベース敵を手動指定したい場合はここに id を入れる
-// (未指定なら ENEMY_POOLS[bi] 中の最高レアを自動選択)。
+// 周回ラストボス「うつし身」= 主人公(hagumay)の色反転クローン。1周の最終ステージ(=STAGE.total)に出現し、
+// その時点のメインキャラ実効ステ(装備/パッシブ/Lv込み)を mul 倍にした性能。ソロでは詰み=育てた仲間で削り切る設計。
+const MIRROR_BOSS = {
+  mul: 1.5, // 主要ステ(HP/物攻/魔攻/物防/魔防)の倍率。攻速/クリは主人公と同値(忠実な1.5倍ミラー)
+  name: 'うつし身のメイ', // ボスバー/バナー表示名
+  auraColor: 0x8a4fff, auraAlpha: 0.9, // 反転の主張(紫のアウラ)
+  reward: true, // 撃破時に特別報酬(格上装備の確定ドロップ)
+};
 const BOSS_OVERRIDE = {};
 
 // 固有技(skillType)ごとの攻撃挙動。range=立ち距離(小=前/大=後ろ), cdMul=攻撃間隔倍率。
@@ -2294,6 +2300,7 @@ class BattleScene extends Phaser.Scene {
   // skillType はベースを継承)。サイズは1.5倍だが窓の高さに収まるようクランプする。
   spawnBoss() {
     this.clearEnemies(); // 残った雑魚は退場させ、ボスに集中させる
+    if (this.stage === STAGE.total) { this.spawnMirrorBoss(); return; } // 周回ラスト=反転ミラー
     const id = this.bossBaseId(this.mapIndex);
     const cfg = SPRITES[id] || SPRITES.accmarl;
     if (window.Collection && window.Collection.markSeen) window.Collection.markSeen(id);
@@ -2340,6 +2347,61 @@ class BattleScene extends Phaser.Scene {
     this.enemies.push(e);
     this.showBossBar(cfg.displayName || id);
     this.showBanner('BOSS ' + (cfg.displayName || id));
+  }
+
+  // 周回ラストボス「うつし身」: 主人公(hagumay)の色反転クローン。実効ステ(装備/パッシブ/Lv込み)×mul、
+  // 攻速/クリは主人公と同値。ソロでは主人公を上回れない=育てた仲間のDPSで削り切る前提。
+  spawnMirrorBoss() {
+    const cfg = SPRITES.hagumay;
+    const p = this.player, m = MIRROR_BOSS.mul;
+    const stats = {
+      maxHp: Math.max(1, Math.round(p.maxHp * m)),
+      atk: Math.max(1, Math.round(p.atk * m)),
+      def: Math.round(p.def * m),
+      magic: Math.max(1, Math.round(p.magic * m)),
+      magicRes: Math.round(p.magicRes * m),
+      critRate: p.critRate, critDmg: p.critDmg,
+      cooldown: p.baseInterval || p.interval || 1, // 攻速は主人公と同値
+    };
+    const desired = cfg.scale * BOSS.scale;
+    const maxByHeight = (SPRITE_BASELINE_Y - BOSS.topMargin) / cfg.headHeight;
+    const scaleMul = Math.min(desired, maxByHeight) / cfg.scale;
+    const e = this.makeUnit({
+      worldX: this.viewAnchorX() + SPAWN.aheadMin,
+      speed: MOVE.ENEMY_SPEED, stats, sprite: cfg, facing: -1,
+      attackRange: PLAYER_RANGE + 12, scaleMul, depth: DEPTH.boss,
+    });
+    e.speciesId = 'hagumay'; e.isBoss = true; e.isMirror = true;
+    this.applySkill(e, 'hagumay', cfg); // hagumayは種族データ無し→既定スキル(物理近接)
+    e.attackRange = (cfg.range || MOVE.ATTACK_RANGE) + 12;
+    e.interval = e.baseInterval; e.cooldownMax = e.interval; e.cooldown = e.interval * 0.6; // 攻速=主人公
+    e.hitFx = PLAYER_HIT;
+    // 色反転: WebGL postFX(カラーマトリクス negative)で本物の反転。無ければ暗色シルエットにフォールバック。
+    if (e.sprite && e.sprite.postFX && e.sprite.postFX.addColorMatrix) {
+      e.sprite.postFX.addColorMatrix().negative();
+    } else if (e.sprite && e.sprite.setTintFill) {
+      e.sprite.setTintFill(0x223047);
+    }
+    for (const s of e.outline) s.setTintFill(MIRROR_BOSS.auraColor).setAlpha(MIRROR_BOSS.auraAlpha);
+    const b = e.bars;
+    [b.hpBg, b.hpFill, b.cdBg, b.cdFill].forEach((r) => r.setVisible(false));
+    this.boss = e;
+    this.enemies.push(e);
+    this.showBossBar(MIRROR_BOSS.name);
+    this.showBanner('★ ' + MIRROR_BOSS.name + ' ★');
+  }
+
+  // 周回ラストボス撃破の特別報酬: 格上装備を確定ドロップ(宝箱演出つき)。
+  grantMirrorReward(x, y, victim) {
+    const E = window.Equipment;
+    this.spawnBonusPopup(x, y - 30, '★ 周回突破ボーナス ★', '#c9a0ff');
+    if (E && E.dropFromGold) {
+      const drops = E.dropFromGold({
+        dropStats: { atk: victim.atk, def: victim.def, magic: victim.magic, magicRes: victim.magicRes, hp: victim.maxHp },
+        stage: this.dropIlvl(),
+      });
+      if (drops && drops.length) this.spawnEquipChest(x, y - 12, drops);
+    }
   }
 
   // --- boss HP bar (画面上部に固定した専用の太いバー) ---
@@ -3779,6 +3841,7 @@ class BattleScene extends Phaser.Scene {
             this.spawnEquipChest(dropX, dropY - 12, uniq);
           }
         }
+        if (victim.isMirror && MIRROR_BOSS.reward) this.grantMirrorReward(dropX, dropY, victim); // 周回突破の特別報酬
       }
       this.destroyUnit(victim);
       this.enemies.splice(ei, 1);

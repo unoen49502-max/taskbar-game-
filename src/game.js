@@ -722,6 +722,15 @@ const MIRROR_BOSS = {
   auraColor: 0x8a4fff, auraAlpha: 0.9, // 反転の主張(紫のアウラ)
   reward: true, // 撃破時に特別報酬(格上装備の確定ドロップ)
 };
+// ボス戦: ボスと同系統(family)の雑魚を継続的に湧かせ、「単騎への袋叩き」を緩和(ボスに供回りを付ける)。
+// お供は通常雑魚より少し弱め=足止め/削り役。ミラー(family無し)はバイオームの雑魚をお供に。
+const BOSS_ADDS = {
+  enabled: true,
+  intervalMs: 2600, // お供の湧き間隔
+  maxAlive: 4,      // 同時に出るお供の上限(ボス除く)
+  perSpawn: 1,      // 1回に湧く数
+  hpScale: 0.7, atkScale: 0.85,
+};
 const BOSS_OVERRIDE = {};
 
 // 固有技(skillType)ごとの攻撃挙動。range=立ち距離(小=前/大=後ろ), cdMul=攻撃間隔倍率。
@@ -2167,6 +2176,7 @@ class BattleScene extends Phaser.Scene {
     // 全波クリア = ステージ終端。雑魚の補充は止め、ボスを1体出す(既存フロー)。
     if (this.waveIndex >= plan.length) {
       if (!this.boss && !this.bossDefeated) this.spawnBoss();
+      else if (this.boss) this.maintainBossAdds(dt); // ボス生存中は同系統のお供を供給
       return;
     }
     const wave = plan[this.waveIndex];
@@ -2207,9 +2217,9 @@ class BattleScene extends Phaser.Scene {
     return pool.length ? pool[(Math.random() * pool.length) | 0] : 'accmarl';
   }
 
-  // spawn a stage-scaled foe of the picked species at worldX
-  spawnEnemyAt(worldX, wave) {
-    const id = this.pickEnemyId();
+  // spawn a stage-scaled foe at worldX。forceId 指定でその種を強制(ボスのお供=同系統に使う)。
+  spawnEnemyAt(worldX, wave, forceId) {
+    const id = forceId || this.pickEnemyId();
     const cfg = SPRITES[id] || SPRITES.accmarl;
     if (window.Collection && window.Collection.markSeen) window.Collection.markSeen(id); // 図鑑解禁
     // メイ友 are 1.3x larger in the 自宅 map only
@@ -2236,6 +2246,44 @@ class BattleScene extends Phaser.Scene {
     e.speciesId = id; // drives shard / 玉 drops on defeat
     this.applySkill(e, id, cfg); // skillType に応じた射程・遠隔フラグ・攻撃間隔
     return e;
+  }
+
+  // ボス戦のお供 id: ボスと同系統(family)を優先。バイオームの同系統→全species の同系統→
+  // ボス種の弱体コピー、の順。family 無しのボス(ミラー)はバイオームの雑魚を返す。金銀メイ友は除外。
+  familyOf(id) {
+    return (SPECIES_TAGS[id] && SPECIES_TAGS[id].family) ||
+      (window.Collection && window.Collection.speciesById ? (window.Collection.speciesById(id) || {}).family : null) || null;
+  }
+  pickAddId() {
+    const bonus = (id) => id.indexOf('crow_gold') === 0 || id.indexOf('crow_silver') === 0;
+    const pool0 = (ENEMY_POOLS[this.mapIndex] || []).filter((id) => SPRITES[id] && !bonus(id));
+    let pool;
+    if (this.bossFamily) {
+      pool = pool0.filter((id) => this.familyOf(id) === this.bossFamily);
+      if (!pool.length) pool = Object.keys(SPECIES_TAGS).filter((id) => SPECIES_TAGS[id].family === this.bossFamily && SPRITES[id] && !bonus(id));
+      if (!pool.length && this.bossId && SPRITES[this.bossId]) pool = [this.bossId];
+    } else {
+      pool = pool0;
+    }
+    return pool.length ? pool[(Math.random() * pool.length) | 0] : 'accmarl';
+  }
+  // ボス生存中: 同系統のお供を継続供給(同時上限 BOSS_ADDS.maxAlive、ボスは除外)。
+  maintainBossAdds(dt) {
+    if (!BOSS_ADDS.enabled) return;
+    let adds = 0;
+    for (const e of this.enemies) if (e !== this.boss) adds += 1;
+    if (adds >= BOSS_ADDS.maxAlive) return;
+    this.addTimer = (this.addTimer || 0) - dt;
+    if (this.addTimer > 0) return;
+    this.addTimer = BOSS_ADDS.intervalMs / 1000;
+    for (let i = 0; i < BOSS_ADDS.perSpawn && adds + i < BOSS_ADDS.maxAlive; i++) {
+      let frontX = this.viewAnchorX();
+      for (const e of this.enemies) if (e.worldX > frontX) frontX = e.worldX;
+      const base = Math.max(this.viewAnchorX() + SPAWN.aheadMin, frontX + SPAWN.spacing);
+      const e = this.spawnEnemyAt(base + Math.random() * SPAWN.jitter, { hpScale: BOSS_ADDS.hpScale, atkScale: BOSS_ADDS.atkScale }, this.pickAddId());
+      e.cooldown = e.interval * (0.3 + Math.random() * 0.9);
+      this.enemies.push(e);
+    }
   }
 
   // 種族の skillType をユニットに反映: 近接=体サイズ基準の短射程、orb=長射程の遠隔。
@@ -2302,6 +2350,8 @@ class BattleScene extends Phaser.Scene {
     this.clearEnemies(); // 残った雑魚は退場させ、ボスに集中させる
     if (this.stage === STAGE.total) { this.spawnMirrorBoss(); return; } // 周回ラスト=反転ミラー
     const id = this.bossBaseId(this.mapIndex);
+    this.bossId = id; this.bossFamily = (SPECIES_TAGS[id] || {}).family || null; // お供(同系統)用
+    this.addTimer = BOSS_ADDS.intervalMs / 1000; // 登場直後は単騎、少し遅れて供回りが来る
     const cfg = SPRITES[id] || SPRITES.accmarl;
     if (window.Collection && window.Collection.markSeen) window.Collection.markSeen(id);
     // サイズ: cfg.scale*1.5。ただし頭頂が topMargin より上に出ないようクランプ(縮小はしても拡大はしない)
@@ -2372,6 +2422,8 @@ class BattleScene extends Phaser.Scene {
       attackRange: PLAYER_RANGE + 12, scaleMul, depth: DEPTH.boss,
     });
     e.speciesId = 'hagumay'; e.isBoss = true; e.isMirror = true;
+    this.bossId = 'hagumay'; this.bossFamily = null; // ミラーは系統無し→お供はバイオームの雑魚
+    this.addTimer = BOSS_ADDS.intervalMs / 1000;
     this.applySkill(e, 'hagumay', cfg); // hagumayは種族データ無し→既定スキル(物理近接)
     e.attackRange = (cfg.range || MOVE.ATTACK_RANGE) + 12;
     e.interval = e.baseInterval; e.cooldownMax = e.interval; e.cooldown = e.interval * 0.6; // 攻速=主人公

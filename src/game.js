@@ -997,6 +997,18 @@ class BattleScene extends Phaser.Scene {
       this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 64, frameHeight: 64 });
     for (const key of ['field_heal', 'field_slow'])
       this.load.spritesheet('fx_' + key, '../assets/effects/' + key + '_sheet.png', { frameWidth: 96, frameHeight: 96 });
+    // 装備アイコン(64px): ドロップ演出で中身をアイコン表示するため全タイプを読み込む。
+    // キーは 'eqicon_'+item.icon (=slot_type)。iconPath と同じパス。
+    if (window.Equipment && window.Equipment.SLOT_TYPES) {
+      const ST = window.Equipment.SLOT_TYPES;
+      for (const slot in ST) for (const type in ST[slot]) {
+        const key = slot + '_' + type;
+        this.load.image('eqicon_' + key, '../assets/equipment/' + key + '.png');
+      }
+    }
+    // レア枠(96px): ドロップ演出でアイコンの周りに重ねる。キーは 'eqframe_'+rarity。
+    for (const r of (window.Equipment && window.Equipment.RARITIES) || ['common', 'magical', 'rare', 'epic', 'legendary', 'mythic'])
+      this.load.image('eqframe_' + r, '../assets/ui/frame_' + r + '.png');
     // Don't crash silently if an asset is missing — log and continue.
     this.load.on('loaderror', (file) => {
       // eslint-disable-next-line no-console
@@ -1007,6 +1019,7 @@ class BattleScene extends Phaser.Scene {
   create() {
     this.buildAnims();
     AttackFx.generate(this); // build the attack-effect textures/anims once
+    if (window.TreasureFx) window.TreasureFx.generate(this); // ドロップの宝箱ドットアニメを用意
     this.buildUniqueFxAnims(); // 固有技の属性エフェクト(fire/ice/thunder/dark/holy)のアニメを登録
     this.bullets = []; // 飛翔中の orb 弾 (weapon-fx)
     this.fields = []; // 設置中の field エリア (回復/鈍足)
@@ -2014,6 +2027,81 @@ class BattleScene extends Phaser.Scene {
       .setScale(0.7);
     this.tweens.add({ targets: t, scaleX: 1, scaleY: 1, duration: 160, ease: 'Back.Out' });
     this.tweens.add({ targets: t, y: y - 30, alpha: 0, delay: 700, duration: 700, ease: 'Quad.Out', onComplete: () => t.destroy() });
+  }
+
+  // 装備ドロップの中身を「アイコングラフィック＋レア枠」で見せる: レア色の光＋レア枠＋アイコンが
+  // ポンっと出て少し浮いてから上へ消える。アイコン未読込ならテキストにフォールバック。
+  spawnEquipIcon(x, y, item) {
+    const key = 'eqicon_' + item.icon;
+    if (!this.textures.exists(key)) { this.spawnEquipPopup(x, y, item); return; }
+    const col = (window.Equipment && window.Equipment.RARITY_COLOR[item.rarity]) || '#ffffff';
+    const colInt = parseInt(col.slice(1), 16);
+    const topY = y - 20;
+    // レア色の光(後ろで一度だけ弾ける)
+    const glow = this.add.sprite(x, topY, 'tfx_spark').setDepth(46).setScale(0.6).setTint(colInt).setAlpha(0.85);
+    this.tweens.add({ targets: glow, scale: 3.4, alpha: 0, angle: 60, duration: 520, ease: 'Quad.Out', onComplete: () => glow.destroy() });
+    // 下地プレート(レア色の暗色)→レア枠(96px)→アイコン(64px) を重ねて、ポップ→浮上→上へ消える。
+    // 枠の中央が透過なので下地を敷いて埋める。全レイヤーは連動して動く。
+    const dk = (h, f) => { const n = parseInt(h.slice(1), 16); return ((Math.round(((n >> 16) & 255) * f)) << 16) | ((Math.round(((n >> 8) & 255) * f)) << 8) | Math.round((n & 255) * f); };
+    const fkey = 'eqframe_' + item.rarity;
+    const layers = [];
+    layers.push({ img: this.add.rectangle(x, y - 6, 72, 72, dk(col, 0.32), 1).setDepth(47).setScale(0.1), s: 0.5 });
+    if (this.textures.exists(fkey)) layers.push({ img: this.add.image(x, y - 6, fkey).setDepth(48).setScale(0.1), s: 0.5 });
+    layers.push({ img: this.add.image(x, y - 6, key).setDepth(49).setScale(0.1), s: 0.44 });
+    for (const L of layers) {
+      this.tweens.add({ targets: L.img, scale: L.s, y: topY, duration: 280, ease: 'Back.Out' });
+      this.tweens.add({ targets: L.img, y: topY - 14, alpha: 0, delay: 1000, duration: 520, ease: 'Quad.In', onComplete: () => L.img.destroy() });
+    }
+  }
+
+  // 装備ドロップ: 宝箱が落ちて開く演出 → フタが開いた瞬間に中身(装備ポップ)を出す。
+  // items は1個でも配列(金の格上ドロップ複数)でも可。TreasureFx が無ければ即ポップにフォールバック。
+  spawnEquipChest(x, y, items) {
+    const arr = Array.isArray(items) ? items : [items];
+    if (!arr.length) return;
+    const RC = window.Equipment && window.Equipment.RARITY_COLOR;
+    // レア色は最上位のものを採用 (箱の光/キラキラの色)
+    const order = (window.Equipment && window.Equipment.RARITIES) || [];
+    let best = arr[0];
+    for (const it of arr) if (order.indexOf(it.rarity) > order.indexOf(best.rarity)) best = it;
+    const color = (RC && RC[best.rarity]) || '#ffd24b';
+    const grade = window.TreasureFx ? window.TreasureFx.gradeForRarity(best.rarity) : 0; // レア別で箱の見た目/色
+    const n = arr.length;
+    const reveal = () => arr.forEach((it, i) => this.spawnEquipIcon(x + (n > 1 ? (i - (n - 1) / 2) * 26 : 0), y, it));
+    if (window.TreasureFx && window.TreasureFx.drop) window.TreasureFx.drop(this, x, y, { grade, color, onOpen: reveal });
+    else reveal();
+  }
+
+  // 仲間が直接手に入った(玉ドロップ)瞬間: 豪華な高レア宝箱＋ちょっと豪華な欠片＋「〇〇 GET！」案内。
+  spawnRecruitChest(x, y, id, name) {
+    const C = window.Collection;
+    const sp = C && C.speciesById ? C.speciesById(id) : null;
+    const star = Math.max(1, Math.min(5, (sp && sp.rarity) || 1));
+    const CHAR_COL = { 1: '#c9d2da', 2: '#5fe06a', 3: '#4aa8ff', 4: '#b95fe0', 5: '#ffcf3a' };
+    const color = CHAR_COL[star];
+    const grade = star >= 5 ? 5 : star >= 4 ? 4 : 3; // 仲間は最低でもエピック級の豪華な箱
+    const reveal = () => {
+      if (window.TreasureFx && window.TreasureFx.shardPop) window.TreasureFx.shardPop(this, x, y - 4, { color, fancy: true });
+      this.spawnGetPopup(x, y - 12, name, color);
+      this.showBanner('★ ' + name + ' をなかまにした！');
+    };
+    if (window.TreasureFx && window.TreasureFx.drop) window.TreasureFx.drop(this, x, y, { grade, color, onOpen: reveal });
+    else reveal();
+  }
+
+  // 「〇〇 GET！」の入手案内ポップ (仲間入手用。跳ねて少し残ってから上へ消える)。
+  spawnGetPopup(x, y, name, color) {
+    const t = this.add
+      .text(x, y, name + ' GET！', {
+        fontFamily: 'Melonano, MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
+        fontSize: '18px', color: '#fff7c8', fontStyle: 'bold', stroke: '#4a0d28', strokeThickness: 6,
+        backgroundColor: 'rgba(24,8,18,0.62)', padding: { x: 9, y: 4 },
+      })
+      .setOrigin(0.5).setDepth(48).setScale(0.5);
+    t.setShadow(0, 0, color || '#ffe27a', 10, true, true); // レア色のグロー
+    this.tweens.add({ targets: t, scale: 1.15, duration: 240, ease: 'Back.Out' });
+    this.tweens.add({ targets: t, scale: 1.0, delay: 240, duration: 200, ease: 'Quad.Out' });
+    this.tweens.add({ targets: t, y: y - 32, alpha: 0, delay: 1000, duration: 600, ease: 'Quad.Out', onComplete: () => t.destroy() });
   }
 
   // クリティカル時の見た目フィードバック: 被弾者の頭上にダメージ数字を大きく・黄色で表示。
@@ -3501,7 +3589,9 @@ class BattleScene extends Phaser.Scene {
   }
 
   // Small "+N カケラ" pop that floats up and fades where the foe fell.
+  // 欠片のドット演出(こぼれるジェム＋きらめき)を添えてから数量テキストを出す。
   spawnShardPopup(x, y, amount) {
+    if (window.TreasureFx && window.TreasureFx.shardPop) window.TreasureFx.shardPop(this, x, y, { color: '#ffd24b' });
     const t = this.add
       .text(x, y, '+' + amount + ' カケラ', {
         fontFamily: 'MPLUSRounded1c, Segoe UI, system-ui, sans-serif',
@@ -3623,7 +3713,7 @@ class BattleScene extends Phaser.Scene {
       if (window.Collection) {
         if (window.Collection.rollOrb() && window.Collection.grantOrb) {
           window.Collection.grantOrb(foeId);
-          this.spawnOrbPopup(dropX, dropY, foeName);
+          this.spawnRecruitChest(dropX, dropY, foeId, foeName); // 豪華な宝箱＋欠片＋「〇〇 GET！」
           this.syncParty();
         } else {
           const got = window.Collection.recordDefeat(foeId);
@@ -3655,7 +3745,7 @@ class BattleScene extends Phaser.Scene {
             dropStats: { atk: victim.atk, def: victim.def, magic: victim.magic, magicRes: victim.magicRes, hp: victim.maxHp },
             stage: this.dropIlvl(), // 難易度オフセット込み(ハード/ヘルは格上ilvl)
           });
-          drops.forEach((it, i) => this.spawnEquipPopup(dropX, dropY + 2 + i * 15, it));
+          this.spawnEquipChest(dropX, dropY + 2, drops);
         }
       }
       // 編成中の仲間(入手個体)にも経験値を分配。レアな敵ほど多い。銀ならボーナス倍率。
@@ -3672,7 +3762,7 @@ class BattleScene extends Phaser.Scene {
           dropStats: { atk: victim.atk, def: victim.def, magic: victim.magic, magicRes: victim.magicRes, hp: victim.maxHp },
           stage: this.dropIlvl(), // 難易度オフセット込み(ハード/ヘルは格上ilvl)
         });
-        if (item) this.spawnEquipPopup(dropX, dropY, item);
+        if (item) this.spawnEquipChest(dropX, dropY, item);
       }
       if (victim.isBoss) { // ボス撃破: 専用バーを消し、ステージクリアへ進めるよう記録
         this.boss = null;
@@ -3686,7 +3776,7 @@ class BattleScene extends Phaser.Scene {
           });
           if (uniq) {
             this.spawnBonusPopup(dropX, dropY - 28, '神話ドロップ!', '#ff4d6d');
-            this.spawnEquipPopup(dropX, dropY - 12, uniq);
+            this.spawnEquipChest(dropX, dropY - 12, uniq);
           }
         }
       }

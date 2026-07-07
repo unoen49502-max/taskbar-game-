@@ -1153,6 +1153,7 @@
         rank: i.rank, level: i.level, xp: i.xp, skillStage: i.skillStage,
         passives: (i.passives || []).map((p) => p && ({ family: p.family, tier: p.tier, equipped: p.equipped !== false })),
         bonus: Object.assign({}, i.bonus || {}), // 合体の恒久上乗せ (9-d)
+        plus: i.plus || 0, // 配合の位(プラス値)
         locked: !!i.locked,
       })),
       shards: Object.assign({}, shards),
@@ -1172,6 +1173,7 @@
         rank: i.rank || '並', level: Math.min(LEVEL_CAP, i.level || 1), xp: i.xp || 0, skillStage: i.skillStage || 1, // Lv99超の旧セーブは99へクランプ
         passives: normalizePassives(i.passives), // 旧4枠形式も pool 形式へ正規化して取り込む
         bonus: Object.assign({}, i.bonus || {}), // 合体の恒久上乗せ (9-d。旧セーブは空)
+        plus: i.plus || 0, // 配合の位(旧セーブは0)
         locked: !!i.locked,
       });
     }

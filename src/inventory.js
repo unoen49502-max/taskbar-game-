@@ -31,6 +31,15 @@
   const PORTRAIT_COUNT = 6; // ../assets/portraits/may_1..N.png (waist-up cut-outs)
   const MAIN_PORTRAIT_RATE = 0.7; // may_g がメイン立ち絵 (約70%で表示)
 
+  // タブ定義 (アイコン＋ラベル)。タブボタンとタイトルバーの単一ソース。
+  const TAB_DEFS = [
+    { id: 'inv', icon: '🎒', label: 'インベントリ' },
+    { id: 'party', icon: '🐾', label: '仲間' },
+    { id: 'breed', icon: '🧬', label: '配合' },
+    { id: 'dex', icon: '📖', label: '図鑑' },
+    { id: 'stage', icon: '🗺️', label: 'ステージ' },
+  ];
+
   // メニューを開くたびにキャラが言う一言 (吹き出し用)。ゆるくてかわいい配信者/魔法少女トーン。
   // 改行は「\n」で区切りのいい位置に明示 (吹き出しは white-space:pre-line で描く)。
   const MAY_LINES = [
@@ -91,24 +100,28 @@
       '<div class="eqSlot empty" data-eqslot="accessory" title="かざり"><span class="eqHint">かざり</span></div>' +
       '</div>' +
       '<div class="heroStats">' +
-      '<div class="hStat"><span class="statK">HP</span><span class="statV" data-stat="hp">-</span></div>' +
-      '<div class="hStat"><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
-      '<div class="hStat"><span class="statK">魔攻</span><span class="statV" data-stat="magic">-</span></div>' +
-      '<div class="hStat"><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
-      '<div class="hStat"><span class="statK">魔防</span><span class="statV" data-stat="magicRes">-</span></div>' +
-      '<div class="hStat"><span class="statK">攻速</span><span class="statV" data-stat="atkSpd">-</span></div>' +
-      '<div class="hStat"><span class="statK">クリ</span><span class="statV" data-stat="crit">-</span></div>' +
-      '<div class="hStat"><span class="statK">XP</span><span class="statV" data-stat="xp">-</span></div>' +
+      // HP/XP は数値だけだと残量がひと目で分からない → ゲージバー＋数値重ねで表示
+      '<div class="heroVitals">' +
+      '<div class="vRow"><span class="vIcn">❤️</span><span class="vLbl">HP</span>' +
+      '<span class="vTrack"><span class="vFill hp" data-bar="hp"></span><span class="vTxt statV" data-stat="hp">-</span></span></div>' +
+      '<div class="vRow"><span class="vIcn">⭐</span><span class="vLbl">XP</span>' +
+      '<span class="vTrack"><span class="vFill xp" data-bar="xp"></span><span class="vTxt statV" data-stat="xp">-</span></span></div>' +
+      '</div>' +
+      // 残りのステータスは「アイコン＋ラベル＋数値」のチップで整理 (何の数字かが直感で分かる)
+      '<div class="hStat"><span class="statI">⚔️</span><span class="statK">物攻</span><span class="statV" data-stat="atk">-</span></div>' +
+      '<div class="hStat"><span class="statI">🛡️</span><span class="statK">物防</span><span class="statV" data-stat="def">-</span></div>' +
+      '<div class="hStat"><span class="statI">✨</span><span class="statK">魔攻</span><span class="statV" data-stat="magic">-</span></div>' +
+      '<div class="hStat"><span class="statI">🔮</span><span class="statK">魔防</span><span class="statV" data-stat="magicRes">-</span></div>' +
+      '<div class="hStat"><span class="statI">⚡</span><span class="statK">攻速</span><span class="statV" data-stat="atkSpd">-</span></div>' +
+      '<div class="hStat"><span class="statI">💥</span><span class="statK">クリ</span><span class="statV" data-stat="crit">-</span></div>' +
       '</div>' +
       '</div>' +
       '</div>' +
-      // --- タブ ---
+      // --- タブ (アイコン＋ラベル: 文字だけの羅列より初見で押す場所が分かる) ---
       '<div id="invTabs">' +
-      '<button class="invTab" data-tab="inv">インベントリ</button>' +
-      '<button class="invTab" data-tab="party">仲間</button>' +
-      '<button class="invTab" data-tab="breed">配合</button>' +
-      '<button class="invTab" data-tab="dex">図鑑</button>' +
-      '<button class="invTab" data-tab="stage">ステージ</button>' +
+      TAB_DEFS.map((t) =>
+        '<button class="invTab" data-tab="' + t.id + '">' +
+        '<span class="tabIcn">' + t.icon + '</span><span class="tabLbl">' + t.label + '</span></button>').join('') +
       '</div>' +
       // --- アイテムグリッド(タブ内容) ---
       '<div id="invList"></div>';
@@ -216,6 +229,13 @@
     set('atkSpd', s.atkSpd + '/秒');
     set('crit', s.critRate + '% ×' + (s.critDmg / 100).toFixed(2)); // クリ率×倍率を1枠に
     set('xp', s.xp + '/' + s.xpToNext);
+    // HP/XP ゲージの塗り幅を更新 (0〜100% にクランプ)
+    const bar = (k, num, den) => {
+      const el = panel.querySelector('.vFill[data-bar="' + k + '"]');
+      if (el) el.style.width = Math.max(0, Math.min(100, den > 0 ? (num / den) * 100 : 0)) + '%';
+    };
+    bar('hp', s.hp, s.maxHp);
+    bar('xp', s.xp, s.xpToNext);
   }
 
   const ROLE_JP = {
@@ -391,10 +411,10 @@
     // tab highlight + title
     panel.querySelectorAll('.invTab').forEach((b) => b.classList.toggle('on', b.dataset.tab === currentTab));
     const titleEl = panel.querySelector('#invTitle');
-    if (titleEl)
-      titleEl.textContent =
-        currentTab === 'dex' ? '図鑑' : currentTab === 'stage' ? 'ステージ'
-        : currentTab === 'breed' ? '配合' : currentTab === 'party' ? '仲間' : 'インベントリ';
+    if (titleEl) {
+      const t = TAB_DEFS.find((d) => d.id === currentTab) || TAB_DEFS[0];
+      titleEl.textContent = t.icon + ' ' + t.label;
+    }
 
     // ステージ tab: an area picker. Choosing an area closes the menu and opens
     // the tall world-map window (StageSelect owns that window).
@@ -436,20 +456,28 @@
       // レア4+進化専用種は欠片入手不可 → 「進化専用」を示す (欠片カウントは出さない)
       const evoOnly = Collection.canRecruitByDrop && !Collection.canRecruitByDrop(sp.id);
       const cls = 'invSlot' + (released ? ' done' : '') + (ready ? ' ready' : '');
-      const badge = released
+      // 未解放はカケラ進捗を「ゲージ＋数字」一体のバーで表示 (数字だけの羅列より直感的)。
+      // 解放済み/進化専用は従来どおり ★レア度バッジ。
+      const badge = (released || evoOnly)
         ? '<span class="slotBadge rarity">★' + Collection.rarityOf(sp.id) + '</span>'
-        : (evoOnly
-          ? '<span class="slotBadge rarity">★' + Collection.rarityOf(sp.id) + '</span>'
-          : '<span class="slotBadge">' + Math.min(have, need) + '/' + need + '</span>');
+        : '';
+      const shardBar = (!released && !ready && !evoOnly)
+        ? '<span class="shardBar"><i style="width:' + Math.round(Math.min(1, have / need) * 100) + '%"></i>' +
+          '<b>' + Math.min(have, need) + '/' + need + '</b></span>'
+        : '';
       const rankTag = released && rank ? '<span class="slotTag done">' + rank + '</span>' : '';
       const readyTag = ready ? '<span class="slotTag ready">解放</span>'
         : (!released && evoOnly ? '<span class="slotTag lock">進化専用</span>' : '');
       const countTag = count > 1 ? '<span class="slotTag party">×' + count + '</span>' : '';
       html += '<div class="' + cls + '" data-sp="' + sp.id + '">' +
-        thumb(sp) + badge + rankTag + readyTag + countTag + '</div>';
+        thumb(sp) + badge + shardBar + rankTag + readyTag + countTag + '</div>';
       n++;
     }
-    const dexTools = '<div class="invTools">' + tabSortHtml(DEX_SORTS, dexSort, 'dexSortSel', null, null) + '</div>';
+    const dexTools = '<div class="invTools"><div class="toolRow">' +
+      tabSortHtml(DEX_SORTS, dexSort, 'dexSortSel', null, null) +
+      '<span class="toolSpace"></span>' +
+      '<span class="toolHint">カケラを集めて、金色に光ったらタップで仲間に！</span>' +
+      '</div></div>';
     listEl.innerHTML = dexTools + pad(html, n);
     const dsel = listEl.querySelector('.dexSortSel');
     if (dsel) dsel.addEventListener('change', () => { dexSort = dsel.value; render(); });
@@ -526,17 +554,19 @@
     return arr;
   }
 
-  // 並び替えバーのHTML (入手順/レア度/各stat × 昇順降順)。全装備一覧と個別スロット選択で共用。
-  function sortControlsHtml(Eq) {
+  // 並び替えコントロールのHTML (入手順/レア度/各stat × 昇順降順)。インライン片
+  // (行なし) を返し、呼び出し側が行に組み込む。全装備一覧と個別スロット選択で共用。
+  function sortInlineHtml(Eq) {
     const sortEntries = [['acq', '入手順'], ['rarity', 'レア度']]
       .concat(Object.keys(Eq.STAT_JP).map((s) => [s, Eq.STAT_JP[s]]));
     const sortOpts = sortEntries.map(([k, label]) =>
       '<option value="' + k + '"' + (k === sortKey ? ' selected' : '') + '>' + label + '</option>').join('');
-    return '<div class="toolRow">' +
-      '<span class="toolLbl">並び</span>' +
+    return '<span class="toolLbl">並び</span>' +
       '<select class="sortSel bulkSel">' + sortOpts + '</select>' +
-      '<button class="eqAction" data-sortdir title="昇順/降順を切替">' + (sortDir === 'asc' ? '▲ 昇順' : '▼ 降順') + '</button>' +
-      '</div>';
+      '<button class="eqAction" data-sortdir title="昇順/降順を切替">' + (sortDir === 'asc' ? '▲' : '▼') + '</button>';
+  }
+  function sortControlsHtml(Eq) {
+    return '<div class="toolRow">' + sortInlineHtml(Eq) + '</div>';
   }
   // 並び替えコントロールの配線 (listEl 内の .sortSel / [data-sortdir])。両モードで共用。
   function bindSortControls() {
@@ -582,50 +612,50 @@
     });
     return arr;
   }
-  // 汎用: 仲間/図鑑用の並び替えバー HTML。dir付きは dirAttr を渡す。
+  // 汎用: 仲間/図鑑用の並び替えコントロール (インライン片)。dir付きは dirAttr を渡す。
   function tabSortHtml(entries, curKey, selClass, dirAttr, curDir) {
     const opts = entries.map(([k, label]) =>
       '<option value="' + k + '"' + (k === curKey ? ' selected' : '') + '>' + label + '</option>').join('');
     const dirBtn = dirAttr
-      ? '<button class="eqAction" data-' + dirAttr + ' title="昇順/降順を切替">' + (curDir === 'asc' ? '▲ 昇順' : '▼ 降順') + '</button>'
+      ? '<button class="eqAction" data-' + dirAttr + ' title="昇順/降順を切替">' + (curDir === 'asc' ? '▲' : '▼') + '</button>'
       : '';
-    return '<div class="toolRow"><span class="toolLbl">並び</span>' +
-      '<select class="' + selClass + ' bulkSel">' + opts + '</select>' + dirBtn + '</div>';
+    return '<span class="toolLbl">並び</span>' +
+      '<select class="' + selClass + ' bulkSel">' + opts + '</select>' + dirBtn;
   }
 
+  // インベントリ上部のツールバー。初見の情報量を絞るため、常時見せるのは
+  // 「⚒合成 / ♻変換 / 並び」の3つだけ。変換の細かい操作(選択・レア度一括)は
+  // 変換モードON中だけサブ行で展開する。
   function renderInvTools(Eq) {
     const opts = Eq.RARITIES.map((r) => '<option value="' + r + '">' + Eq.RARITY_JP[r] + '以下</option>').join('');
-    // 個別変換: 選択中バー
-    let selBar = '';
+    let html = '<div class="invTools">' +
+      '<div class="toolRow">' +
+        '<button class="toolBtn" data-fuseopen title="同じレア度の装備3つで、1ランク上の装備を作る">⚒️ 合成</button>' +
+        '<button class="toolBtn' + (convertMode ? ' on' : '') + '" data-cmode title="いらない装備を経験値(EXP)に変える">♻️ 変換' + (convertMode ? '中' : '') + '</button>' +
+        '<span class="toolSpace"></span>' + sortInlineHtml(Eq) +
+      '</div>';
+    // 変換モード中のみ: 個別選択の実行バー ＋ レア度一括
     if (convertMode) {
       const pv = Eq.previewIds([...convertSel]);
-      selBar = '<div class="toolRow">' +
-        '<span class="toolLbl">選択 ' + pv.count + '個</span>' +
-        '<button class="eqAction go" data-convsel' + (pv.count ? '' : ' disabled') + '>選択を変換 (+' + pv.xp + ' EXP)</button>' +
+      html += '<div class="toolRow sub">' +
+        '<span class="toolHint">タップで選択 →</span>' +
+        '<button class="eqAction go" data-convsel' + (pv.count ? '' : ' disabled') + '>' + pv.count + '個を変換 (+' + pv.xp + ' EXP)</button>' +
         '<button class="eqAction" data-convclear>クリア</button>' +
+        '<span class="toolSpace"></span>' +
+        '<select class="raritySel bulkSel">' + opts + '</select>' +
+        '<button class="eqAction" data-bulk>まとめて変換</button>' +
         '</div>';
     }
     // 一括変換: 確認待ちバー
-    let confirmBar = '';
     if (pendingBulk) {
-      confirmBar = '<div class="toolRow confirm">' +
+      html += '<div class="toolRow confirm">' +
         '<span class="toolLbl">' + Eq.RARITY_JP[pendingBulk.rarity] + '以下 ' + pendingBulk.count + '個 → +' + pendingBulk.xp + ' EXP</span>' +
         '<button class="eqAction go" data-bulkrun>実行</button>' +
         '<button class="eqAction" data-bulkcancel>やめる</button>' +
         '</div>';
     }
-    const msg = toolMsg ? '<div class="toolRow"><span class="toolMsg">' + toolMsg + '</span></div>' : '';
-    const sortRow = sortControlsHtml(Eq); // 並び替えバー(共通)
-    return '<div class="invTools">' +
-      '<div class="toolRow">' +
-        '<button class="eqAction" data-fuseopen>⚒ 合成</button>' +
-        '<span class="toolLbl">変換</span>' +
-        '<button class="eqAction' + (convertMode ? ' on' : '') + '" data-cmode>' + (convertMode ? '個別 ON' : '個別') + '</button>' +
-        '<select class="bulkSel">' + opts + '</select>' +
-        '<button class="eqAction" data-bulk>一括</button>' +
-      '</div>' +
-      sortRow + selBar + confirmBar + msg +
-      '</div>';
+    if (toolMsg) html += '<div class="toolRow"><span class="toolMsg">' + toolMsg + '</span></div>';
+    return html + '</div>';
   }
 
   // ツールバーのボタン群を配線。合成/個別変換/一括変換の実行＋経験値付与(game経由)。
@@ -638,7 +668,7 @@
     bindSortControls(); // 並び替え(共通)
     const bulk = q('[data-bulk]');
     if (bulk) bulk.addEventListener('click', () => {
-      const sel = q('.bulkSel');
+      const sel = q('.raritySel'); // .bulkSel は並び替えセレクトにも付くため専用クラスで引く
       const r = sel ? sel.value : 'common';
       const ids = Eq.bulkIdsAtOrBelow(r);
       const pv = Eq.previewIds(ids);
@@ -820,11 +850,14 @@
       ? '<div class="invNote cooldown" id="partyCd">編成切り替え クールタイム ' + (cd / 1000).toFixed(1) + '秒</div>'
       : '';
     // パッシブ昇華・枠管理ウィンドウを開くツール行 (装備合成と同じ作りの別窓)。
-    const tools = '<div class="invTools"><div class="toolRow">' +
-      '<button class="eqAction" data-inhopen>✨ パッシブ パワーアップ・枠</button>' +
-      '<span class="toolLbl">配合は「配合」タブ ・ 右クリックでロック</span>' +
-      '</div>' +
+    // 操作説明は小さめのヒント行に分離 (ボタンと同列に並べると羅列で読みにくい)。
+    const tools = '<div class="invTools">' +
+      '<div class="toolRow">' +
+      '<button class="toolBtn" data-inhopen title="パッシブの強化と、パッシブ枠の管理">✨ パッシブ強化</button>' +
+      '<span class="toolSpace"></span>' +
       tabSortHtml(PARTY_SORTS, partySort, 'partySortSel', 'partysortdir', partyDir) +
+      '</div>' +
+      '<div class="toolRow"><span class="toolHint">タップで編成に入れる / はずす ・ 右クリックでロック🔒 ・ 配合は「🧬 配合」タブで</span></div>' +
       '</div>';
     let html = '';
     let n = 0;

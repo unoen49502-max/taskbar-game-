@@ -474,9 +474,34 @@
         border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
         border-radius: 0; padding: 6px 10px; background: none; box-shadow: none;
       }
-      .hStat { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
-      .hStat .statK { color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; }
+      .hStat { display: flex; align-items: baseline; font-size: 12px; gap: 4px; }
+      .hStat .statI { flex: none; font-size: 12px; line-height: 1; transform: translateY(1px); }
+      .hStat .statK { color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; margin-right: auto; }
       .hStat .statV { color: #5a2233; font-weight: 800; }
+      /* ===== HP/XP ゲージ (数値の羅列 → ひと目で分かるバー表示) =====
+         ステータスカードの最上段に全幅で置く。バーの中に数値を重ねる。 */
+      .heroVitals { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; margin-bottom: 2px; }
+      .vRow { display: flex; align-items: center; gap: 5px; }
+      .vIcn { flex: none; font-size: 13px; line-height: 1; }
+      .vLbl {
+        flex: none; min-width: 24px; font-size: 11px; font-weight: 800; color: #b53b76;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif; letter-spacing: 1px;
+      }
+      .vTrack {
+        position: relative; flex: 1; height: 15px; border-radius: 8px; overflow: hidden;
+        background: rgba(90, 34, 51, 0.16); box-shadow: inset 0 0 0 2px rgba(181, 59, 118, 0.35);
+      }
+      .vFill {
+        position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+        border-radius: 8px; transition: width 0.25s ease-out;
+      }
+      .vFill.hp { background: linear-gradient(180deg, #ff9db0 0%, #e8506e 55%, #d63d5e 100%); }
+      .vFill.xp { background: linear-gradient(180deg, #ffe9a0 0%, #ffce3a 55%, #f0b400 100%); }
+      .vTxt {
+        position: relative; z-index: 1; display: block; width: 100%; text-align: center;
+        font-size: 10px; font-weight: 800; color: #5a2233; line-height: 15px;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums;
+      }
       /* タイトルバー(最上部の見出し): 派手なベタ塗りピンクから、titlebar.png 風の
          クリーム地プレート＋ピンク枠＋濃ピンク文字へ。セクションラベルと同じ言語で統一し、
          コントラストを確保して「見やすい・埋もれない」タイトルに。 */
@@ -560,17 +585,23 @@
       .invName { color: #eafaf0; }
       .invCount { color: #ffb3d6; }
 
-      /* ---- tabs (ピンクのドット絵ボタン) ---- */
+      /* ---- tabs (ピンクのドット絵ボタン) ----
+         初見で分かるよう「アイコン＋ラベル」の縦積み。ラベルは折り返さない
+         サイズに落とす (以前は 15px で「インベントリ」が折り返していた)。 */
       #invTabs { display: flex; gap: 6px; margin: 0 2px 5px; }
       .invTab {
-        flex: 1; padding: 4px 0; font-size: 15px; font-weight: 800; color: #b53b76;
+        flex: 1; padding: 2px 0 1px; font-size: 11px; font-weight: 800; color: #b53b76;
         font-family: "Melonano", "MPLUSRounded1c", sans-serif; letter-spacing: 1px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 1px; line-height: 1.2; white-space: nowrap; cursor: pointer;
         background: none; border-style: solid; border-width: 8px; border-color: transparent;
         border-image-source: url("../assets/ui/px_btn.png"); border-image-slice: 4 fill;
         border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
         text-shadow: none; filter: none;
       }
+      .invTab .tabIcn { font-size: 17px; line-height: 1; filter: saturate(0.75); }
       .invTab.on { color: #fff; filter: none; text-shadow: 1px 1px 0 #a8316e; border-image-source: url("../assets/ui/px_btn_on.png"); }
+      .invTab.on .tabIcn { filter: none; transform: scale(1.1); }
       /* ---- slot grid ---- */
       #invList.grid {
         display: flex; flex-wrap: wrap; align-content: flex-start; gap: 7px;
@@ -657,6 +688,40 @@
       .toolRow.confirm { background: rgba(255, 160, 80, 0.16); border-radius: 5px; padding: 3px 6px; }
       .toolLbl { font-size: 11px; color: #b53b76; font-family: "Melonano", "MPLUSRounded1c", sans-serif; min-width: 30px; }
       .toolHint { font-size: 10px; color: #9c6678; }
+      /* 主要アクション(合成/変換など)は「アイコン＋ラベル」の大きめボタンに。
+         羅列だった細かい操作は変換モードON時のみ展開する(初見の情報量を減らす)。 */
+      .toolBtn {
+        display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px;
+        font-family: "Melonano", "MPLUSRounded1c", sans-serif; font-size: 13px;
+        letter-spacing: 1px; color: #fff; cursor: pointer; text-shadow: 1px 1px 0 #b53b76;
+        background: none; border-style: solid; border-width: 8px; border-color: transparent;
+        border-image-source: url("../assets/ui/cbtn.png"); border-image-slice: 4 fill;
+        border-image-width: 8px; border-image-repeat: stretch; image-rendering: pixelated;
+      }
+      .toolBtn:hover { filter: brightness(1.06); }
+      .toolBtn:active { filter: brightness(0.92); transform: translateY(1px); }
+      .toolBtn.on { box-shadow: 0 0 0 2px #ffd24a, 0 0 8px rgba(255, 210, 74, 0.55); }
+      .toolSpace { flex: 1 1 auto; min-width: 4px; }
+      .toolRow.sub {
+        background: rgba(255, 210, 74, 0.14); border-radius: 5px; padding: 3px 6px;
+        box-shadow: inset 0 0 0 1px rgba(214, 69, 122, 0.25);
+      }
+      /* 図鑑: カケラ集め進捗 = ゲージ＋数字を1つに統合したバー (スロット下端)。
+         数字バッジと分けると重なって読めないため、バーの中に数字を重ねる。 */
+      .shardBar {
+        position: absolute; left: -2px; right: -2px; bottom: -4px; height: 11px; z-index: 4;
+        border-radius: 3px; overflow: hidden;
+        background: rgba(20, 45, 34, 0.78); box-shadow: 0 0 0 1px rgba(14, 42, 32, 0.9);
+      }
+      .shardBar i {
+        position: absolute; left: 0; top: 0; bottom: 0; display: block;
+        background: linear-gradient(180deg, #9df2c6, #3fd08a);
+      }
+      .shardBar b {
+        position: absolute; inset: 0; text-align: center; font-size: 9px; line-height: 11px;
+        font-weight: 800; color: #fff; text-shadow: 0 1px 0 rgba(14, 42, 32, 0.8);
+        font-family: "MPLUSRounded1c", sans-serif; font-variant-numeric: tabular-nums;
+      }
       .toolMsg { font-size: 11px; color: #b85c00; font-weight: 700; }
       .bulkSel { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: #143b2c; color: #eafaf0; border: 1px solid rgba(255,121,180,0.4); }
       /* 変換選択中のタイル */
